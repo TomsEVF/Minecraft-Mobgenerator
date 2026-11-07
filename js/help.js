@@ -12,11 +12,12 @@
  */
 
 const HELP = {
-    format: tr`Wähle hier **genau die Minecraft-Version deines Servers**. Sie gilt für beide Bereiche:
+    format: tr`Wähle hier **genau die Minecraft-Version deines Servers**. Sie gilt für alle Bereiche:
 
 • **Anzeige**: Es erscheinen nur Items, Mobs, Biome, Verzauberungen und Einstellungen, die es in dieser Version gibt. Neue Mobs tauchen erst auf, wenn du eine passende Version wählst.
 • **Loot-Tables**: Die JSON wird im Format dieser Version geschrieben (Mojang hat es bei 1.21.4, 26.1, 26.2 und 26.3 geändert).
-• **Mob-Generator**: Der Befehl nutzt die Schreibweise dieser Version (z. B. „equipment“ ab 1.21.5, vorher „ArmorItems“).
+• **Mobs**: Der Befehl nutzt die Schreibweise dieser Version (z. B. „equipment“ ab 1.21.5, vorher „ArmorItems“).
+• **Datapack** (Bausteine, Zusammenbau): ab 1.21.5. Spielregeln, Weltgrenze und Co. werden in der Schreibweise dieser Version erzeugt.
 
 Deine Server-Version siehst du in der Server-Liste im Multiplayer-Menü oder in der Konsole beim Start.`,
 
@@ -211,18 +212,18 @@ Zufallschancen werden ausgewürfelt, alle anderen Bedingungen (Wetter, Biom, Wer
 • Gelb/Rot: Hinweise, falls noch etwas fehlt oder nicht passt
 • **Kopieren** oder oben **JSON herunterladen** übernimmt sie`,
 
-    project: tr`Ein **Projekt** sind alle deine Loot-Tables aus der Liste links.
+    project: tr`Ein **Projekt** ist alles zusammen: Loot-Tables, Mobs, Bausteine, Loot-Stellen, Spawn-Gebiete, Ablauf und Karte.
 
-• **Projekt speichern** sichert alle zusammen als eine Datei – zum Weiterarbeiten oder Weitergeben
-• **Projekt laden** öffnet so eine Datei; eine einzelne Loot-Table-JSON (auch von anderen) wird als neue Loot-Table hinzugefügt
-• **JSON herunterladen** lädt die gerade geöffnete Loot-Table für dein Datapack herunter
+• **Projekt speichern** sichert alles als eine Datei (*.datapack.json) – zum Weiterarbeiten oder Weitergeben
+• **Projekt laden** öffnet so eine Datei. Alte Projektdateien (*.lootproject.json) und gespeicherte Mobs (*.mob.json) gehen weiterhin; eine einzelne Loot-Table-JSON wird als neue Loot-Table hinzugefügt
+• **JSON herunterladen** (im Bereich Loot-Tables) lädt nur die gerade geöffnete Loot-Table herunter
 
 Zusätzlich speichert der Browser automatisch alles.`,
     library: tr`Hier liegen **alle deine Loot-Tables**. Klicke eine an, um sie zu bearbeiten – rechts siehst du dann ihre JSON.
 
 • **+ Neue Loot-Table**: legt eine weitere an, die anderen bleiben erhalten
 • **⧉** dupliziert, **🗑** löscht
-• 🧟 zeigt, welche Loot-Table mit deinem Mob im Mob-Generator verknüpft ist (Drops oder Truheninhalt)
+• **Verwendet in** zeigt, wo die Loot-Table benutzt wird (Mobs, Kategorien, Belohnungen); löschst du sie, fragt der Generator nach
 
 Jede Loot-Table wird als eigene JSON-Datei ins Datapack gelegt.`,
 
@@ -516,7 +517,7 @@ const GUIDE_STEPS = [
 
 GUIDE_STEPS.push(
     { title: tr('Mob-Generator'), icon: 'zombie_spawn_egg', body: () => [
-        h('p', null, tr('Oben über die Reiter wechselst du zum '), h('b', null, tr('Mob-Generator')), tr('. Damit erstellst du eigene Mobs – z. B. einen Boss-Zombie mit Diamantrüstung, einen Händler mit eigenen Angeboten oder ein Deko-Schaf, das sich nicht bewegt.')),
+        h('p', null, tr('Oben über die Reiter wechselst du zum Bereich '), h('b', null, tr('Mobs')), tr('. Damit erstellst du eigene Mobs – z. B. einen Boss-Zombie mit Diamantrüstung, einen Händler mit eigenen Angeboten oder ein Deko-Schaf, das sich nicht bewegt.')),
         h('div', { class: 'g-steps' },
             h('div', { class: 'g-step' }, h('span', { class: 'step-no' }, '1'), h('div', null, h('b', null, tr('Links: Mob wählen')), h('div', { class: 'muted' }, tr('Nur Mobs, die es in deiner Version gibt.')))),
             h('div', { class: 'g-step' }, h('span', { class: 'step-no' }, '2'), h('div', null, h('b', null, tr('Mitte: einstellen')), h('div', { class: 'muted' }, tr('Name, Leben, Verhalten, eigene Eigenschaften, Ausrüstung, Attribute, Effekte, Drops, Handel, Reiter.')))),

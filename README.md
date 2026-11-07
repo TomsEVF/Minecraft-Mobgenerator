@@ -1,9 +1,13 @@
-# Minecraft Tools – Loot-Tables & Mob-Generator
+# Minecraft Tools – Datapack-Generator für PvP-Welten
 
-Zwei Werkzeuge für Minecraft-Server in einer Web-App:
+Ein Baukasten für PvP-Runden auf Minecraft-Servern: Loot-Tables, Mobs und Spielbausteine einzeln bauen und im
+Zusammenbau zu einer Runde verbinden. Heraus kommt ein fertiges **Datapack als ZIP**, das auf jedem Server läuft –
+reines Vanilla, ohne Mods oder Plugins.
 
-- **Loot-Tables**: eigene Beute für Truhen, Mobs, Blöcke, Angeln, Regale … grafisch bauen und als Datapack-JSON herunterladen
-- **Mob-Generator**: eigene Mobs erstellen – als `/summon`-Befehl, Spawn-Ei, Spawner oder `.mcfunction`
+- **Loot-Tables**: eigene Beute für Truhen, Regale, Töpfe, Mobs, Blöcke, Angeln … grafisch bauen
+- **Mobs**: eigene Mobs als Vorlagen (mit Varianten wie „stark“ oder „Boss“) – auch als `/summon`, Spawn-Ei, Spawner oder `.mcfunction`
+- **Bausteine**: Teams, Rundenmodus, Kit, Startplattformen, Countdown, Weltgrenze, Nachrichten, Spielregeln, Effekte, Siegbedingung
+- **Zusammenbau**: Karte, Loot-Stellen mit Kategorien, Spawn-Gebiete mit Angriffswellen und der Ablauf der Runde – und der Download des Datapacks
 
 Reines HTML/CSS/JavaScript, kein Build-Schritt und kein Server nötig: einfach `index.html` im Browser öffnen
 (funktioniert auch per Doppelklick und auf GitHub Pages).
@@ -12,16 +16,74 @@ Reines HTML/CSS/JavaScript, kein Build-Schritt und kein Server nötig: einfach `
 
 ## Unterstützte Versionen
 
-**Minecraft 1.21 bis 26.3** – jede Version einzeln wählbar. Die gewählte Version gilt für beide Bereiche:
+**Minecraft 1.21 bis 26.3** – jede Version einzeln wählbar, für Loot-Tables und Mobs. Der Datapack-Teil (Bausteine,
+Zusammenbau) geht **ab 1.21.5**. Alles Erzeugte passt zur gewählten Version:
 
-- Es erscheinen nur Items, Mobs, Biome, Strukturen, Verzauberungen, Tränke und Mob-Optionen, die es in dieser Version gibt
-  (z. B. der Glücksghast erst ab 1.21.6, der Kupfergolem ab 1.21.9, der Nautilus ab 1.21.11).
+- Es erscheinen nur Items, Mobs, Biome, Strukturen, Verzauberungen, Tränke und Mob-Optionen, die es in dieser Version gibt.
 - Loot-Tables werden im Format der Version geschrieben (Änderungen bei 1.21.4, 26.1, 26.2 und 26.3).
-- Mob-Befehle nutzen die Schreibweise der Version, z. B. `equipment:{…}` ab 1.21.5 statt `ArmorItems`/`HandItems`,
-  Textkomponenten als Objekt statt JSON-Text, Attribute ohne `generic.`-Präfix ab 1.21.2.
-- Die passende `pack.mcmeta` (inkl. `min_format`/`max_format` ab 1.21.9) wird angezeigt.
+- Mob-Befehle nutzen die Schreibweise der Version, z. B. `equipment:{…}` ab 1.21.5 statt `ArmorItems`/`HandItems`.
+- Datapack-Funktionen ebenso: Spielregeln heißen ab 1.21.11 anders (`spawn_mobs` statt `doMobSpawning`), `pvp` gibt es ab 1.21.9,
+  Zeiten bei der Weltgrenze sind ab 1.21.11 Ticks. Diese Unterschiede stehen an einer Stelle in `js/datapack.js` (`DP_VERSION`).
+- Die passende `pack.mcmeta` (inkl. `min_format`/`max_format` ab 1.21.9) kommt automatisch ins Datapack.
 
-## Mob-Generator
+## So entsteht eine Runde
+
+1. **Loot-Tables** bauen (z. B. „Burg“, „Mine“, „Bücher fürs Regal“)
+2. **Mobs** als Vorlagen bauen (z. B. „Burgwache“ mit Variante „Boss“)
+3. **Bausteine** anlegen (Spielregeln, Teams, Kit, Startplattformen, Countdown, Weltgrenze, Siegbedingung …)
+4. Im **Zusammenbau**
+   - Loot-Stellen als CSV importieren und Kategorien zuordnen,
+   - Spawn-Gebiete mit Wellen anlegen,
+   - Bausteine und Aktionen auf die Zeitleiste ziehen,
+   - rechts das Datapack prüfen und als ZIP herunterladen
+5. ZIP unentpackt in `world/datapacks/` legen, `/reload`, dann `/function <namespace>:start`
+
+Alles steckt in **einer Projektdatei** (`<namespace>.datapack.json`). Alte `*.lootproject.json` und gespeicherte
+Mobs (`*.mob.json`) lassen sich weiter öffnen und werden beim Speichern umgewandelt.
+
+## Was im Datapack entsteht
+
+```text
+pvp_event.zip
+  pack.mcmeta
+  data/minecraft/tags/function/load.json   Scoreboards anlegen, laufende Runde nach Neustart fortsetzen
+  data/<ns>/loot_table/…                   alle Loot-Tables des Projekts
+  data/pvp_event/function/
+    start / stop                           Runde starten / alles anhalten und aufräumen
+    takt                                   Prüfschleife alle 10 Ticks – nur während einer Runde
+    loot/befuellen, loot/leeren            alle Kategorien; loot/kategorie/<id> einzeln (auch zum Nachfüllen)
+    mobs/<id>, mobs/<id>/<variante>        je Mob-Vorlage eine Funktion
+    gebiete/<id>/ausloesen, …/welle_<k>    Spawn-Gebiete und ihre Wellen
+    bausteine/<id>                         je Baustein
+    ablauf/t_0600, ablauf/e_<ereignis>     Schritte der Zeitleiste
+    intern/…                               Rundenende, Aufräumen, Ereignisse
+```
+
+- **Zustand** im Scoreboard `<ns>` (Rundenzeit, Wellen, Mob-Zahlen) und `<ns>.s` (Spielerstatus) – ein Neustart mitten
+  in der Runde ist kein Problem.
+- **Event-Mobs** bekommen Tags (`<ns>`, `<ns>_mob`, `mob_<id>`, `gebiet_<id>`, `welle_<id>_<k>`), damit das Datapack
+  sie zählen und am Ende ohne Beute entfernen kann.
+- **Chunks** von Spawn-Gebieten bleiben während der Runde per `forceload` geladen; Loot-Stellen in entfernten Chunks
+  werden zum Befüllen kurz geladen und danach wieder freigegeben.
+- Alle Ansagen (Titel, Chat, Countdown) in der Sprache aus den Datapack-Einstellungen (Deutsch oder Englisch).
+
+## Zusammenbau
+
+- **Karte**: Bild der Welt (z. B. aus Xaero's World Map) über zwei Punkte einpassen; Loot-Stellen, Gebiete,
+  Plattformen und Weltgrenze darauf; zoomen, verschieben, Bereich aufziehen markiert Loot-Stellen. Ohne Bild ein Koordinatengitter.
+- **Loot-Stellen**: CSV mit den Spalten `dimension, x, y, z, block, gruppe, plaetze, inhalt_jetzt, name, uuid`
+  (`;` oder `,`, mit oder ohne BOM). Erneuter Import gleicht über die Koordinaten ab. Kategorien mit Loot-Table,
+  Befüllung wie Vanilla (beim Öffnen) oder sofort, Nachfüllen nach Zeit. Befüllt werden Truhen, Fässer, Shulker,
+  Spender, Regale, gemeißelte Bücherregale, Töpfe, Öfen (Ausgabeplatz), verdächtiger Sand/Kies und Item-Rahmen.
+- **Spawn-Gebiete**: feste Spawnpunkte oder Fläche (Rechteck/Kreis, zufällig auf der Oberfläche), Auslöse-Bereich mit
+  Höhe; Auslöser betreten, Nähe, Zeitpunkt, Ereignis, Takt oder Knopf; Wellen mit Verzögerung, Abstand, Ansage und
+  „nächste Welle“; Belohnung (Kategorie nachfüllen, gesperrte Truhe öffnen, Truhe setzen, Items); Grenzen
+  (höchstens gleichzeitig, Mindestabstand, Zurücksetzen).
+- **Ablauf**: Zeitleiste mit Drag & Drop – Einträge zu Zeitpunkten oder Ereignissen (Welle besiegt, Countdown fertig, Runde gewonnen).
+- **Prüfung vor dem Export**: fehlende Loot-Tables oder Mobs, Kategorien ohne Loot-Table, Gebiete ohne Spawnpunkte,
+  Wellen ohne Mobs, unpassende Loot-Tables, natürliches Spawnen nicht aus … Fehler blockieren den Export, Hinweise nicht.
+
+## Mobs
 
 - **92 Mobs** mit Spawn-Ei-Bildern, gefiltert nach Version und Kategorie
 - **Alle Optionen jedes Mobs** kommen aus den offiziellen NBT-Schemas ([SpyglassMC/vanilla-mcdoc](https://github.com/SpyglassMC/vanilla-mcdoc)) –
@@ -38,7 +100,6 @@ Reines HTML/CSS/JavaScript, kein Build-Schritt und kein Server nötig: einfach `
   aus einer Loot-Table gewürfelt (als Befehlsfolge oder `.mcfunction`)
 - Verzauberungen nur bei Items, die im Spiel verzauberbar sind (nicht bei Pferde-/Wolfsrüstung, Sattel, Teppich …)
 - **Drops**: eigene Loot-Table aus dem Loot-Bereich verknüpfen, Drops eines anderen Mobs oder gar keine
-
 ## Loot-Tables
 
 - **Mehrere Loot-Tables pro Projekt** in der Liste „Meine Loot-Tables“ – neu anlegen, wechseln, duplizieren, löschen;
@@ -51,27 +112,38 @@ Reines HTML/CSS/JavaScript, kein Build-Schritt und kein Server nötig: einfach `
 - Regale, Item-Rahmen und Deko-Töpfe per `/loot`-Befehl füllen
 - **Gemeißelte Bücherregale** selbst mit bis zu 6 Büchern bestücken (verzaubert, beschrieben mit Titel/Autor/Seiten …)
   und als Block setzen oder als fertig gefülltes Item geben – es sind nur Bücher wählbar, genau wie im Spiel
-
 ## Sprache: Deutsch / English
 
 Oben rechts (🌐) lässt sich die Oberfläche zwischen **Deutsch** und **English** umschalten. Die Wahl wird im Browser
 gespeichert; beim ersten Start richtet sie sich nach der Browsersprache. Übersetzt werden alle Texte, Erklärungen und die
 Anleitung – Minecraft-Namen (Items, Mobs, Verzauberungen, Biome …) kommen aus den offiziellen Sprachdateien des Spiels.
-Die erzeugten Befehle und JSON-Dateien sind in beiden Sprachen identisch.
+Die erzeugten Befehle und JSON-Dateien sind in beiden Sprachen identisch. Was Spieler im Spiel lesen (Ansagen,
+Countdown, Siegermeldung), schreibt das Datapack in der Sprache aus den **Datapack-Einstellungen** – unabhängig von der
+Sprache der Oberfläche.
 
-Die englischen Texte stehen in `js/i18n-en.js` (deutscher Text → englische Übersetzung); fehlt eine Übersetzung,
-bleibt der deutsche Text stehen.
+Die englischen Texte stehen in `js/i18n-en.js` und `js/i18n-en-datapack.js` (deutscher Text → englische Übersetzung);
+fehlt eine Übersetzung, bleibt der deutsche Text stehen. `node tools/i18n_missing.mjs` listet fehlende Texte,
+`python3 tools/i18n_merge.py datei.json` trägt neue ein.
 
 ## Erklärungen
 
 Eine Schritt-für-Schritt-Anleitung (öffnet sich beim ersten Start), „?“-Knöpfe mit Beispielen an jeder Einstellung
 und kurze Erklärtexte, die sich oben mit „Erklärungen“ ausblenden lassen.
-
 ## Getestet mit echten Servern
 
-Die erzeugten Befehle und Loot-Tables wurden automatisiert auf echten Minecraft-Servern
-(1.21.1, 1.21.4, 1.21.5, 1.21.11, 26.1.2 und 26.3) geprüft: Jeder Mob wurde mit allen Optionen beschworen, danach wurden
-die Daten im Spiel ausgelesen und verglichen. Spawn-Ei und Spawner wurden ebenfalls ausgeführt, alle Loot-Tables geladen.
+Die erzeugten Befehle, Loot-Tables und Datapacks werden automatisiert auf echten Minecraft-Servern geprüft
+(1.21.1 bis 26.3, Datapacks auf 1.21.5, 1.21.11, 26.1.2 und 26.3):
+
+```bash
+python3 tools/test_datapack.py pvp_event.zip pvp_event.datapack.json --version 26.3 --java25 /pfad/zu/java
+```
+
+Das Skript lädt die offizielle `server.jar`, startet einen Server mit flacher Welt und prüft per RCON: Datapack aktiv
+und ohne Ladefehler, alle Loot-Tables würfelbar, jede Mob-Funktion, Loot-Stellen befüllen und leeren (auch in
+entfernten Chunks), Spielregeln und Weltgrenze vor/nach der Runde, Countdown, Spawn-Gebiete mit allen Wellen und
+Belohnungen, und dass nach `stop` nichts übrig bleibt (keine Event-Mobs, keine Drops, keine geladenen Chunks).
+Was echte Spieler braucht (Team-Zuteilung, Kit, Plattformen, Tod/Respawn, Sieg) wird beim Laden auf Fehler geprüft,
+aber nicht durchgespielt.
 
 ## Daten aktualisieren (neue Minecraft-Version)
 
@@ -84,20 +156,29 @@ python3 tools/gen_data.py
 Für eine neue Version diese in der Liste `VERSIONS` oben in `tools/gen_data.py` ergänzen. Das Skript lädt die Daten von
 [misode/mcmeta](https://github.com/misode/mcmeta), die NBT-Schemas von SpyglassMC und die deutsche Sprachdatei von Mojang
 (Zwischenspeicher im System-Temp-Ordner) und braucht nur Python 3 und `curl`.
-
 ## Dateien
 
 | Datei | Inhalt |
 |---|---|
-| `index.html` | Seitenstruktur mit beiden Bereichen |
+| `index.html` | Seitenstruktur mit vier Bereichen |
 | `css/style.css` | Design |
 | `js/app.js` | Loot-Tables, gemeinsame Bausteine (Item-Auswahl, Bilder, Versionen) |
-| `js/mob.js` | Mob-Generator |
+| `js/mob.js`, `js/mobtemplates.js` | Mob-Generator; Mob-Vorlagen, Varianten, Mob-Funktionen |
 | `js/export.js` | Loot-Table → JSON (alle Formate) |
-| `js/help.js` | Erklärtexte, „?“-Popover, Anleitung |
+| `js/project.js` | Projektmodell, Format 2, Laden/Speichern, Umwandeln alter Dateien, „Verwendet in“ |
+| `js/datapack.js` | Datapack erzeugen: Laufzeit-Kern (start, takt, stop), Prüfung, Versionsunterschiede |
+| `js/dp-loot.js`, `js/dp-gebiete.js`, `js/dp-bausteine.js`, `js/dp-ablauf.js` | Datenmodell und Funktionen der Loot-Stellen, Gebiete, Bausteine und des Ablaufs |
+| `js/blocks.js` | Bereich Bausteine |
+| `js/assembly.js`, `js/asm-loot.js`, `js/asm-gebiete.js`, `js/asm-ablauf.js` | Bereich Zusammenbau |
+| `js/worldmap.js` | Karte: Bild, Einpassen, Zoomen, Auswahl per Bereich |
+| `js/csv.js`, `js/zip.js` | CSV lesen und abgleichen; ZIP schreiben (ohne Bibliothek) |
+| `js/help.js`, `js/help-datapack.js` | Erklärtexte, „?“-Popover, Anleitung |
+| `js/i18n*.js` | Sprache; englische Texte (`i18n-en.js`, `i18n-en-datapack.js`) |
 | `js/mcdata.js`, `js/mobdata.js` | Minecraft-Daten (generiert) |
 | `js/bookshelf.js` | Baukasten für gemeißelte Bücherregale |
-| `tools/` | Daten-Generator, mcdoc-Parser, Auslesen der Render-Ebenen (`read_render_layers.py`) und Attribut-Abfrage (`probe_attributes.py`) |
+| `tools/test_datapack.py` | Datapacks auf echten Servern prüfen |
+| `tools/i18n_missing.mjs`, `tools/i18n_merge.py` | fehlende englische Texte finden und eintragen |
+| `tools/` (weitere) | Daten-Generator, mcdoc-Parser, Render-Ebenen, Attribut-Abfrage |
 
 Bilder: gerenderte Icons von [mc.nerothe.com](https://mc.nerothe.com), sonst die offiziellen Texturen aus misode/mcmeta.
 

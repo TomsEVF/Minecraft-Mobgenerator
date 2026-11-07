@@ -2066,7 +2066,7 @@ function init() {
     });
     $('#explain-wrap').append(infoBtn(HELP.explainToggle, tr('Erklärungen')));
     applyExplain();
-    $('#btn-guide').addEventListener('click', () => openGuide(typeof currentView === 'function' && currentView() === 'mob' ? GUIDE_MOB_START : 0));
+    $('#btn-guide').addEventListener('click', () => openGuide(typeof guideStartFor === 'function' && typeof currentView === 'function' ? guideStartFor(currentView()) : 0));
     $('#btn-load').after(infoBtn(HELP.project, tr('Projekte')));
 
     $('#btn-add-pool').addEventListener('click', () => { T().pools.push(newPool()); refresh(); });

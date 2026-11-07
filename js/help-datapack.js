@@ -210,3 +210,59 @@ Die Spalte „Plätze“ zeigt, wie viel hineinpasst (Regal 3, Bücherregal 6, T
 
 Das Bild wird verkleinert (höchstens etwa 2 MB) in die Projektdatei eingebettet.`
 };
+
+/* ---------- Anleitung: Überblick vorne, Datapack-Schritte hinten ---------- */
+function guideBox(no, title, text) {
+    return h('div', { class: 'g-step' }, h('span', { class: 'step-no' }, no), h('div', null, h('b', null, title), h('div', { class: 'muted' }, text)));
+}
+GUIDE_STEPS.unshift({ key: 'start', title: tr('Überblick: vier Bereiche'), icon: 'command_block', body: () => [
+    h('p', null, tr('Mit diesem Generator baust du ein '), h('b', null, tr('Datapack für PvP-Runden')), tr(': Truhen-Loot zum Rundenstart, Mobs in Gebieten, Angriffswellen, Weltgrenze, Startplattformen und mehr. Heraus kommt eine ZIP-Datei, die auf jedem Server läuft – ohne Mods oder Plugins.')),
+    h('div', { class: 'g-steps' },
+        guideBox('1', tr('Loot-Tables'), tr('Beute für Truhen, Regale, Töpfe … – einzeln bauen, testen und als JSON herunterladen.')),
+        guideBox('2', tr('Mobs'), tr('Eigene Mobs als Vorlagen, mit Varianten (stark, Boss). Auch als /summon, Spawn-Ei oder Spawner.')),
+        guideBox('3', tr('Bausteine'), tr('Teams, Kit, Startplattformen, Countdown, Weltgrenze, Nachrichten, Spielregeln, Effekte, Siegbedingung.')),
+        guideBox('4', tr('Zusammenbau'), tr('Hier wird die Runde daraus: welche Truhe was bekommt, wo Mobs erscheinen, was wann passiert – und der Download des Datapacks.'))),
+    h('p', null, tr('Die ersten drei Bereiche sind Bibliotheken: Dort baust du Einzelteile, ohne an die Welt zu denken. Erst der Zusammenbau verbindet sie mit Orten in deiner Welt und einem zeitlichen Ablauf.')),
+    h('p', { class: 'muted' }, tr('Einzelne Loot-Tables und Mobs kannst du weiterhin auch ohne Datapack benutzen – für jede Version ab 1.21. Der Datapack-Teil geht ab 1.21.5.'))
+] });
+GUIDE_STEPS.push(
+    { key: 'mobs', title: tr('Mobs fürs Datapack'), icon: 'skeleton_skull', body: () => [
+        h('p', null, tr('Jeder Mob, den du baust, ist eine '), h('b', null, tr('Vorlage')), tr(' in der Liste „Meine Mobs“. Im Datapack wird daraus eine Funktion, z. B. '), h('code', null, 'pvp_event:mobs/burgwache'), tr(', die Spawn-Gebiete und Wellen aufrufen.')),
+        h('ul', null,
+            h('li', null, h('b', null, tr('Event-Markierung: ')), tr('Jeder beschworene Mob bekommt Tags, damit das Datapack ihn zählen und am Ende aufräumen kann.')),
+            h('li', null, h('b', null, tr('Kein Despawn, kein Plündern: ')), tr('Voreinstellung für Event-Mobs, abschaltbar.')),
+            h('li', null, h('b', null, tr('Varianten: ')), tr('„Stark“ oder „Boss“ mit mehr Leben, mehr Schaden, anderer Ausrüstung, Größe und eigenen Drops – ohne den Mob zu kopieren.'))),
+        h('p', { class: 'muted' }, tr('Die Einstellungen dazu findest du ganz unten im Mob unter „Im Datapack (Event-Mob)“.'))
+    ] },
+    { key: 'blocks', title: tr('Bausteine'), icon: 'repeater', body: () => [
+        h('p', null, tr('Bausteine sind alles, was eine Runde braucht und weder Loot noch Mob ist. Leg links einen an, stell ihn in der Mitte ein – rechts siehst du, was im Datapack daraus wird.')),
+        h('ul', null, BLOCK_TYPES.map(t => h('li', null, h('b', null, t.label + ': '), t.desc))),
+        h('p', null, tr('Ein Baustein wirkt erst, wenn er im Zusammenbau im '), h('b', null, tr('Ablauf')), tr(' steht – zum Beispiel beim Rundenstart oder nach dem Countdown.'))
+    ] },
+    { key: 'assembly', title: tr('Zusammenbau'), icon: 'filled_map', body: () => [
+        h('p', null, tr('Im Zusammenbau entsteht die Runde. Er hat vier Teile:')),
+        h('div', { class: 'g-steps' },
+            guideBox('1', tr('Karte'), tr('Ein Bild deiner Welt, über zwei Punkte eingepasst. Zeigt Loot-Stellen, Gebiete, Plattformen und die Weltgrenze; Bereich aufziehen markiert Loot-Stellen.')),
+            guideBox('2', tr('Loot-Stellen'), tr('CSV aus dem Server-Panel oder Skript importieren, Kategorien (Burg, Mine …) mit Loot-Tables anlegen und zuordnen.')),
+            guideBox('3', tr('Spawn-Gebiete & Wellen'), tr('Wo Mobs erscheinen, wann es losgeht, welche Wellen kommen, was die Belohnung ist.')),
+            guideBox('4', tr('Ablauf der Runde'), tr('Bausteine und Aktionen auf eine Zeitleiste ziehen: was beim Start, nach X Minuten oder bei einem Ereignis passiert.'))),
+        h('p', null, tr('Links stellst du Name, Namespace und die Sprache der Ansagen ein. Rechts prüft der Generator alles – rote Einträge müssen weg, bevor das Datapack heruntergeladen werden kann.'))
+    ] },
+    { key: 'server', title: tr('Auf den Server bringen'), icon: 'chest_minecart', body: () => [
+        h('ol', null,
+            h('li', null, tr('Im Zusammenbau '), h('b', null, tr('Datapack herunterladen (.zip)'))),
+            h('li', null, tr('Die ZIP-Datei unentpackt in '), h('code', null, 'world/datapacks/'), tr(' deines Servers legen')),
+            h('li', null, h('code', null, '/reload'), tr(' ausführen und mit '), h('code', null, '/datapack list'), tr(' prüfen')),
+            h('li', null, tr('Runde starten: '), h('code', null, `/function ${dpNamespace()}:start`), tr(' – stoppen: '), h('code', null, `/function ${dpNamespace()}:stop`))),
+        h('p', null, tr('Weitere Funktionen: '), h('code', null, `${dpNamespace()}:loot/befuellen`), ', ', h('code', null, `${dpNamespace()}:loot/leeren`), ', ',
+            h('code', null, `${dpNamespace()}:gebiete/<id>/ausloesen`), tr(' – im Server-Panel als Knöpfe, ohne Panel per Befehl oder Befehlsblock.')),
+        h('p', { class: 'muted' }, tr('Ein Neustart des Servers mitten in der Runde ist kein Problem: Die Runde läuft danach weiter oder lässt sich sauber stoppen.'))
+    ] }
+);
+// Mit welchem Schritt die Anleitung im jeweiligen Bereich beginnt
+function guideStartFor(view) {
+    const key = { loot: null, mob: 'mobs', blocks: 'blocks', assembly: 'assembly' }[view];
+    if (view === 'mob') return Math.max(0, GUIDE_STEPS.findIndex(s => s.title === tr('Mob-Generator')));
+    if (!key) return 0;
+    return Math.max(0, GUIDE_STEPS.findIndex(s => s.key === key));
+}

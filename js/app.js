@@ -311,7 +311,8 @@ function newPool() {
 
 function newTable() {
     return {
-        id: uid(), namespace: tr('meinserver'), path: tr('chests/meine_truhe'), type: 'chest', randomSequence: true, pools: [newPool()] };
+        // namespace leer = Namespace des Projekts (Datapack-Einstellungen)
+        id: uid(), namespace: '', path: tr('chests/meine_truhe'), type: 'chest', randomSequence: true, pools: [newPool()] };
 }
 
 // Fehlende Felder (z. B. aus älteren Speicherständen) mit Standardwerten auffüllen
@@ -356,7 +357,9 @@ function loadState() {
         if (s && Array.isArray(s.tables)) state = { ...state, tables: s.tables.map(hydrate), current: s.current };
         else if (s && s.table) state = { ...state, tables: [hydrate(s.table)] };
         setVersion(s?.version || FMT_TO_VERSION[s?.fmt] || state.version);
+        hydrateProject(state, s || {});
     } catch { /* kaputter Speicherstand */ }
+    if (!state.datapack) hydrateProject(state, {});
     if (!state.tables.length) state.tables.push(newTable());
     if (!state.tables.some(t => t.id === state.current)) state.current = state.tables[0].id;
     if (!state.fmt) setVersion(state.version);
@@ -374,7 +377,7 @@ function rememberItem(id) {
 
 const T = () => state.tables.find(t => t.id === state.current) || state.tables[0];
 const tableById = id => state.tables.find(t => t.id === id);
-const tableId = t => `${t.namespace}:${t.path}`;
+const tableId = t => `${tableNs(t)}:${t.path}`;
 
 // Neue Loot-Table ins Projekt aufnehmen und öffnen (mit freiem Pfad, falls es ihn schon gibt)
 function addTable(table, select = true) {
@@ -398,7 +401,10 @@ function removeTable(id) {
     const t = tableById(id);
     if (!t) return;
     const filled = t.pools.some(p => p.entries.length);
-    if (filled && !confirm(tr`Loot-Table „${tableId(t)}“ wirklich löschen?`)) return;
+    const used = lootTableUsage(id);
+    if (used.length) {
+        if (!confirm(tr`Loot-Table „${tableId(t)}“ wird noch verwendet:\n\n${used.map(u => '• ' + u).join('\n')}\n\nTrotzdem löschen? Diese Stellen haben danach keine Loot-Table mehr.`)) return;
+    } else if (filled && !confirm(tr`Loot-Table „${tableId(t)}“ wirklich löschen?`)) return;
     state.tables = state.tables.filter(x => x.id !== id);
     if (!state.tables.length) state.tables.push(newTable());
     if (state.current === id) state.current = state.tables[0].id;
@@ -716,9 +722,10 @@ function renderSettings() {
     const t = T();
     const el = $('#settings');
     const typeDef = TYPE_BY_ID.get(t.type);
-    const validNs = /^[a-z0-9_.-]+$/.test(t.namespace);
+    const validNs = /^[a-z0-9_.-]+$/.test(tableNs(t));
     const validPath = /^[a-z0-9_./-]+$/.test(t.path) && !t.path.startsWith('/') && !t.path.endsWith('/');
-    const id = `${t.namespace}:${t.path}`;
+    const id = tableId(t);
+    const ownNs = !!t.namespace;
 
     const vanillaList = 'dl-vanilla';
     const vanillaInput = h('input', { type: 'text', list: vanillaList, placeholder: tr('z. B. chests/simple_dungeon'), spellcheck: 'false' });
@@ -741,11 +748,23 @@ function renderSettings() {
         }, icon(tt.icon, { eager: true }), tt.label))),
         h('div', { class: 'hint explain-inline', style: 'margin:-6px 0 14px' }, typeDef.desc),
 
-        field(tr('Namespace'), textInput(t, 'namespace', {
-            placeholder: tr('meinserver'),
-            transform: v => v.toLowerCase().replace(/\s+/g, '_'),
-            ch: () => { changed(); updatePathBox(); renderLibrary(); }
-        }), validNs ? tr('Name deines Datapacks bzw. Servers, nur a–z, 0–9, _ . -') : h('span', { style: 'color:var(--danger)' }, tr('Nur Kleinbuchstaben, Zahlen und _ . - erlaubt')), HELP.namespace),
+        h('div', { class: 'field' },
+            h('label', null, tr('Namespace'), infoBtn(HELP.namespace, tr('Namespace'))),
+            h('label', { class: 'check', title: tr('Den Namespace aus den Datapack-Einstellungen verwenden (Bereich Zusammenbau)') },
+                h('input', { type: 'checkbox', checked: !ownNs, onchange: e => {
+                    t.namespace = e.target.checked ? '' : dpNamespace();
+                    renderSettings();
+                    refresh();
+                    renderLibrary();
+                } }), tr`Wie das Projekt (${dpNamespace()})`),
+            ownNs ? textInput(t, 'namespace', {
+                placeholder: tr('meinserver'),
+                transform: v => v.toLowerCase().replace(/\s+/g, '_'),
+                ch: () => { changed(); updatePathBox(); renderLibrary(); }
+            }) : null,
+            h('div', { class: validNs ? 'hint explain-inline' : 'hint' }, validNs
+                ? (ownNs ? tr('Eigener Namespace nur für diese Loot-Table, nur a–z, 0–9, _ . -') : tr('Ändern kannst du ihn im Bereich Zusammenbau unter Datapack-Einstellungen.'))
+                : h('span', { style: 'color:var(--danger)' }, tr('Nur Kleinbuchstaben, Zahlen und _ . - erlaubt')))),
         field(tr('Pfad / Dateiname'), textInput(t, 'path', {
             placeholder: typeDef.folder ? typeDef.folder + '/' + tr('meine_tabelle') : tr('meine_tabelle'),
             transform: v => v.toLowerCase().replace(/\s+/g, '_'),
@@ -774,12 +793,13 @@ function renderSettings() {
 }
 
 /* ---------- Liste „Meine Loot-Tables“ ---------- */
+// „Verwendet in“: kurze Zeile für die Liste, alle Stellen im Tooltip
 function linkedMobLabel(t) {
-    if (typeof mob === 'undefined' || !mob) return null;
-    const parts = [];
-    if (mob.loot?.mode === 'library' && mob.loot.value === t.id) parts.push(tr('Drops'));
-    if (mob.chest?.mode === 'library' && mob.chest.value === t.id) parts.push(tr('Truhe'));
-    return parts.length ? tr`🧟 ${parts.join(' & ')} von ${mob.name?.text || MOB_BY_ID.get(mob.id)?.de || mob.id}` : null;
+    if (typeof syncMobEntry === 'function') syncMobEntry();
+    const used = lootTableUsage(t.id);
+    if (!used.length) return null;
+    return h('div', { class: 'lib-link', title: tr('Verwendet in:') + '\n' + used.join('\n') },
+        tr`Verwendet in: ${used[0]}${used.length > 1 ? tr` + ${used.length - 1} weitere` : ''}`);
 }
 
 function libraryPanel() {
@@ -800,7 +820,7 @@ function libraryPanel() {
                 h('div', { class: 'lib-text' },
                     h('div', { class: 'lib-name' }, t.path || tr('(ohne Pfad)')),
                     h('div', { class: 'lib-sub' }, `${tt?.label || t.type} · ${n} ${n === 1 ? tr('Eintrag') : tr('Einträge')}`),
-                    link ? h('div', { class: 'lib-link' }, link) : null),
+                    link),
                 h('button', { class: 'icon-btn', title: tr('Duplizieren'), onclick: ev => {
                     ev.stopPropagation();
                     const c = clone(t);
@@ -822,7 +842,7 @@ function updatePathBox() {
     const t = T();
     const box = $('#path-box');
     if (!box) return;
-    const p = `data/<b>${esc(t.namespace || '?')}</b>/loot_table/<b>${esc(t.path || '?')}</b>.json`;
+    const p = `data/<b>${esc(tableNs(t) || '?')}</b>/loot_table/<b>${esc(t.path || '?')}</b>.json`;
     box.innerHTML = `<div class="path-box">${p}</div>`;
     const out = $('#out-path');
     out.innerHTML = `<div class="path-box">📁 ${p}</div>`;
@@ -1483,8 +1503,12 @@ function tooltipPreview(e, info) {
 /* =====================================================================
  * Ausgabe (rechte Spalte)
  * ===================================================================== */
+// Loot-Table als fertige JSON (Namespace aufgelöst)
+function tableJson(t) {
+    return JSON.stringify(LootExport.build(resolvedTable(t), state.fmt), null, 2);
+}
 function currentJson() {
-    return JSON.stringify(LootExport.build(T(), state.fmt), null, 2);
+    return tableJson(T());
 }
 
 function highlight(json) {
@@ -1496,10 +1520,16 @@ function highlight(json) {
         });
 }
 
-function validate() {
-    const t = T();
+// Prüft eine Loot-Table (Standard: die geöffnete). Bedingungs-Prüfungen hängen am Typ der geöffneten Table,
+// deshalb wird für andere Tables kurz umgeschaltet.
+function validate(t = T()) {
+    if (t !== T()) {
+        const prev = state.current;
+        state.current = t.id;
+        try { return validate(t); } finally { state.current = prev; }
+    }
     const out = [];
-    if (!/^[a-z0-9_.-]+$/.test(t.namespace)) out.push(['err', tr('Ungültiger Namespace – nur a–z, 0–9, _ . - erlaubt.')]);
+    if (!/^[a-z0-9_.-]+$/.test(tableNs(t))) out.push(['err', tr('Ungültiger Namespace – nur a–z, 0–9, _ . - erlaubt.')]);
     if (!/^[a-z0-9_./-]+$/.test(t.path)) out.push(['err', tr('Ungültiger Pfad – nur a–z, 0–9, _ . - / erlaubt.')]);
     if (!t.pools.length) out.push(['err', tr('Die Loot-Table hat keinen Pool und droppt nichts.')]);
     const twin = state.tables.find(x => x.id !== t.id && tableId(x) === tableId(t));
@@ -1934,7 +1964,12 @@ function importLootTable(json) {
 function loadProjectText(text, fileName = '') {
     let json;
     try { json = JSON.parse(text); } catch { toast(tr('Die Datei ist kein gültiges JSON.')); return; }
-    if (json && json.app === 'loot-table-builder' && (json.tables || json.table)) {
+    if (isFormat2(json)) {
+        if (!applyProject(json)) return;
+    } else if (json && json.app === 'mob-generator' && json.mob?.id) {
+        importMobFile(json);
+        return;
+    } else if (json && json.app === 'loot-table-builder' && (json.tables || json.table)) {
         setVersion(json.version || FMT_TO_VERSION[json.fmt] || state.version);
         const incoming = (json.tables || [json.table]).map(hydrate);
         const replace = state.tables.every(t => !t.pools.some(p => p.entries.length)) ||
@@ -1953,8 +1988,7 @@ function loadProjectText(text, fileName = '') {
         return;
     }
     syncVersionSelect();
-    renderSettings();
-    refresh();
+    renderAllViews();
 }
 
 async function loadVanilla(path) {
@@ -1992,7 +2026,7 @@ function init() {
     $('#lang').value = LANG;
     $('#lang').addEventListener('change', e => setLang(e.target.value));
     $('#brand-icon').append(icon('chest', { eager: true }));
-    $('#brand-sub').textContent = tr`Loot-Tables & Mob-Generator · Minecraft ${VERSIONS[0].id} – ${VERSIONS[VERSIONS.length - 1].id}`;
+    $('#brand-sub').textContent = tr`Datapack-Generator für PvP-Welten · Minecraft ${VERSIONS[0].id} – ${VERSIONS[VERSIONS.length - 1].id}`;
     // neueste Version oben
     $('#version').replaceChildren(...[...VERSIONS].reverse().map((v, i) => h('option', { value: v.id }, v.id + (i === 0 ? tr(' (neueste)') : ''))));
     syncVersionSelect();
@@ -2032,19 +2066,16 @@ function init() {
 
     $('#btn-add-pool').addEventListener('click', () => { T().pools.push(newPool()); refresh(); });
     $('#btn-new').addEventListener('click', () => {
-        addTable({ ...newTable(), namespace: T().namespace });
+        addTable(newTable());
         renderSettings();
         refresh();
         toast(tr('Neue Loot-Table angelegt – deine anderen bleiben links in der Liste erhalten.'));
     });
-    $('#btn-save').addEventListener('click', () => {
-        downloadFile(`${T().namespace || 'loot'}.lootproject.json`,
-            JSON.stringify({ app: 'loot-table-builder', version: state.version, fmt: state.fmt, tables: state.tables, current: state.current }, null, 2));
-    });
+    $('#btn-save').addEventListener('click', saveProjectFile);
     $('#btn-load').addEventListener('click', () => $('#file-load').click());
     $('#file-load').addEventListener('change', async e => {
         const f = e.target.files[0];
-        if (f) loadProjectText(await f.text(), f.name.replace(/\.lootproject/, ''));
+        if (f) loadProjectText(await f.text(), f.name.replace(/\.(lootproject|datapack)/, ''));
         e.target.value = '';
     });
     $('#btn-download').addEventListener('click', () => {
@@ -2060,7 +2091,7 @@ function init() {
     document.addEventListener('drop', async e => {
         e.preventDefault();
         const f = e.dataTransfer.files[0];
-        if (f) loadProjectText(await f.text(), f.name.replace(/\.lootproject/, ''));
+        if (f) loadProjectText(await f.text(), f.name.replace(/\.(lootproject|datapack)/, ''));
     });
 
     renderSettings();
@@ -2072,4 +2103,3 @@ function init() {
     if (!seen) openGuide();
 }
 
-init();

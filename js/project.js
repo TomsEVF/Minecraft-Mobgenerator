@@ -1,0 +1,174 @@
+'use strict';
+
+/* =====================================================================
+ * Projektmodell (Format 2)
+ *
+ * Ein Projekt enthält alles für ein Datapack:
+ *   datapack     Name, Namespace, Beschreibung, Sprache der Ansagen
+ *   lootTables   wie bisher (im Code: state.tables)
+ *   mobs         Mob-Vorlagen [{ id, name, mob, varianten, event }]
+ *   bausteine    Spielbausteine [{ id, typ, name, … }]
+ *   welt         Karte, Loot-Stellen, Kategorien, Spawn-Gebiete
+ *   ablauf       Zeitleiste der Runde
+ *
+ * Alles liegt im selben Zustand `state` aus app.js und wird mit ihm im Browser gespeichert.
+ * Verweise laufen über IDs: Kategorie → Loot-Table (state.tables[].id), Welle → Mob (mobs[].id),
+ * Ablauf → Baustein (bausteine[].id). Umbenennen bricht so nichts.
+ *
+ * Alte Projektdateien (*.lootproject.json, app „loot-table-builder“) lassen sich weiter öffnen;
+ * gespeichert wird immer im Format 2 (*.datapack.json).
+ * ===================================================================== */
+const PROJECT_FORMAT = 2;
+const DP_MIN_VERSION = '1.21.5';
+const NS_RE = /^[a-z0-9_.-]+$/;
+
+function newDatapackSettings() {
+    return { name: 'PvP-Event', namespace: 'pvp_event', beschreibung: '', sprache: LANG };
+}
+
+function newWelt() {
+    return { karte: null, lootStellen: [], kategorien: [], gebiete: [] };
+}
+
+function newMobEntry(mobState, name = '') {
+    return {
+        id: '', name, mob: mobState,
+        varianten: [],
+        // Voreinstellungen für Event-Mobs (abschaltbar)
+        event: { persistent: true, noPickup: true }
+    };
+}
+
+/* ---------- Helfer ---------- */
+// Anzeigename → ID für Funktionen und Verweise (a–z, 0–9, _)
+function slugify(s, fallback = 'x') {
+    const out = String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+        .replace(/ß/g, 'ss').replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '');
+    return out || fallback;
+}
+// freie ID in einer Liste ({ id }) finden: burg, burg_2, burg_3 …
+function uniqueId(list, base, self = null) {
+    base = slugify(base);
+    let id = base;
+    for (let n = 2; list.some(x => x !== self && x.id === id); n++) id = `${base}_${n}`;
+    return id;
+}
+
+const dpNamespace = () => {
+    const ns = state.datapack?.namespace;
+    return ns && NS_RE.test(ns) ? ns : 'pvp_event';
+};
+// Namespace einer Loot-Table: leer = der des Projekts (Datapack-Einstellungen)
+const tableNs = t => t.namespace || dpNamespace();
+// Loot-Table mit aufgelöstem Namespace (für den Export)
+const resolvedTable = t => ({ ...t, namespace: tableNs(t) });
+
+const datapackSupported = () => versionIndex() >= versionIndex(DP_MIN_VERSION);
+
+/* ---------- Laden / Auffüllen ---------- */
+// Projektteile in den Zustand übernehmen (fehlende Felder mit Standardwerten)
+function hydrateProject(target, src = {}) {
+    target.datapack = withDefaults(newDatapackSettings(), src.datapack || {});
+    if (!['de', 'en'].includes(target.datapack.sprache)) target.datapack.sprache = LANG;
+    target.mobs = (Array.isArray(src.mobs) ? src.mobs : []).filter(e => e && e.mob && e.mob.id).map(hydrateMobEntry);
+    // doppelte oder fehlende IDs reparieren
+    const seen = [];
+    target.mobs.forEach(e => { e.id = uniqueId(seen, e.id || e.name || e.mob.id); seen.push(e); });
+    target.currentMob = target.mobs.some(e => e.id === src.currentMob) ? src.currentMob : (target.mobs[0]?.id || null);
+    target.bausteine = Array.isArray(src.bausteine) ? src.bausteine : [];
+    target.welt = withDefaults(newWelt(), src.welt || {});
+    target.ablauf = Array.isArray(src.ablauf) ? src.ablauf : [];
+    return target;
+}
+
+function hydrateMobEntry(e) {
+    const out = withDefaults(newMobEntry(null), e);
+    out.mob = withDefaults(newMobState(e.mob.id), e.mob);
+    out.varianten = Array.isArray(e.varianten) ? e.varianten : [];
+    return out;
+}
+
+/* ---------- Speichern als Datei ---------- */
+function projectJson() {
+    return {
+        app: 'datapack-generator',
+        format: PROJECT_FORMAT,
+        version: state.version,
+        datapack: state.datapack,
+        lootTables: state.tables,
+        currentTable: state.current,
+        mobs: state.mobs,
+        currentMob: state.currentMob,
+        bausteine: state.bausteine,
+        welt: state.welt,
+        ablauf: state.ablauf
+    };
+}
+
+function projectFileName() {
+    return `${dpNamespace()}.datapack.json`;
+}
+
+function saveProjectFile() {
+    if (typeof syncMobEntry === 'function') syncMobEntry();
+    downloadFile(projectFileName(), JSON.stringify(projectJson(), null, 2));
+}
+
+const isFormat2 = json => json && json.format === PROJECT_FORMAT && Array.isArray(json.lootTables);
+
+// Hat das aktuelle Projekt Inhalte, die beim Ersetzen verloren gingen?
+function projectHasContent() {
+    return state.tables.some(t => t.pools.some(p => p.entries.length)) || state.mobs.length > 1 ||
+        state.bausteine.length > 0 || state.welt.lootStellen.length > 0 || state.welt.gebiete.length > 0 ||
+        state.welt.kategorien.length > 0 || state.ablauf.length > 0;
+}
+
+// Projektdatei im Format 2 öffnen (ersetzt das aktuelle Projekt)
+function applyProject(json) {
+    if (projectHasContent() && !confirm(tr`Projekt „${json.datapack?.name || '?'}“ öffnen?\n\nDein aktuelles Projekt wird dabei ersetzt. Speichere es vorher, wenn du es behalten willst.`)) return false;
+    setVersion(json.version || state.version);
+    state.tables = (json.lootTables || []).map(hydrate);
+    if (!state.tables.length) state.tables.push(newTable());
+    state.current = state.tables.some(t => t.id === json.currentTable) ? json.currentTable : state.tables[0].id;
+    hydrateProject(state, json);
+    if (!state.mobs.length) addMobEntry(newMobState(), false);
+    if (typeof setMobFromEntry === 'function') setMobFromEntry();
+    saveState();
+    toast(tr`Projekt geladen – ${state.tables.length} Loot-Table(s), ${state.mobs.length} Mob(s)`);
+    return true;
+}
+
+/* ---------- Mob-Vorlagen ---------- */
+const mobEntryById = id => state.mobs.find(e => e.id === id);
+const currentMobEntry = () => mobEntryById(state.currentMob) || state.mobs[0];
+
+function mobEntryLabel(e) {
+    return e.name || e.mob?.name?.text || MOB_BY_ID.get(e.mob?.id)?.de || e.mob?.id || e.id;
+}
+
+function addMobEntry(mobState, select = true, name = '') {
+    const e = newMobEntry(mobState, name);
+    e.id = uniqueId(state.mobs, name || mobState.name?.text || mobState.id);
+    state.mobs.push(e);
+    if (select || !state.currentMob) state.currentMob = e.id;
+    return e;
+}
+
+/* ---------- Wo wird etwas verwendet? ---------- */
+// Liste lesbarer Stellen, an denen eine Loot-Table benutzt wird
+function lootTableUsage(tableIdInternal) {
+    const out = [];
+    const uses = src => src && src.mode === 'library' && src.value === tableIdInternal;
+    for (const e of state.mobs || []) {
+        if (uses(e.mob.loot)) out.push(tr`Mob „${mobEntryLabel(e)}“ (Drops)`);
+        if (uses(e.mob.chest)) out.push(tr`Mob „${mobEntryLabel(e)}“ (Truhe)`);
+        for (const v of e.varianten || []) if (uses(v.loot)) out.push(tr`Mob „${mobEntryLabel(e)}“, Variante „${v.name}“ (Drops)`);
+    }
+    for (const k of state.welt?.kategorien || []) if (uses(k.lootTable)) out.push(tr`Kategorie „${k.name}“`);
+    for (const g of state.welt?.gebiete || []) {
+        (g.wellen || []).forEach((w, i) => {
+            if (w.belohnung?.art === 'items' && uses(w.belohnung.lootTable)) out.push(tr`Gebiet „${g.name}“, Welle ${i + 1} (Belohnung)`);
+        });
+    }
+    return out;
+}

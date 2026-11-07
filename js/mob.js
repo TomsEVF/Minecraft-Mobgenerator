@@ -252,17 +252,47 @@ let mobCat = 'all';
 let mobSearch = '';
 const openMobSections = new Set(['look', 'spec']);
 
+/* Die Mobs liegen als Vorlagen im Projekt (state.mobs, siehe project.js). `mob` ist immer der Zustand
+ * der gerade geöffneten Vorlage – alle Funktionen hier arbeiten damit. */
 function loadMobState() {
-    try {
-        const s = JSON.parse(localStorage.getItem('mobgen.state') || 'null');
-        if (s && s.id) mob = withDefaults(newMobState(s.id), s);
-    } catch { /* kaputter Speicherstand */ }
+    if (!state.mobs.length) {
+        // früher gab es nur einen Mob, gespeichert unter „mobgen.state“
+        let old = null;
+        try {
+            const s = JSON.parse(localStorage.getItem('mobgen.state') || 'null');
+            if (s && s.id) old = withDefaults(newMobState(s.id), s);
+        } catch { /* kaputter Speicherstand */ }
+        addMobEntry(old || newMobState(), true);
+        saveState();
+    }
+    setMobFromEntry();
     // früher: „Aus Loot-Bereich“ = die eine offene Loot-Table
     if (mob.loot.mode === 'current') mob.loot = { mode: 'library', value: state.current };
 }
-const saveMob = debounce(() => {
-    try { localStorage.setItem('mobgen.state', JSON.stringify(mob)); } catch { /* voll */ }
-}, 300);
+// geöffnete Vorlage → `mob`
+function setMobFromEntry() {
+    const e = currentMobEntry();
+    if (!e) return;
+    state.currentMob = e.id;
+    mob = e.mob;
+}
+// `mob` wurde evtl. neu zugewiesen (anderer Mob-Typ, zurückgesetzt …) → in die Vorlage zurückschreiben
+function syncMobEntry() {
+    const e = currentMobEntry();
+    if (e && e.mob !== mob) e.mob = mob;
+}
+const saveMob = () => { syncMobEntry(); saveState(); };
+
+// Gespeicherte Mob-Datei (*.mob.json) als neue Vorlage übernehmen
+function importMobFile(json) {
+    const m = withDefaults(newMobState(json.mob.id), json.mob);
+    syncMobEntry();
+    addMobEntry(m, true);
+    setMobFromEntry();
+    saveState();
+    showView('mob');
+    toast(tr('Mob geladen'));
+}
 
 /* ---------- Daten-Helfer ---------- */
 const curMob = () => MOB_BY_ID.get(mob.id) || MD.mobs[0];
@@ -736,7 +766,7 @@ function functionFile() {
     return `# ${mob.name.text || mobName(m)} – ` + tr`erstellt mit Minecraft Tools (${versionLabel()})` + `\n${lines.map(l => l.replace(/^\//, '')).join('\n')}\n`;
 }
 function functionIds() {
-    const ns = (mob.out.fn.ns || T().namespace || tr('meinserver')).toLowerCase().replace(/[^a-z0-9_.-]/g, '_');
+    const ns = (mob.out.fn.ns || dpNamespace()).toLowerCase().replace(/[^a-z0-9_.-]/g, '_');
     const slug = (mob.out.fn.name || (mob.name.text || mob.id)).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
         .replace(/ß/g, 'ss').replace(/[^a-z0-9_./-]+/g, '_').replace(/^_+|_+$/g, '') || 'mob';
     return { ns, name: slug };
@@ -1237,7 +1267,7 @@ function lootSourceEditor(src, kind) {
 function createLootForMob(src = mob.loot, kind = 'entity') {
     const slug = functionIds().name;
     const t = addTable({
-        ...newTable(), type: kind === 'chest' ? 'chest' : 'entity', namespace: T().namespace || tr('meinserver'),
+        ...newTable(), type: kind === 'chest' ? 'chest' : 'entity', namespace: '',
         path: (kind === 'chest' ? 'chests/' : 'entities/') + slug
     });
     src.mode = 'library';
@@ -1373,7 +1403,7 @@ function renderMobOutput() {
         const ids = functionIds();
         const ch = () => renderMobOutputSoon();
         opts.push(h('div', { class: 'grid-2' },
-            field(tr('Namespace'), textInput(o.fn, 'ns', { ch, placeholder: T().namespace || tr('meinserver') })),
+            field(tr('Namespace'), textInput(o.fn, 'ns', { ch, placeholder: dpNamespace() })),
             field(tr('Name der Funktion'), textInput(o.fn, 'name', { ch, placeholder: ids.name }))),
             field(tr('Befehl in der Datei'), seg(o.fn, 'cmd', [['summon', '/summon'], ['egg', tr('Spawn-Ei')], ['spawner', tr('Spawner')]], { ch: () => {}, after: renderMobOutput })),
             h('div', { class: 'path-box' }, `data/${ids.ns}/function/${ids.name}.mcfunction`),
@@ -1446,25 +1476,35 @@ function mobWarnings(cmd) {
     return out;
 }
 
-/* ---------- Ansicht wechseln ---------- */
+/* ---------- Ansicht wechseln (Loot-Tables, Mobs, Bausteine, Zusammenbau) ---------- */
+const VIEWS = ['loot', 'mob', 'blocks', 'assembly'];
+// Wird beim Öffnen eines Bereichs aufgerufen (blocks.js und assembly.js tragen sich hier ein)
+const viewRenderers = { loot: () => { renderSettings(); refresh(); }, mob: () => renderMobView() };
 function showView(name) {
-    const isMob = name === 'mob';
-    $('#view-loot').hidden = isMob;
-    $('#view-mob').hidden = !isMob;
-    $('#tab-loot').classList.toggle('on', !isMob);
-    $('#tab-mob').classList.toggle('on', isMob);
+    if (!VIEWS.includes(name)) name = 'loot';
+    for (const v of VIEWS) {
+        $('#view-' + v).hidden = v !== name;
+        $('#tab-' + v).classList.toggle('on', v === name);
+    }
     try { localStorage.setItem('tools.view', name); } catch { /* egal */ }
-    if (isMob) renderMobView();
+    if (name === 'loot') renderLibrary();   // „Verwendet in“ kann sich in anderen Bereichen geändert haben
+    else if (viewRenderers[name]) viewRenderers[name]();
     window.scrollTo(0, 0);
 }
-const currentView = () => ($('#view-mob').hidden ? 'loot' : 'mob');
+const currentView = () => VIEWS.find(v => !$('#view-' + v).hidden) || 'loot';
+// Alles neu zeichnen (nach dem Laden eines Projekts)
+function renderAllViews() {
+    renderSettings();
+    refresh();
+    const v = currentView();
+    if (v !== 'loot' && viewRenderers[v]) viewRenderers[v]();
+}
 
 function initMob() {
     loadMobState();
     $('#tab-icon-loot').append(icon('chest', { eager: true }));
     $('#tab-icon-mob').append(icon('zombie_spawn_egg', { eager: true }));
-    $('#tab-loot').addEventListener('click', () => showView('loot'));
-    $('#tab-mob').addEventListener('click', () => showView('mob'));
+    for (const v of VIEWS) $('#tab-' + v).addEventListener('click', () => showView(v));
     $('#mob-new').addEventListener('click', () => {
         if (!confirm(tr`Alle Einstellungen für ${mobName(curMob())} zurücksetzen?`)) return;
         mob = newMobState(mob.id);
@@ -1482,10 +1522,7 @@ function initMob() {
         try {
             const json = JSON.parse(await f.text());
             if (json.app !== 'mob-generator' || !json.mob?.id) throw new Error();
-            mob = withDefaults(newMobState(json.mob.id), json.mob);
-            saveMob();
-            renderMobView();
-            toast(tr('Mob geladen'));
+            importMobFile(json);
         } catch { toast(tr('Das ist keine gespeicherte Mob-Datei.')); }
     });
     $('#mob-copy').addEventListener('click', () => {
@@ -1494,10 +1531,12 @@ function initMob() {
         copyText(c);
         if (mob.out.type === 'summon' && followUpCommands().length) setTimeout(() => toast(tr('Befehl 1 kopiert – die Befehle 2 und 3 für die Truhe stehen rechts.')), 2500);
     });
-    versionListeners.push(() => { if (currentView() === 'mob') renderMobView(); });
+    versionListeners.push(() => { const v = currentView(); if (v !== 'loot' && viewRenderers[v]) viewRenderers[v](); });
+}
+
+// Zuletzt geöffneten Bereich wieder zeigen (nachdem alle Bereiche bereit sind, siehe main.js)
+function showLastView() {
     let view = 'loot';
     try { view = localStorage.getItem('tools.view') || 'loot'; } catch { /* egal */ }
     showView(view);
 }
-
-initMob();

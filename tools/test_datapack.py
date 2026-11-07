@@ -176,7 +176,8 @@ def test_version(version, zip_path, project, java, port):
         rep.check(not errs, 'keine Ladefehler im Server-Log', '\n      '.join(errs[:10]))
 
         # --- Loot-Tables würfelbar
-        srv.cmd('forceload add 0 0')
+        srv.cmd('forceload add -16 -16 15 15')
+        time.sleep(3)   # ab 26.x wird ein Chunk erst einige Ticks nach forceload geladen
         for name in files:
             m = re.match(r'data/([^/]+)/loot_table/(.+)\.json$', name)
             if not m:
@@ -193,8 +194,36 @@ def test_version(version, zip_path, project, java, port):
     return rep
 
 
+def count(srv, selector):
+    """Anzahl Entities für einen Selektor (über execute store)."""
+    r = srv.cmd(f'execute if entity {selector}')
+    m = re.search(r'(\d+)', r)
+    return int(m.group(1)) if m and ('passed' in r or 'Test' in r) else 0
+
+
+def scenario_mobs(srv, rep, files, project):
+    """Jede Mob-Funktion einmal aufrufen: Mob muss mit Event-Tags erscheinen."""
+    for name in sorted(files):
+        m = re.match(r'data/([^/]+)/function/mobs/(.+)\.mcfunction$', name)
+        if not m:
+            continue
+        ns, path = m.group(1), m.group(2)
+        mob_id = path.split('/')[0]
+        srv.cmd(f'kill @e[tag={ns}]')
+        r = srv.cmd(f'execute positioned 0 -60 0 run function {ns}:mobs/{path}')
+        rep.check('Unknown' not in r and 'Unbekannt' not in r, f'Funktion {ns}:mobs/{path} ausführbar', r)
+        n = count(srv, f'@e[tag=mob_{mob_id},tag={ns}_mob,tag={ns}]')
+        rep.check(n == 1, f'mobs/{path}: genau ein Mob mit Event-Tags', f'{n} gefunden')
+        if m and project:
+            entry = next((e for e in project.get('mobs', []) if e['id'] == mob_id), None)
+            if entry and entry.get('event', {}).get('persistent', True):
+                r = srv.cmd(f'data get entity @e[tag=mob_{mob_id},limit=1] PersistenceRequired')
+                rep.check('1b' in r or 'true' in r, f'mobs/{path}: kein Despawn', r)
+    srv.cmd('kill @e[type=!player]')
+
+
 # Weitere Prüfungen (Loot-Stellen, Wellen, Ablauf …) tragen sich hier ein: fn(srv, rep, files, project)
-SCENARIOS = []
+SCENARIOS = [scenario_mobs]
 
 
 def main():

@@ -804,6 +804,7 @@ function renderMobList() {
     input.addEventListener('input', debounce(() => { mobSearch = input.value; draw(); }, 100));
     const total = MD.mobs.filter(m => mobAvailable(m, vi)).length;
     el.replaceChildren(
+        typeof mobLibraryPanel === 'function' ? mobLibraryPanel() : null,
         h('h2', null, h('span', { class: 'step-no' }, '1'), tr('Mob wählen'), infoBtn(HELP_MOB.list, tr('Mob wählen'))),
         explain(tr`${total} Mobs gibt es in ${versionLabel()}. Neuere Mobs erscheinen automatisch, wenn du oben eine passende Version wählst.`),
         input,
@@ -935,6 +936,8 @@ function renderMobEditor() {
         h('textarea', { rows: 3, spellcheck: 'false', placeholder: tr('Schlüssel:Wert,Schlüssel:Wert'), value: mob.extra,
             oninput: ev => { mob.extra = ev.target.value; mobChanged(); }, style: 'font-family:var(--mono);font-size:12.5px' })
     ), HELP_MOB.extra));
+    // 11. Im Datapack (Event-Mob, Varianten) – siehe mobtemplates.js
+    if (typeof datapackMobSection === 'function') sections.push(datapackMobSection());
 
     el.replaceChildren(...sections);
 }
@@ -1431,7 +1434,8 @@ function renderMobOutput() {
             [cmd, ...follow].map((c, i) => h('div', { class: 'cmd-step' }, h('span', { class: 'step-no' }, i + 1),
                 h('pre', { class: 'json cmd-out' }, highlightCmd(c)),
                 h('button', { class: 'icon-btn', title: tr('Kopieren'), onclick: () => copyText(c) }, '⧉'))))
-            : h('pre', { class: 'json cmd-out' }, highlightCmd(text || '')));
+            : h('pre', { class: 'json cmd-out' }, highlightCmd(text || '')),
+        typeof datapackMobOutput === 'function' ? datapackMobOutput() : null);
 }
 const renderMobOutputSoon = debounce(() => { saveMob(); renderMobOutput(); }, 150);
 
@@ -1505,12 +1509,7 @@ function initMob() {
     $('#tab-icon-loot').append(icon('chest', { eager: true }));
     $('#tab-icon-mob').append(icon('zombie_spawn_egg', { eager: true }));
     for (const v of VIEWS) $('#tab-' + v).addEventListener('click', () => showView(v));
-    $('#mob-new').addEventListener('click', () => {
-        if (!confirm(tr`Alle Einstellungen für ${mobName(curMob())} zurücksetzen?`)) return;
-        mob = newMobState(mob.id);
-        saveMob();
-        renderMobView();
-    });
+    $('#mob-new').addEventListener('click', newMobTemplate);
     $('#mob-save').addEventListener('click', () => {
         downloadFile(functionIds().name + '.mob.json', JSON.stringify({ app: 'mob-generator', version: state.version, mob }, null, 2));
     });

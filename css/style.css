@@ -1134,3 +1134,11 @@ details.box > summary .info-btn, .esec > summary .info-btn { margin-left: 4px; }
     .asm-layout, .blocks-layout { grid-template-columns: 1fr; }
     .blocks-list { position: static; max-height: none; }
 }
+
+/* ---------- Mob-Vorlagen ---------- */
+.mob-list .library { margin-bottom: 6px; }
+.mob-entry-meta { margin-top: 12px; }
+.mob-entry-meta .field { margin-bottom: 8px; }
+.variant-card { border: 1px solid var(--line); border-radius: var(--radius-s); padding: 10px 12px; margin-bottom: 10px; background: var(--bg-2); }
+.variant-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+.section-label .info-btn { margin-left: 4px; }

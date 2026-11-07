@@ -10,7 +10,7 @@
 
 // Abschnitte der Mitte: { key, render() → Element } – weitere Teile tragen sich hier ein
 const ASSEMBLY_SECTIONS = [];
-const asmOpen = new Set(['loot']);
+const asmOpen = new Set(['loot', 'gebiete', 'ablauf']);
 
 const asmChanged = debounce(() => { saveState(); renderAsmOutput(); }, 150);
 

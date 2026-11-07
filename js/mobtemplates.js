@@ -84,11 +84,11 @@ function templateCommands(entry, variant = null) {
         if (entry.event.noPickup && fm.has('CanPickUpLoot')) setFlag(parts, 'CanPickUpLoot', '0b');
         // Reiter auf dem Mob gehören auch zum Event (zum Aufräumen), zählen aber nicht mit
         const pi = parts.findIndex(p => p.startsWith('Passengers:['));
-        if (pi >= 0) parts[pi] = parts[pi].replace(/\{id:("[^"]+")/g, `{id:$1,Tags:[${q(evTag.base())}]`);
+        if (pi >= 0) parts[pi] = parts[pi].replace(/\{id:("[^"]+")/g, `{id:$1,Tags:[${q(evTag.base())},${q(evTag.neu())}]`);
         let cmd;
         if (mob.mount && MOB_BY_ID.has(mob.mount)) {
             const rider = `{${[`id:${q(nsId(m.id))}`, ...parts].join(',')}}`;
-            cmd = `summon ${nsId(mob.mount)} ~ ~ ~ {Tags:[${q(evTag.base())},${q(evTag.ride())}],PersistenceRequired:1b,Passengers:[${rider}]}`;
+            cmd = `summon ${nsId(mob.mount)} ~ ~ ~ {Tags:[${q(evTag.base())},${q(evTag.ride())},${q(evTag.neu())}],PersistenceRequired:1b,Passengers:[${rider}]}`;
         } else {
             cmd = `summon ${nsId(m.id)} ~ ~ ~ {${parts.join(',')}}`;
         }

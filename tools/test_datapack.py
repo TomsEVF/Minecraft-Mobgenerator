@@ -186,6 +186,7 @@ def test_version(version, zip_path, project, java, port):
             r = srv.cmd(f'loot spawn 0 -50 0 loot {lid}')
             rep.check(not re.search(r'Unknown|Unbekannt|error|Fehler', r, re.I), f'Loot-Table {lid} würfelbar', r)
 
+        srv.cmd('kill @e[type=item]')
         # --- Szenario aus der Projektdatei (je nach Inhalt des Datapacks)
         for scenario in SCENARIOS:
             scenario(srv, rep, files, project)
@@ -219,11 +220,122 @@ def scenario_mobs(srv, rep, files, project):
             if entry and entry.get('event', {}).get('persistent', True):
                 r = srv.cmd(f'data get entity @e[tag=mob_{mob_id},limit=1] PersistenceRequired')
                 rep.check('1b' in r or 'true' in r, f'mobs/{path}: kein Despawn', r)
+    srv.cmd('execute as @e[type=!player] at @s run tp @s ~ -1000 ~')
     srv.cmd('kill @e[type=!player]')
 
 
-# Weitere Prüfungen (Loot-Stellen, Wellen, Ablauf …) tragen sich hier ein: fn(srv, rep, files, project)
-SCENARIOS = [scenario_mobs]
+def score(srv, holder, obj):
+    r = srv.cmd(f'scoreboard players get {holder} {obj}')
+    m = re.search(r'has (-?\d+)', r)
+    return int(m.group(1)) if m else None
+
+
+def wait_for(fn, timeout=15, step=0.5):
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        v = fn()
+        if v:
+            return v
+        time.sleep(step)
+    return fn()
+
+
+def wave_total(w):
+    return sum(max(0, int(float(x.get('anzahl') or 0))) for x in w.get('mobs', []))
+
+
+def scenario_runde(srv, rep, files, project):
+    """Runde starten, Gebiete auslösen, Wellen besiegen, Belohnung prüfen, Runde stoppen."""
+    if not project or not any(n.endswith('/function/start.mcfunction') for n in files):
+        return
+    ns = project['datapack']['namespace']
+    gebiete = project.get('welt', {}).get('gebiete', [])
+    srv.cmd('forceload remove all')   # damit am Ende geprüft werden kann, dass stop alles freigibt
+    srv.cmd(f'function {ns}:start')
+    ok = wait_for(lambda: score(srv, '#laeuft', ns) == 2, 10)
+    rep.check(ok, 'Runde läuft 2 s nach dem Start', str(score(srv, '#laeuft', ns)))
+    time.sleep(1)
+    for g in gebiete:
+        if g['art'] == 'punkte':
+            n = count(srv, f'@e[type=marker,tag={ns}_sp_{g["id"]}]')
+            rep.check(n == len(g['punkte']), f'Gebiet {g["id"]}: {len(g["punkte"])} Spawnpunkt-Marker', f'{n} gefunden')
+    done = set()
+
+    def run_area(g):
+        gid = g['id']
+        a = g['ausloeser']
+        if a['art'] == 'knopf':
+            srv.cmd(f'function {ns}:gebiete/{gid}/ausloesen')
+        cap = int(float(g['grenzen'].get('max') or 8))
+        for k, w in enumerate(g['wellen'], 1):
+            want = min(wave_total(w), cap)
+            sel = f'@e[tag=welle_{gid}_{k},tag={ns}_mob]'
+            timeout = 12 + float(w.get('verzoegerung') or 0) + float(w.get('abstand') or 0) * want
+            if a['art'] == 'zeit' and k == 1:
+                timeout += float(a.get('zeit') or 0)
+            n = wait_for(lambda: count(srv, sel) >= want and count(srv, sel), timeout)
+            rep.check(n == want, f'Gebiet {gid}, Welle {k}: {want} Mobs erschienen', f'{n} gefunden')
+            if n and count(srv, f'@e[tag=welle_{gid}_{k},tag=!gebiet_{gid}]'):
+                rep.check(False, f'Gebiet {gid}, Welle {k}: alle Mobs haben den Gebiets-Tag')
+            if wave_total(w) > cap:
+                # über der Grenze: nach dem Töten kommt der Rest
+                srv.cmd(f'kill {sel}')
+                time.sleep(1.5)
+                rest = wave_total(w) - cap
+                n2 = wait_for(lambda: count(srv, sel) >= min(rest, cap) and count(srv, sel), 12 + float(w.get('abstand') or 0) * rest)
+                rep.check(n2 == min(rest, cap), f'Gebiet {gid}, Welle {k}: Grenze {cap} gleichzeitig, Rest kommt nach', f'{n2}')
+            srv.cmd(f'kill {sel}')
+            time.sleep(1.2)
+            st = score(srv, f'#g.{gid}.w{k}', ns)
+            rep.check(st == 3, f'Gebiet {gid}, Welle {k}: gilt als besiegt', f'Status {st}')
+        b = g.get('belohnung', {})
+        if b.get('art') == 'truhe_setzen' and a['art'] != 'takt':
+            p = b['pos']
+            r = srv.cmd(f'execute if block {p["x"]} {p["y"]} {p["z"]} minecraft:chest')
+            rep.check('passed' in r, f'Gebiet {gid}: Belohnungstruhe steht', r)
+        if b.get('art') == 'items' and a['art'] != 'takt':
+            p = b['pos']
+            n = count(srv, f'@e[type=item,x={p["x"]},y={p["y"]},z={p["z"]},distance=..3]')
+            rep.check(n > 0, f'Gebiet {gid}: Belohnung liegt am Boden', f'{n} Items')
+        done.add(gid)
+
+    # Reihenfolge: erst Knopf/Zeit/Takt-Gebiete, dann die, die per Ereignis folgen
+    pending = list(gebiete)
+    for _ in range(len(pending) + 1):
+        for g in list(pending):
+            a = g['ausloeser']
+            if a['art'] in ('knopf', 'zeit') or (a['art'] == 'ereignis' and a['ereignis']['gebiet'] in done):
+                run_area(g)
+                pending.remove(g)
+    # Zum Schluss lebende Mobs erzeugen: stop muss sie ohne Beute entfernen
+    for g in gebiete:
+        if g['ausloeser']['art'] == 'knopf':
+            srv.cmd(f'function {ns}:gebiete/{g["id"]}/ausloesen')
+    time.sleep(3)
+    srv.cmd('kill @e[type=item]')
+    alive = count(srv, f'@e[tag={ns}_mob]')
+    srv.cmd(f'function {ns}:stop')
+    time.sleep(1)
+    rep.check(alive > 0 or not gebiete, 'vor stop leben noch Event-Mobs (für die Aufräum-Prüfung)', str(alive))
+    n = count(srv, f'@e[tag={ns}]')
+    rep.check(n == 0, 'nach stop: keine Event-Entities mehr', f'{n} übrig')
+    n = count(srv, '@e[type=item]')
+    rep.check(n == 0 or not gebiete, 'nach stop: keine Drops liegen herum', f'{n} Items')
+    r = srv.cmd('forceload query')
+    rep.check('No force loaded' in r or 'Keine' in r, 'nach stop: keine Chunks mehr geladen', r)
+    for g in gebiete:
+        b = g.get('belohnung', {})
+        if b.get('art') == 'truhe_setzen':
+            p = b['pos']
+            srv.cmd(f'forceload add {p["x"]} {p["z"]}')
+            time.sleep(3)
+            r = srv.cmd(f'execute if block {p["x"]} {p["y"]} {p["z"]} minecraft:air')
+            srv.cmd(f'forceload remove {p["x"]} {p["z"]}')
+            rep.check('passed' in r, f'Gebiet {g["id"]}: Belohnungstruhe nach stop entfernt', r)
+
+
+# Weitere Prüfungen (Loot-Stellen, Ablauf …) tragen sich hier ein: fn(srv, rep, files, project)
+SCENARIOS = [scenario_mobs, scenario_runde]
 
 
 def main():

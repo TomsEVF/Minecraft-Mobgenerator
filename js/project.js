@@ -27,7 +27,7 @@ function newDatapackSettings() {
 }
 
 function newWelt() {
-    return { karte: null, lootStellen: [], kategorien: [], gebiete: [] };
+    return { karte: null, lootStellen: [], kategorien: [], gebiete: [], maxMobs: 60 };
 }
 
 function newMobEntry(mobState, name = '') {
@@ -77,6 +77,7 @@ function hydrateProject(target, src = {}) {
     target.currentMob = target.mobs.some(e => e.id === src.currentMob) ? src.currentMob : (target.mobs[0]?.id || null);
     target.bausteine = Array.isArray(src.bausteine) ? src.bausteine : [];
     target.welt = withDefaults(newWelt(), src.welt || {});
+    if (typeof hydrateGebiet === 'function') target.welt.gebiete = target.welt.gebiete.filter(g => g && typeof g === 'object').map(hydrateGebiet);
     target.ablauf = Array.isArray(src.ablauf) ? src.ablauf : [];
     return target;
 }
@@ -166,9 +167,7 @@ function lootTableUsage(tableIdInternal) {
     }
     for (const k of state.welt?.kategorien || []) if (uses(k.lootTable)) out.push(tr`Kategorie „${k.name}“`);
     for (const g of state.welt?.gebiete || []) {
-        (g.wellen || []).forEach((w, i) => {
-            if (w.belohnung?.art === 'items' && uses(w.belohnung.lootTable)) out.push(tr`Gebiet „${g.name}“, Welle ${i + 1} (Belohnung)`);
-        });
+        if (g.belohnung?.art && g.belohnung.art !== 'kategorie' && uses(g.belohnung.lootTable)) out.push(tr`Gebiet „${g.name}“ (Belohnung)`);
     }
     return out;
 }

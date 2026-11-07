@@ -268,4 +268,4 @@ function belohnungEditor(g, redraw) {
             }[b.art])) : null);
 }
 
-ASSEMBLY_SECTIONS.push({ key: 'gebiete', render: renderGebieteSection });
+ASSEMBLY_SECTIONS.push({ key: 'gebiete', order: 2, render: renderGebieteSection });

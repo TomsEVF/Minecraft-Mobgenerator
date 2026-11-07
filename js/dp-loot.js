@@ -1,0 +1,216 @@
+'use strict';
+
+/* =====================================================================
+ * Loot-Stellen und Kategorien – Datenmodell und Datapack-Funktionen
+ *
+ * Eine Loot-Stelle ist ein Block (Truhe, Fass, Regal, Topf, Ofen, verdächtiger Sand …) oder ein
+ * Item-Rahmen in der Welt. Jede Stelle gehört zu höchstens einer Kategorie (z. B. Burg, Mine);
+ * die Kategorie bestimmt die Loot-Table. Wie befüllt wird, hängt am Block (auf echten Servern geprüft):
+ *
+ *   Behälter      Truhe, Fass, Shulker …  wie Vanilla (LootTable, beim ersten Öffnen) oder sofort per /loot
+ *   Regal         3 Plätze                 /loot replace block … container.0 3
+ *   Bücherregal   6 Plätze (nur Bücher)     /loot replace block … container.0 6
+ *   Topf          1 Platz                  /loot replace block … container.0 1
+ *   Ofen          Ausgabeplatz              über einen unsichtbaren Helfer (/loot nimmt den Ausgabeplatz nicht an)
+ *   Archäologie   verdächtiger Sand/Kies    LootTable am Block
+ *   Rahmen        Item-Rahmen               /loot replace entity <uuid> contents
+ *
+ *   loot/befuellen, loot/leeren           alle Kategorien
+ *   loot/kategorie/<id>                   eine Kategorie befüllen (auch zum Nachfüllen), …/leeren
+ * Entfernte Chunks werden kurz per forceload geladen und nach dem Befüllen wieder freigegeben.
+ * ===================================================================== */
+
+const LOOT_ARTS = {
+    behaelter: { label: tr('Behälter'), icon: 'chest' },
+    regal: { label: tr('Regal'), icon: 'oak_shelf' },
+    buecherregal: { label: tr('Bücherregal'), icon: 'chiseled_bookshelf' },
+    topf: { label: tr('Topf'), icon: 'decorated_pot' },
+    ofen: { label: tr('Ofen'), icon: 'furnace' },
+    archaeologie: { label: tr('Archäologie'), icon: 'suspicious_sand' },
+    rahmen: { label: tr('Rahmen'), icon: 'item_frame' }
+};
+const CONTAINER_SLOTS = { dispenser: 9, dropper: 9, crafter: 9, hopper: 5 };
+
+function spotArt(s) {
+    const b = strip(s.block);
+    if (/item_frame$/.test(b)) return 'rahmen';
+    if (b === 'chiseled_bookshelf') return 'buecherregal';
+    if (/_shelf$/.test(b)) return 'regal';
+    if (b === 'decorated_pot') return 'topf';
+    if (/^(furnace|blast_furnace|smoker)$/.test(b)) return 'ofen';
+    if (/^suspicious_(sand|gravel)$/.test(b)) return 'archaeologie';
+    return 'behaelter';
+}
+function spotSlots(s) {
+    if (isNum(s.plaetze) && N(s.plaetze) > 0) return N(s.plaetze);
+    const art = spotArt(s);
+    return { regal: 3, buecherregal: 6, topf: 1, ofen: 1, rahmen: 1 }[art] || CONTAINER_SLOTS[strip(s.block)] || 27;
+}
+
+// „Passt zu“: für welche Loot-Stellen taugt eine Loot-Table (nach ihrem Typ)?
+const TABLE_FITS = {
+    chest: ['behaelter', 'topf', 'ofen', 'regal', 'rahmen'],
+    display: ['regal', 'buecherregal', 'rahmen', 'topf'],
+    archaeology: ['archaeologie'],
+    generic: Object.keys(LOOT_ARTS),
+    entity: ['mob']
+};
+function tableFits(t) {
+    return TABLE_FITS[t.type] || [];
+}
+function tableFitsLabel(t) {
+    const f = tableFits(t);
+    if (!f.length) return tr('keine Loot-Stellen (nur über Befehle oder als Drops)');
+    return f.map(a => (a === 'mob' ? tr('Mob-Drops') : LOOT_ARTS[a].label)).join(', ');
+}
+
+function newKategorie(name = '') {
+    return { id: '', name, farbe: '#d14b3d', lootTable: { mode: 'library', value: '' }, befuellung: 'vanilla', nachfuellen: { an: false, nach: 600, wiederholen: false } };
+}
+const kategorieById = id => (state.welt.kategorien || []).find(k => k.id === id);
+const spotsOf = k => (state.welt.lootStellen || []).filter(s => s.kategorie === k.id && s.status !== 'weg');
+
+/* ---------- Befehle je Stelle ---------- */
+const posOf = s => `${s.x} ${s.y} ${s.z}`;
+function fillCmds(s, lid, k, helper) {
+    const at = `execute in ${s.dimension} run `;
+    const p = posOf(s);
+    switch (spotArt(s)) {
+        case 'behaelter':
+            return k.befuellung === 'sofort'
+                ? [`${at}data remove block ${p} LootTable`, `${at}loot replace block ${p} container.0 ${spotSlots(s)} loot ${lid}`]
+                : [`${at}data merge block ${p} {Items:[],LootTable:${q(lid)}}`];
+        case 'regal': case 'buecherregal': case 'topf':
+            return [`${at}loot replace block ${p} container.0 ${spotSlots(s)} loot ${lid}`];
+        case 'ofen':
+            return [`loot replace entity ${helper} weapon.mainhand loot ${lid}`, `${at}item replace block ${p} container.2 from entity ${helper} weapon.mainhand`];
+        case 'archaeologie':
+            return [`${at}data remove block ${p} item`, `${at}data merge block ${p} {LootTable:${q(lid)}}`];
+        case 'rahmen':
+            return s.uuid
+                ? [`loot replace entity ${s.uuid} contents loot ${lid}`]
+                : [`${at}execute positioned ${s.x + 0.5} ${s.y + 0.5} ${s.z + 0.5} run loot replace entity @e[type=#${dpNamespace()}:rahmen,distance=..1,sort=nearest,limit=1] contents loot ${lid}`];
+    }
+    return [];
+}
+function clearCmds(s) {
+    const at = `execute in ${s.dimension} run `;
+    const p = posOf(s);
+    switch (spotArt(s)) {
+        case 'behaelter': return [`${at}data remove block ${p} LootTable`, `${at}data merge block ${p} {Items:[]}`];
+        case 'regal': case 'buecherregal': return [`${at}data merge block ${p} {Items:[]}`];
+        case 'topf': return [`${at}data remove block ${p} item`];
+        case 'ofen': return [`${at}item replace block ${p} container.2 with minecraft:air`];
+        case 'archaeologie': return [`${at}data remove block ${p} LootTable`, `${at}data remove block ${p} item`];
+        case 'rahmen': return s.uuid ? [`item replace entity ${s.uuid} contents with minecraft:air`]
+            : [`${at}execute positioned ${s.x + 0.5} ${s.y + 0.5} ${s.z + 0.5} run item replace entity @e[type=#${dpNamespace()}:rahmen,distance=..1,sort=nearest,limit=1] contents with minecraft:air`];
+    }
+    return [];
+}
+
+// Chunks der Stellen: laden (nur merken, wenn wir sie geladen haben) und danach wieder freigeben
+function chunkCmds(spots, tag) {
+    const seen = new Map();
+    for (const s of spots) {
+        const cx = Math.floor(s.x / 16), cz = Math.floor(s.z / 16);
+        seen.set(`${s.dimension}|${cx}|${cz}`, { dim: s.dimension, cx, cz });
+    }
+    const dimShort = d => strip(d).replace(/[^a-z0-9]/g, '');
+    const add = [], remove = [];
+    for (const { dim, cx, cz } of seen.values()) {
+        const holder = sc(`fl.${tag}.${dimShort(dim)}.${cx}.${cz}`);
+        add.push(`execute in ${dim} store success score ${holder} run forceload add ${cx * 16} ${cz * 16}`);
+        remove.push(`execute if score ${holder} matches 1 in ${dim} run forceload remove ${cx * 16} ${cz * 16}`, `scoreboard players set ${holder} 0`);
+    }
+    return { add, remove, n: seen.size };
+}
+
+/* ---------- Prüfung ---------- */
+function checkLoot(problems) {
+    const kats = state.welt.kategorien || [];
+    const ids = new Set();
+    for (const k of kats) {
+        const L0 = tr`Kategorie „${k.name || k.id}“`;
+        if (ids.has(k.id)) problems.push(['err', tr`Zwei Kategorien haben die ID „${k.id}“.`]);
+        ids.add(k.id);
+        if (!/^[a-z0-9_]+$/.test(k.id)) problems.push(['err', `${L0}: ` + tr`Die ID „${k.id}“ darf nur a–z, 0–9 und _ enthalten.`]);
+        const lid = lootSourceId(k.lootTable);
+        if (!lid || lid === 'minecraft:empty') { problems.push(['err', `${L0}: ` + tr('Keine Loot-Table gewählt.')]); continue; }
+        const spots = spotsOf(k);
+        if (!spots.length) problems.push(['warn', `${L0}: ` + tr('Ihr sind keine Loot-Stellen zugeordnet.')]);
+        const t = k.lootTable.mode === 'library' ? tableById(k.lootTable.value) : null;
+        if (t) {
+            const fits = tableFits(t);
+            const bad = [...new Set(spots.map(spotArt))].filter(a => !fits.includes(a));
+            if (bad.length) problems.push(['warn', `${L0}: ` + tr`Die Loot-Table ${tableId(t)} (Typ „${TYPE_BY_ID.get(t.type)?.label}“) passt nicht zu ${bad.map(a => LOOT_ARTS[a].label).join(', ')}.`]);
+            if (spots.some(s => spotArt(s) === 'buecherregal') && t.pools.some(p => p.entries.some(e => e.kind === 'item' && !['book', 'writable_book', 'written_book', 'enchanted_book', 'knowledge_book'].includes(strip(e.name))))) {
+                problems.push(['warn', `${L0}: ` + tr('In gemeißelte Bücherregale kommen nur Bücher – andere Items bleiben draußen.')]);
+            }
+        }
+        const c = chunkCmds(spots, k.id);
+        if (c.n > 300) problems.push(['warn', `${L0}: ` + tr`Die Stellen liegen in ${c.n} Chunks. Das Laden zum Befüllen kann den Server kurz bremsen.`]);
+    }
+    const st = state.welt.lootStellen || [];
+    const missing = new Map();
+    st.filter(s => s.kategorie && s.status !== 'weg').forEach(s => { const m = missingIn('items', s.block); if (m) missing.set(itemName(s.block), m); });
+    missing.forEach((m, name) => problems.push(['warn', tr`„${name}“ gibt es ${m} – diese Loot-Stellen kann ${versionLabel()} nicht befüllen.`]));
+    const orphan = st.filter(s => s.kategorie && !ids.has(s.kategorie)).length;
+    if (orphan) problems.push(['warn', tr`${orphan} Loot-Stellen gehören zu einer Kategorie, die es nicht mehr gibt – sie bleiben unberührt.`]);
+    const weg = st.filter(s => s.status === 'weg' && s.kategorie).length;
+    if (weg) problems.push(['warn', tr`${weg} Loot-Stellen mit Kategorie fehlten beim letzten Import (verschwunden?) – sie werden nicht befüllt.`]);
+    if (kats.length && !(state.ablauf || []).some(a => a.aktion === 'loot_fuellen')) {
+        problems.push(['warn', tr('Es gibt Loot-Kategorien, aber im Ablauf steht kein „Loot befüllen“ – die Truhen werden zum Rundenstart nicht gefüllt.')]);
+    }
+}
+
+/* ---------- Datapack ---------- */
+DATAPACK_PARTS.push(rt => {
+    if (!datapackSupported()) return;
+    const kats = (state.welt.kategorien || []);
+    if (!kats.length) return;
+    const before = rt.problems.filter(p => p[0] === 'err').length;
+    checkLoot(rt.problems);
+    if (rt.problems.filter(p => p[0] === 'err').length > before) return;
+    const ns = dpNamespace();
+    const add = (path, what, lines) => rt.add(fnPath(path), fnHeader(what) + fnBody(lines));
+    rt.add(`data/${ns}/tags/entity_type/rahmen.json`, JSON.stringify({ values: ['minecraft:item_frame', 'minecraft:glow_item_frame'] }, null, 2) + '\n');
+    for (const k of kats) {
+        const spots = spotsOf(k);
+        const lid = lootSourceId(k.lootTable);
+        const P = `loot/kategorie/${k.id}`;
+        const c = chunkCmds(spots, k.id);
+        const helper = `@e[type=minecraft:armor_stand,tag=${ns}_lh,limit=1]`;
+        const ovens = spots.filter(s => spotArt(s) === 'ofen');
+        const first = ovens[0];
+        add(P, tr`Kategorie „${k.name}“ befüllen (${spots.length} Stellen)`, [
+            c.add,
+            // ab 26.x sind Chunks erst einige Ticks nach forceload geladen
+            `schedule function ${fnId(P + '/jetzt')} 40t replace`
+        ]);
+        add(P + '/jetzt', tr`Kategorie „${k.name}“: Loot hineinlegen`, [
+            first ? `execute in ${first.dimension} run summon minecraft:armor_stand ${first.x + 0.5} ${first.y} ${first.z + 0.5} {Tags:[${q(ns)},${q(ns + '_lh')}],Invisible:1b,Marker:1b,NoGravity:1b}` : null,
+            spots.map(s => fillCmds(s, lid, k, helper)),
+            first ? `kill ${helper}` : null,
+            c.remove
+        ]);
+        add(P + '/leeren', tr`Kategorie „${k.name}“ leeren`, [c.add, `schedule function ${fnId(P + '/leeren_jetzt')} 40t replace`]);
+        add(P + '/leeren_jetzt', tr`Kategorie „${k.name}“: Inhalt entfernen`, [spots.map(clearCmds), c.remove]);
+        rt.hook.schedules.push(P + '/jetzt', P + '/leeren_jetzt');
+        // Nachfüllen während der Runde
+        const nf = k.nachfuellen;
+        if (nf.an && isNum(nf.nach) && N(nf.nach) > 0) {
+            const t = sc(`nf.${k.id}`);
+            const ticks = Math.max(TAKT, Math.round(N(nf.nach) * 20));
+            rt.hook.los.push(`scoreboard players set ${t} 0`);
+            rt.hook.takt.push(`execute if score ${t} matches 0.. run scoreboard players add ${t} ${TAKT}`,
+                `execute if score ${t} matches ${ticks}.. run function ${fnId(P + '/nachfuellen')}`);
+            add(P + '/nachfuellen', tr`Kategorie „${k.name}“ nachfüllen`, [
+                `scoreboard players set ${t} ${nf.wiederholen ? 0 : -1}`,
+                `function ${fnId(P)}`,
+                tellAll(L(`Die Beute in „${k.name}“ wurde nachgefüllt!`, `The loot in “${k.name}” has been refilled!`), 'gold')
+            ]);
+        }
+    }
+    add('loot/befuellen', tr('Alle Loot-Kategorien befüllen'), kats.map(k => `function ${fnId('loot/kategorie/' + k.id)}`));
+    add('loot/leeren', tr('Alle Loot-Kategorien leeren'), kats.map(k => `function ${fnId('loot/kategorie/' + k.id + '/leeren')}`));
+});

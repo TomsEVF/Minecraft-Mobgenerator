@@ -746,7 +746,8 @@ function renderSettings() {
                 refresh();
             }
         }, icon(tt.icon, { eager: true }), tt.label))),
-        h('div', { class: 'hint explain-inline', style: 'margin:-6px 0 14px' }, typeDef.desc),
+        h('div', { class: 'hint explain-inline', style: 'margin:-6px 0 6px' }, typeDef.desc),
+        typeof tableFitsLabel === 'function' ? h('div', { class: 'hint fits-line', style: 'margin:0 0 14px' }, h('b', null, tr('Passt zu: ')), tableFitsLabel(t)) : null,
 
         h('div', { class: 'field' },
             h('label', null, tr('Namespace'), infoBtn(HELP.namespace, tr('Namespace'))),
@@ -1675,9 +1676,13 @@ function openSimulation() {
             chest.replaceChildren(...(stacks.length ? stacks.map(slotEl) : [h('div', { class: 'empty-drop' }, tr('… nichts gedroppt'))]));
         }
         const limit = th.cls === 'chest' ? 27 : th.cls === 'shelf' ? 3 : Infinity;
-        summary.textContent = stacks.length
+        summary.replaceChildren(stacks.length
             ? tr`${stacks.length} Stapel gewürfelt${stacks.length > limit ? tr` (nur die ersten ${limit} passen hinein)` : ''}.`
-            : tr('Diesmal nichts – probiere es nochmal.');
+            : tr('Diesmal nichts – probiere es nochmal.'),
+            // Plätze-Hinweis: was nicht hineinpasst, fällt im Spiel weg
+            stacks.length ? h('span', { class: 'fit-chips' }, [[tr('Truhe'), 27], [tr('Bücherregal'), 6], [tr('Regal'), 3], [tr('Topf / Rahmen / Ofen'), 1]].map(([l, n]) =>
+                h('span', { class: 'badge ' + (stacks.length <= n ? 'green' : ''), style: stacks.length <= n ? null : 'color:#ffb0ab;border-color:#7a3a36',
+                    title: stacks.length <= n ? tr('Passt hinein') : tr`${stacks.length - n} Stapel fallen weg` }, `${l} ${stacks.length <= n ? '✓' : `✗ (${n})`}`))) : null);
     };
 
     const runStats = () => {

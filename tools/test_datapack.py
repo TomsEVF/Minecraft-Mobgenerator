@@ -417,8 +417,92 @@ def scenario_bausteine(srv, rep, files, project):
                 rep.check('Unknown' in r or 'Unbekannt' in r, f'Team {t["id"]} nach stop entfernt', r)
 
 
-# Weitere Prüfungen (Loot-Stellen …) tragen sich hier ein: fn(srv, rep, files, project)
-SCENARIOS = [scenario_mobs, scenario_bausteine, scenario_runde]
+def spot_art(block):
+    b = block.replace('minecraft:', '')
+    if b.endswith('item_frame'): return 'rahmen'
+    if b == 'chiseled_bookshelf': return 'buecherregal'
+    if b.endswith('_shelf'): return 'regal'
+    if b == 'decorated_pot': return 'topf'
+    if b in ('furnace', 'blast_furnace', 'smoker'): return 'ofen'
+    if b in ('suspicious_sand', 'suspicious_gravel'): return 'archaeologie'
+    return 'behaelter'
+
+
+def uuid_ints(u):
+    h = u.replace('-', '')
+    parts = [int(h[i:i + 8], 16) for i in range(0, 32, 8)]
+    return ','.join(str(p - (1 << 32) if p >= (1 << 31) else p) for p in parts)
+
+
+def spot_has_loot(srv, s, kat):
+    p = f'{s["x"]} {s["y"]} {s["z"]}'
+    art = spot_art(s['block'])
+    if art == 'rahmen':
+        r = srv.cmd(f'data get entity {s["uuid"]} Item')
+        return 'id:' in r or 'id"' in r or '"id"' in r or 'has the following' in r, r
+    if art == 'behaelter' and kat.get('befuellung') != 'sofort':
+        r = srv.cmd(f'data get block {p} LootTable')
+        return 'has the following' in r, r
+    if art == 'archaeologie':
+        r = srv.cmd(f'data get block {p} LootTable')
+        return 'has the following' in r, r
+    if art == 'topf':
+        r = srv.cmd(f'data get block {p} item')
+        return 'has the following' in r, r
+    r = srv.cmd(f'data get block {p} Items')
+    return 'id:' in r or 'id"' in r, r
+
+
+def scenario_loot(srv, rep, files, project):
+    """Loot-Stellen setzen, alle Kategorien befüllen, prüfen, leeren, prüfen."""
+    if not project or not project.get('welt', {}).get('kategorien'):
+        return
+    ns = project['datapack']['namespace']
+    kats = {k['id']: k for k in project['welt']['kategorien']}
+    spots = [s for s in project['welt']['lootStellen'] if s.get('kategorie') in kats and s.get('status') != 'weg']
+    srv.cmd('forceload remove all')
+    # Blöcke setzen (Chunks dafür kurz laden)
+    chunks = {(s['x'] // 16, s['z'] // 16) for s in spots}
+    for cx, cz in chunks:
+        srv.cmd(f'forceload add {cx * 16} {cz * 16}')
+    time.sleep(3)
+    for s in spots:
+        p = f'{s["x"]} {s["y"]} {s["z"]}'
+        if spot_art(s['block']) == 'rahmen':
+            srv.cmd(f'setblock {s["x"]} {s["y"] - 1} {s["z"]} minecraft:stone')
+            srv.cmd(f'summon {s["block"]} {p} {{Facing:1b,UUID:[I;{uuid_ints(s["uuid"])}]}}')
+        else:
+            r = srv.cmd(f'setblock {p} {s["block"]}')
+            if 'Unknown' in r or 'Unbekannt' in r:
+                print(f'    (übersprungen: {s["block"]} gibt es in dieser Version nicht)')
+                s['_skip'] = True
+    spots = [s for s in spots if not s.get('_skip')]
+    # alle Chunks wieder freigeben, damit das Datapack sie selbst laden muss
+    srv.cmd('forceload remove all')
+    time.sleep(2)
+    srv.cmd(f'function {ns}:loot/befuellen')
+    time.sleep(4)
+    r = srv.cmd('forceload query')
+    rep.check('No force loaded' in r or 'Keine' in r, 'nach dem Befüllen: Chunks wieder freigegeben', r)
+    for cx, cz in chunks:
+        srv.cmd(f'forceload add {cx * 16} {cz * 16}')
+    time.sleep(3)
+    for s in spots:
+        ok, r = spot_has_loot(srv, s, kats[s['kategorie']])
+        if spot_art(s['block']) == 'buecherregal':
+            ok = ok or 'Items: []' in r   # nur Bücher passen hinein – leer ist erlaubt, wenn die Table keine Bücher gewürfelt hat
+        rep.check(ok, f'Loot in {s["block"]} bei {s["x"]} {s["y"]} {s["z"]}', r[:200])
+    srv.cmd(f'function {ns}:loot/leeren')
+    time.sleep(4)
+    for s in spots:
+        ok, r = spot_has_loot(srv, s, kats[s['kategorie']])
+        rep.check(not ok, f'geleert: {s["block"]} bei {s["x"]} {s["y"]} {s["z"]}', r[:200])
+    srv.cmd('kill @e[type=item]')
+    srv.cmd('forceload remove all')
+
+
+# Weitere Prüfungen tragen sich hier ein: fn(srv, rep, files, project)
+SCENARIOS = [scenario_mobs, scenario_loot, scenario_bausteine, scenario_runde]
 
 
 def main():

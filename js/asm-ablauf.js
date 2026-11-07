@@ -163,4 +163,4 @@ function renderAblaufSection() {
     return asmSection('ablauf', tr('Ablauf der Runde'), list.length ? tr`${list.length} Einträge` : null, body, HELP_DP.ablauf);
 }
 
-ASSEMBLY_SECTIONS.push({ key: 'ablauf', render: renderAblaufSection });
+ASSEMBLY_SECTIONS.push({ key: 'ablauf', order: 3, render: renderAblaufSection });

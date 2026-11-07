@@ -1196,3 +1196,15 @@ details.box > summary .info-btn, .esec > summary .info-btn { margin-left: 4px; }
 .drop-zone { border: 1px dashed var(--line-2); border-radius: var(--radius-s); padding: 6px; text-align: center; font-size: 11.5px; color: var(--text-3); }
 .drop-zone.over { border-color: var(--accent); color: var(--accent); background: rgba(95, 191, 74, .08); }
 @media (max-width: 1100px) { .ablauf-grid { grid-template-columns: 1fr; } .ablauf-palette { position: static; flex-direction: row; flex-wrap: wrap; } }
+
+/* ---------- Loot-Stellen ---------- */
+.kat-card { border: 1px solid var(--line); border-left: 4px solid var(--line-2); border-radius: var(--radius-s); padding: 8px 10px; margin-bottom: 8px; background: var(--bg-2); }
+.spot-table { max-height: 460px; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-s); }
+.spot-table .stats td { padding: 4px 8px; }
+.spot-table .mc-icon { width: 20px; height: 20px; }
+.spot-table tr.st-neu td { background: rgba(95, 191, 74, .06); }
+.spot-table tr.st-weg td { opacity: .55; }
+.kat-select { padding: 3px 6px; font-size: 12px; width: auto; }
+.group-pick { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 8px; border: 1px solid var(--line); border-radius: var(--radius-s); font-size: 12px; }
+.group-pick select { padding: 2px 4px; font-size: 12px; width: auto; }
+.fit-chips { display: inline-flex; gap: 6px; flex-wrap: wrap; margin-left: 10px; vertical-align: middle; }

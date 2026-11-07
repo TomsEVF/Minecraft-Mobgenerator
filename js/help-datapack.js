@@ -163,5 +163,39 @@ Die Prüfung startet, wenn der Baustein im Ablauf aufgerufen wird.`,
 • Einträge kannst du auf einen anderen Zeitpunkt ziehen; mit ⚡ hängst du sie an ein Ereignis.
 • Zum selben Zeitpunkt läuft alles in der angezeigten Reihenfolge (↑ zum Umsortieren).
 
-Fest eingebaut: **Runde beenden** (beendet die Runde, bei einer Serie folgt die nächste), **Loot befüllen**, **Loot leeren** und **Gebiet auslösen**.`
+Fest eingebaut: **Runde beenden** (beendet die Runde, bei einer Serie folgt die nächste), **Loot befüllen**, **Loot leeren** und **Gebiet auslösen**.`,
+
+    lootStellen: tr`**Loot-Stellen** sind die Truhen, Fässer, Regale, Töpfe, Öfen, verdächtigen Sand-/Kiesblöcke und Item-Rahmen deiner Welt, die zum Rundenstart Beute bekommen sollen.
+
+1. Positionen als CSV importieren (aus dem Server-Panel oder dem mitgelieferten Skript)
+2. **Kategorien** anlegen, z. B. Burg, Mine, Mitte – jede mit einer Loot-Table
+3. Stellen den Kategorien zuordnen (einzeln, per Mehrfachauswahl oder ganze Gruppen)
+4. Im Ablauf „Loot befüllen“ an den Rundenstart setzen
+
+Stellen ohne Kategorie bleiben unberührt.`,
+
+    csv: tr`Die CSV-Datei hat eine Kopfzeile mit den Spalten **dimension, x, y, z, block, gruppe, plaetze, inhalt_jetzt, name, uuid** (Trennzeichen ; oder ,). Nötig sind nur x, y und z.
+
+Importierst du nach Umbauten erneut, gleicht der Generator über die Koordinaten ab: Bekannte Stellen behalten ihre Kategorie, neue werden als „neu“ und fehlende als „verschwunden“ markiert.`,
+
+    kategorien: tr`Eine **Kategorie** fasst Loot-Stellen zusammen, die dieselbe Beute bekommen – z. B. alle Truhen in der Burg. Jede Stelle gehört zu höchstens einer Kategorie.
+
+• **Loot-Table**: aus deiner Liste oder eine eigene ID (z. B. eine Vanilla-Table)
+• **Behälter**: wie Vanilla (die Beute wird beim ersten Öffnen zufällig verteilt) oder sofort befüllen (Items liegen ab dem ersten Platz)
+• **Nachfüllen**: z. B. die Mitte nach 10 Minuten erneut befüllen
+
+Jede Kategorie ist eine eigene Funktion – zum Nachfüllen per Knopf oder als Belohnung eines Spawn-Gebiets.`,
+
+    befuellung: tr`• **Wie Vanilla**: Die Truhe bekommt die Loot-Table und würfelt ihre Beute beim ersten Öffnen – zufällig über alle Plätze verteilt, wie bei Dungeon-Truhen.
+• **Sofort befüllen**: Die Beute liegt sofort in der Truhe, lückenlos ab dem ersten Platz. So kannst du den Inhalt direkt prüfen.
+
+Regale, Töpfe, Öfen und Item-Rahmen werden immer sofort befüllt.`,
+
+    zuordnen: tr`So ordnest du Stellen ihren Kategorien zu:
+
+• **Ganze Gruppe**: z. B. alle Fässer → Mine. Das gilt auch für neue Stellen dieser Gruppe beim nächsten Import.
+• **Mehrfachauswahl**: filtern, Zeilen anhaken (oder „alle gefilterten wählen“), Kategorie wählen, „Zuordnen“.
+• **Einzeln**: direkt in der Zeile.
+
+Die Spalte „Plätze“ zeigt, wie viel hineinpasst (Regal 3, Bücherregal 6, Topf 1). Was nicht passt, fällt im Spiel weg.`
 };

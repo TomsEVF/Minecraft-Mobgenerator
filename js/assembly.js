@@ -69,7 +69,7 @@ function renderAsmMain() {
     }
     el.replaceChildren(
         explain(tr('Hier entsteht die Runde: welche Truhe was bekommt, wo Mobs erscheinen und was wann passiert. Rechts siehst du, was im Datapack landet, und lädst es herunter.')),
-        ...ASSEMBLY_SECTIONS.map(s => s.render()));
+        ...[...ASSEMBLY_SECTIONS].sort((a, b) => (a.order || 0) - (b.order || 0)).map(s => s.render()));
 }
 
 /* ---------- Rechts: Prüfung und Export ---------- */

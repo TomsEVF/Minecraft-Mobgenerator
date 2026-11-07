@@ -197,5 +197,16 @@ Regale, Töpfe, Öfen und Item-Rahmen werden immer sofort befüllt.`,
 • **Mehrfachauswahl**: filtern, Zeilen anhaken (oder „alle gefilterten wählen“), Kategorie wählen, „Zuordnen“.
 • **Einzeln**: direkt in der Zeile.
 
-Die Spalte „Plätze“ zeigt, wie viel hineinpasst (Regal 3, Bücherregal 6, Topf 1). Was nicht passt, fällt im Spiel weg.`
+Die Spalte „Plätze“ zeigt, wie viel hineinpasst (Regal 3, Bücherregal 6, Topf 1). Was nicht passt, fällt im Spiel weg.`,
+
+    karte: tr`Die **Karte** zeigt alles, was zur Runde gehört: Loot-Stellen als Punkte in der Farbe ihrer Kategorie, Spawn-Gebiete als Flächen (gestrichelt der Auslöse-Bereich), Startplattformen als Fähnchen und die Weltgrenze als Rahmen.
+
+**Einpassen**: Lade ein Bild deiner Welt (z. B. aus Xaero’s World Map, Norden oben) und klick zwei Stellen an, deren Koordinaten du kennst – möglichst weit auseinander. Ohne Bild zeigt die Karte ein Koordinatengitter.
+
+• **Mausrad**: zoomen · **ziehen**: verschieben
+• **Umschalt + ziehen**: Bereich aufziehen – alle Loot-Stellen darin werden markiert und lassen sich unten einer Kategorie zuordnen (mit Strg/⌘ zur Auswahl hinzufügen)
+• **Loot-Stelle antippen**: Kategorie direkt ändern · **Gebiet antippen**: öffnet es unten
+• **Punkt setzen**: Spawnpunkte oder Startplattformen per Klick hinzufügen (die Höhe Y gibst du oben an)
+
+Das Bild wird verkleinert (höchstens etwa 2 MB) in die Projektdatei eingebettet.`
 };

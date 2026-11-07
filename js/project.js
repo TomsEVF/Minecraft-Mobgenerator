@@ -78,6 +78,7 @@ function hydrateProject(target, src = {}) {
     target.bausteine = (Array.isArray(src.bausteine) ? src.bausteine : []).map(b => (typeof hydrateBlock === 'function' ? hydrateBlock(b) : b)).filter(Boolean);
     target.currentBlock = target.bausteine.some(b => b.id === src.currentBlock) ? src.currentBlock : (target.bausteine[0]?.id || null);
     target.welt = withDefaults(newWelt(), src.welt || {});
+    if (target.welt.karte && target.welt.karte.bild) { target.welt.karte = { ...target.welt.karte }; delete target.welt.karte.bild; }
     if (typeof newKategorie === 'function') target.welt.kategorien = target.welt.kategorien.filter(k => k && k.id).map(k => withDefaults(newKategorie(), k));
     target.welt.lootStellen = target.welt.lootStellen.filter(s => s && Number.isFinite(+s.x));
     if (!target.welt.gruppenVorgabe || typeof target.welt.gruppenVorgabe !== 'object' || Array.isArray(target.welt.gruppenVorgabe)) target.welt.gruppenVorgabe = {};
@@ -105,7 +106,8 @@ function projectJson() {
         mobs: state.mobs,
         currentMob: state.currentMob,
         bausteine: state.bausteine,
-        welt: state.welt,
+        // das Kartenbild liegt nicht im Browser-Speicher, sondern in IndexedDB – in die Datei kommt es eingebettet
+        welt: { ...state.welt, karte: state.welt.karte ? { ...state.welt.karte, bild: (typeof karteBild !== 'undefined' && karteBild) || undefined } : null },
         ablauf: state.ablauf
     };
 }
@@ -132,6 +134,13 @@ function projectHasContent() {
 function applyProject(json) {
     if (projectHasContent() && !confirm(tr`Projekt „${json.datapack?.name || '?'}“ öffnen?\n\nDein aktuelles Projekt wird dabei ersetzt. Speichere es vorher, wenn du es behalten willst.`)) return false;
     setVersion(json.version || state.version);
+    // eingebettetes Kartenbild herausnehmen und in IndexedDB ablegen
+    if (typeof MapStore !== 'undefined') {
+        const bild = json.welt?.karte?.bild || null;
+        karteBild = bild;
+        if (bild) MapStore.set('karte', bild); else MapStore.del('karte');
+        if (json.welt?.karte) delete json.welt.karte.bild;
+    }
     state.tables = (json.lootTables || []).map(hydrate);
     if (!state.tables.length) state.tables.push(newTable());
     state.current = state.tables.some(t => t.id === json.currentTable) ? json.currentTable : state.tables[0].id;

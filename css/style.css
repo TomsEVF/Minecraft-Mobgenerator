@@ -1208,3 +1208,34 @@ details.box > summary .info-btn, .esec > summary .info-btn { margin-left: 4px; }
 .group-pick { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 8px; border: 1px solid var(--line); border-radius: var(--radius-s); font-size: 12px; }
 .group-pick select { padding: 2px 4px; font-size: 12px; width: auto; }
 .fit-chips { display: inline-flex; gap: 6px; flex-wrap: wrap; margin-left: 10px; vertical-align: middle; }
+
+/* ---------- Karte ---------- */
+.map-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.map-toolbar .spacer { flex: 1; }
+.fit-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 10px; margin-bottom: 8px; border: 1px solid #7a6526; border-radius: var(--radius-s); background: rgba(242, 193, 78, .08); font-size: 13px; }
+.map-wrap { position: relative; border: 1px solid var(--line); border-radius: var(--radius-s); overflow: hidden; background: #101216; touch-action: none; }
+.map-svg { display: block; width: 100%; cursor: grab; user-select: none; }
+.map-svg:active { cursor: grabbing; }
+.map-coords { position: absolute; right: 8px; bottom: 6px; font: 11px var(--mono); color: #cfd3dc; background: rgba(0, 0, 0, .55); padding: 2px 6px; border-radius: 4px; pointer-events: none; }
+.map-help { margin-top: 6px; }
+.map-grid line { stroke: #2a2f3a; stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.map-grid line.axis { stroke: #4a5266; }
+.map-grid text { fill: #5c6474; font-family: var(--mono); }
+.map-border { fill: none; stroke: #e0564f; stroke-width: 2px; vector-effect: non-scaling-stroke; }
+.map-border.phase { stroke-dasharray: 6 5; stroke-width: 1.5px; opacity: .7; }
+.map-area { cursor: pointer; }
+.map-area .trigger { fill: none; stroke: var(--c); stroke-width: 1px; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; opacity: .7; }
+.map-area .spawn { fill: var(--c); fill-opacity: .25; stroke: var(--c); stroke-width: 2px; vector-effect: non-scaling-stroke; }
+.map-area .spawn-pt { fill: var(--c); stroke: #000; stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.map-area:hover .spawn { fill-opacity: .4; }
+.map-label { fill: #fff; paint-order: stroke; stroke: rgba(0, 0, 0, .8); stroke-width: 3px; vector-effect: non-scaling-stroke; font-weight: 600; pointer-events: none; }
+.map-flag { cursor: pointer; }
+.map-flag line { stroke: #fff; stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+.map-flag path { stroke: #000; stroke-width: .5px; vector-effect: non-scaling-stroke; }
+.map-loot circle { stroke: rgba(0, 0, 0, .7); stroke-width: 1px; vector-effect: non-scaling-stroke; cursor: pointer; }
+.map-loot circle.none { fill-opacity: .55; }
+.map-loot circle.sel { stroke: #fff; stroke-width: 2px; }
+.map-loot circle.weg { opacity: .35; }
+.map-band { fill: rgba(95, 191, 74, .15); stroke: var(--accent); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.fit-pt { fill: #f2c14e; stroke: #000; stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+.fit-pt.new { fill: #5fbf4a; }

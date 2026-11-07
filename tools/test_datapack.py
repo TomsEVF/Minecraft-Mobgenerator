@@ -334,8 +334,91 @@ def scenario_runde(srv, rep, files, project):
             rep.check('passed' in r, f'Gebiet {g["id"]}: Belohnungstruhe nach stop entfernt', r)
 
 
-# Weitere Prüfungen (Loot-Stellen, Ablauf …) tragen sich hier ein: fn(srv, rep, files, project)
-SCENARIOS = [scenario_mobs, scenario_runde]
+RULES = {  # Schlüssel im Projekt → (Name bis 1.21.10, Name ab 1.21.11)
+    'mobSpawn': ('doMobSpawning', 'spawn_mobs'), 'zeit': ('doDaylightCycle', 'advance_time'), 'wetter': ('doWeatherCycle', 'advance_weather'),
+    'inventar': ('keepInventory', 'keep_inventory'), 'regen': ('naturalRegeneration', 'natural_health_regeneration'),
+    'sofortRespawn': ('doImmediateRespawn', 'immediate_respawn'), 'griefing': ('mobGriefing', 'mob_griefing'), 'fallschaden': ('fallDamage', 'fall_damage'),
+}
+
+
+def rule_value(srv, name):
+    r = srv.cmd(f'gamerule {name}')
+    m = re.search(r'(true|false|-?\d+)\s*$', r.strip())
+    return m.group(1) if m else r
+
+
+def border_size(srv):
+    m = re.search(r'([\d.]+) block', srv.cmd('worldborder get'))
+    return float(m.group(1)) if m else None
+
+
+def new_names(srv):
+    return 'Unknown' not in srv.cmd('gamerule spawn_mobs') and 'Incorrect' not in srv.cmd('gamerule spawn_mobs')
+
+
+def scenario_bausteine(srv, rep, files, project):
+    """Bausteine im Ablauf bei t = 0 und nach dem Countdown prüfen, danach stop: alles wie vorher?"""
+    if not project or not project.get('bausteine'):
+        return
+    ns = project['datapack']['namespace']
+    blocks = {b['id']: b for b in project['bausteine']}
+    at0 = [blocks.get(a['baustein']) for a in project.get('ablauf', []) if a['aktion'] == 'baustein' and a['wann'] == 'zeit' and int(float(a['bei'] or 0)) == 0]
+    at0 = [b for b in at0 if b]
+    neu = new_names(srv)
+    before = {k: rule_value(srv, v[1] if neu else v[0]) for k, v in RULES.items()}
+    srv.cmd('worldborder set 1000')
+    srv.cmd('forceload remove all')
+    srv.cmd(f'function {ns}:start')
+    wait_for(lambda: score(srv, '#laeuft', ns) == 2, 10)
+    time.sleep(1)
+    for b in at0:
+        if b['typ'] == 'regeln':
+            for k, v in b['werte'].items():
+                if k in RULES and v in ('an', 'aus'):
+                    got = rule_value(srv, RULES[k][1] if neu else RULES[k][0])
+                    rep.check(got == ('true' if v == 'an' else 'false'), f'Spielregel {k} = {v}', got)
+        if b['typ'] == 'modus' and b['modus'] == 'teams':
+            for t in b['teams']:
+                r = srv.cmd(f'team list {ns}.{t["id"]}')
+                rep.check('Unknown' not in r and 'Unbekannt' not in r, f'Team {t["id"]} angelegt', r)
+    # Countdown und was danach kommt
+    cds = [b for b in at0 if b['typ'] == 'countdown']
+    if cds:
+        cd = cds[0]
+        key = f'countdown_{cd["id"]}'
+        after = [blocks.get(a['baustein']) for a in project['ablauf'] if a['wann'] == 'ereignis' and a['ereignis'] == key and a['aktion'] == 'baustein']
+        time.sleep(int(cd['sekunden']) + 2)
+        r = score(srv, f'#cd.{cd["id"]}', ns)
+        rep.check(r is not None and r <= 0, 'Countdown ist abgelaufen', str(r))
+        for b in after:
+            if b and b['typ'] == 'weltgrenze':
+                size = border_size(srv)
+                rep.check(size is not None and size <= float(b['start']) + 0.5, f'Weltgrenze nach Countdown gesetzt/schrumpft (≤ {b["start"]})', str(size))
+                if b['phasen']:
+                    total = sum(float(p['warten']) + float(p['dauer']) for p in b['phasen'])
+                    time.sleep(total + 2)
+                    size = border_size(srv)
+                    want = float(b['phasen'][-1]['groesse'])
+                    rep.check(size is not None and abs(size - want) < 1, f'Weltgrenze nach allen Phasen bei {want}', str(size))
+            if b and b['typ'] == 'sieg':
+                rep.check(score(srv, '#sieg_aktiv', ns) == 1, 'Siegprüfung eingeschaltet')
+    srv.cmd(f'function {ns}:stop')
+    time.sleep(1)
+    after = {k: rule_value(srv, v[1] if neu else v[0]) for k, v in RULES.items()}
+    regeln = [b for b in project['bausteine'] if b['typ'] == 'regeln' and b.get('zuruecksetzen')]
+    if regeln:
+        rep.check(after == before, 'Spielregeln nach stop wie vorher', f'vorher {before} nachher {after}')
+    for b in project['bausteine']:
+        if b['typ'] == 'weltgrenze' and b.get('nachher') == 'vorher':
+            rep.check(abs((border_size(srv) or 0) - 1000) < 1, 'Weltgrenze nach stop wie vorher (1000)', str(border_size(srv)))
+        if b['typ'] == 'modus' and b['modus'] == 'teams':
+            for t in b['teams']:
+                r = srv.cmd(f'team list {ns}.{t["id"]}')
+                rep.check('Unknown' in r or 'Unbekannt' in r, f'Team {t["id"]} nach stop entfernt', r)
+
+
+# Weitere Prüfungen (Loot-Stellen …) tragen sich hier ein: fn(srv, rep, files, project)
+SCENARIOS = [scenario_mobs, scenario_bausteine, scenario_runde]
 
 
 def main():

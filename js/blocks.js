@@ -1,22 +1,349 @@
 'use strict';
 
 /* =====================================================================
- * Bereich Bausteine
+ * Bereich Bausteine (Oberfläche)
  *
  * Alles, was eine PvP-Runde braucht, aber weder Loot noch Mob ist (Kit, Countdown,
  * Weltgrenze, Nachrichten …). Jeder Baustein wird einzeln gebaut und im Zusammenbau
- * in den Ablauf gezogen.
+ * in den Ablauf gezogen. Datenmodell und Datapack-Funktionen: dp-bausteine.js.
  * ===================================================================== */
 
+const blkChanged = debounce(() => { saveState(); renderBlockOutput(); renderBlockList(); }, 150);
+const curBlock = () => blockById(state.currentBlock) || state.bausteine[0];
+
 function renderBlocks() {
-    const list = $('#blocks-list'), ed = $('#blocks-editor'), out = $('#blocks-output');
-    if (!list) return;
-    list.replaceChildren(h('h2', null, h('span', { class: 'step-no' }, '1'), tr('Meine Bausteine')),
-        h('div', { class: 'empty-note' }, tr('Noch keine Bausteine.')));
-    ed.replaceChildren(explain(datapackSupported()
-        ? tr('Hier entstehen die Spielbausteine der Runde (Kit, Countdown, Weltgrenze …).')
-        : tr`Der Datapack-Teil (Zusammenbau und Bausteine) funktioniert ab Minecraft ${DP_MIN_VERSION}. Wähle oben eine neuere Version – Loot-Tables und Mobs gehen weiterhin für jede Version.`));
-    out.replaceChildren();
+    renderBlockList();
+    renderBlockEditor();
+    renderBlockOutput();
+}
+
+/* ---------- Liste links ---------- */
+function renderBlockList() {
+    const el = $('#blocks-list');
+    if (!el) return;
+    const cur = curBlock();
+    const used = blocksInAblauf();
+    el.replaceChildren(
+        h('div', { class: 'library' },
+            h('div', { class: 'library-head' }, h('span', null, tr('Meine Bausteine')), h('span', { class: 'badge' }, state.bausteine.length), infoBtn(HELP_DP.bausteine, tr('Bausteine'))),
+            state.bausteine.length ? h('div', { class: 'library-list' }, state.bausteine.map(b => {
+                const t = BLOCK_BY_TYP.get(b.typ);
+                return h('div', { class: 'lib-item' + (b === cur ? ' on' : ''), onclick: () => { state.currentBlock = b.id; saveState(); renderBlocks(); } },
+                    icon(t.icon),
+                    h('div', { class: 'lib-text' },
+                        h('div', { class: 'lib-name' }, b.name || b.id),
+                        h('div', { class: 'lib-sub' }, t.label),
+                        used.has(b.id) ? h('div', { class: 'lib-link' }, tr('✓ im Ablauf')) : h('div', { class: 'lib-sub', style: 'color:var(--gold)' }, tr('noch nicht im Ablauf'))),
+                    h('button', { class: 'icon-btn', title: tr('Duplizieren'), onclick: ev => {
+                        ev.stopPropagation();
+                        const c = clone(b);
+                        c.name = b.name + tr(' (Kopie)');
+                        c.id = uniqueId(state.bausteine, c.name);
+                        state.bausteine.splice(state.bausteine.indexOf(b) + 1, 0, c);
+                        state.currentBlock = c.id;
+                        saveState(); renderBlocks();
+                    } }, '⧉'),
+                    h('button', { class: 'icon-btn', title: tr('Löschen'), onclick: ev => { ev.stopPropagation(); removeBlock(b); } }, '🗑'));
+            })) : h('div', { class: 'empty-note' }, tr('Noch keine Bausteine – wähle unten, was du bauen willst.'))),
+        h('h2', null, tr('Neuer Baustein')),
+        h('div', { class: 'type-grid block-types' }, BLOCK_TYPES.map(t => h('button', {
+            type: 'button', class: 'type-card', title: t.desc, onclick: () => {
+                const b = newBlock(t.typ);
+                b.id = uniqueId(state.bausteine, t.typ);
+                state.bausteine.push(b);
+                state.currentBlock = b.id;
+                saveState(); renderBlocks();
+            }
+        }, icon(t.icon, { eager: true }), t.label))));
+}
+
+function removeBlock(b) {
+    const uses = (state.ablauf || []).filter(a => a.aktion === 'baustein' && a.baustein === b.id).length;
+    const refs = (state.bausteine || []).filter(x => x.typ === 'sieg' && x.plattformen === b.id).map(x => x.name);
+    let msg = tr`Baustein „${b.name}“ löschen?`;
+    if (uses) msg += '\n\n' + tr`Er steht ${uses}× im Ablauf – diese Einträge werden entfernt.`;
+    if (refs.length) msg += '\n\n' + tr`Die Siegbedingung „${refs.join(', ')}“ nutzt ihn für den Respawn.`;
+    if (!confirm(msg)) return;
+    state.bausteine = state.bausteine.filter(x => x !== b);
+    state.ablauf = state.ablauf.filter(a => !(a.aktion === 'baustein' && a.baustein === b.id));
+    saveState(); renderBlocks();
+}
+
+/* ---------- Editor Mitte ---------- */
+function renderBlockEditor() {
+    const el = $('#blocks-editor');
+    if (!el) return;
+    if (!datapackSupported()) {
+        el.replaceChildren(explain(tr`Der Datapack-Teil (Zusammenbau und Bausteine) funktioniert ab Minecraft ${DP_MIN_VERSION}. Wähle oben eine neuere Version – Loot-Tables und Mobs gehen weiterhin für jede Version.`));
+        return;
+    }
+    const b = curBlock();
+    if (!b) {
+        el.replaceChildren(explain(tr('Bausteine sind die Teile einer Runde, die weder Loot noch Mob sind: Teams, Kit, Startplattformen, Countdown, Weltgrenze, Nachrichten, Spielregeln, Effekte und die Siegbedingung. Leg links einen an und zieh ihn im Zusammenbau in den Ablauf.')));
+        return;
+    }
+    const t = BLOCK_BY_TYP.get(b.typ);
+    const redraw = () => { saveState(); renderBlockEditor(); renderBlockOutput(); renderBlockList(); };
+    el.replaceChildren(
+        h('div', { class: 'scene block-scene' },
+            h('div', { class: 'scene-icon' }, icon(t.icon, { eager: true, cls: 'big' })),
+            h('div', { style: 'flex:1;min-width:0' }, h('h2', null, b.name || b.id, infoBtn(HELP_DP['b_' + b.typ] || t.desc, t.label)), h('p', null, `${t.label} · ${t.desc}`))),
+        h('div', { class: 'panel block-form' },
+            h('div', { class: 'grid-2' },
+                field(tr('Name'), textInput(b, 'name', { ch: blkChanged })),
+                field(tr('ID (Funktion)'), h('input', { type: 'text', value: b.id, spellcheck: 'false', onchange: ev => {
+                    const old = b.id;
+                    b.id = uniqueId(state.bausteine, ev.target.value || b.name, b);
+                    state.ablauf.forEach(a => { if (a.baustein === old) a.baustein = b.id; });
+                    state.bausteine.forEach(x => { if (x.plattformen === old) x.plattformen = b.id; });
+                    state.currentBlock = b.id;
+                    redraw();
+                } }), `/function ${dpNamespace()}:bausteine/${b.id}`)),
+            BLOCK_EDITORS[b.typ](b, redraw)));
+}
+
+const triSelect = (obj, key) => selectInput(obj, key, [['', tr('unverändert')], ['an', tr('an')], ['aus', tr('aus')]], { ch: blkChanged, style: 'width:auto' });
+const teamOptions = (empty = tr('Alle Spieler')) => [['', empty], ...allTeams().map(({ t }) => [t.id, tr`Team ${pick(t.name) || t.id}`])];
+const colorOptions = () => COLORS.filter(c => c[0]).map(c => [c[0], c[1]]);
+const effectOptions = () => regOptions('mob_effect').map(([id, l]) => [id, l]).sort((a, b) => a[1].localeCompare(b[1], 'de'));
+
+const BLOCK_EDITORS = {
+    modus(b, redraw) {
+        const ch = blkChanged;
+        return h('div', null,
+            field(tr('Spielmodus'), seg(b, 'modus', [['ffa', tr('Jeder gegen jeden')], ['teams', tr('Teams')]], { ch, after: redraw })),
+            b.modus === 'teams' ? h('div', null,
+                h('div', { class: 'section-label' }, tr('Teams')),
+                b.teams.map((t, i) => h('div', { class: 'list-row team-row' },
+                    h('span', { class: 'color-dot', style: `background:${COLOR_HEX[t.farbe] || '#fff'}` }),
+                    h('div', { style: 'flex:1;min-width:240px' }, bilingual(t.name, { ch })),
+                    selectInput(t, 'farbe', colorOptions(), { ch, after: redraw, style: 'width:auto' }),
+                    h('input', { type: 'text', value: t.id, title: tr('ID des Teams'), spellcheck: 'false', style: 'width:90px', onchange: ev => {
+                        t.id = slugify(ev.target.value, 'team');
+                        redraw();
+                    } }),
+                    b.teams.length > 2 ? h('button', { class: 'icon-btn', title: tr('Team entfernen'), onclick: () => { b.teams.splice(i, 1); redraw(); } }, '🗑') : null)),
+                b.teams.length < 8 ? h('button', { class: 'btn btn-small', onclick: () => {
+                    const free = TEAM_COLORS.find(c => !b.teams.some(t => t.id === c)) || 'white';
+                    b.teams.push(newTeam(TEAM_COLORS.indexOf(free)));
+                    redraw();
+                } }, tr('+ Team')) : null,
+                h('div', { class: 'row', style: 'flex-wrap:wrap;gap:14px;margin-top:12px' },
+                    field(tr('Höchste Teamgröße'), numInput(b, 'maxGroesse', { min: 1, step: 1, width: 90, ch, placeholder: tr('unbegrenzt') }), tr('Wer keinen Platz mehr findet, schaut zu')),
+                    h('div', { class: 'field' }, checkInput(b, 'freundbeschuss', tr('Freundbeschuss (Teammitglieder können sich schaden)'), { ch }))),
+                field(tr('Aufteilung'), seg(b, 'aufteilung', [['zufall', tr('Zufällig')], ['befehl', tr('Per Befehl (Rest zufällig)')]], { ch, after: redraw }),
+                    b.aufteilung === 'befehl' ? h('span', null, tr('Vor dem Start als Admin zuteilen, z. B. '), h('code', null, `/team join ${dpNamespace()}.${b.teams[0]?.id || 'red'} Spielername`), tr('. Wer kein Team hat, wird zufällig verteilt.')) : tr('Alle Spieler werden gleichmäßig verteilt.'))) : null);
+    },
+
+    runde(b, redraw) {
+        const ch = blkChanged;
+        return h('div', null,
+            field(tr('Rundenmodus'), seg(b, 'modus', [['einzeln', tr('Einzelne Runde')], ['serie', tr('Serie')]], { ch, after: redraw })),
+            b.modus === 'serie' ? h('div', null,
+                h('div', { class: 'row', style: 'flex-wrap:wrap;gap:14px' },
+                    field(tr('Anzahl Runden'), numInput(b, 'anzahl', { min: 1, step: 1, width: 80, ch })),
+                    field(tr('Pause dazwischen'), numInput(b, 'pause', { min: 1, step: 1, width: 80, ch }), tr('Sekunden'))),
+                h('div', { class: 'hint explain-inline', style: 'margin-bottom:10px' }, tr('Nach jeder Runde wird alles automatisch zurückgesetzt (Mobs, Loot, Grenze …) und der Ablauf beginnt von vorn.')),
+                h('div', { class: 'section-label' }, tr('Punkte über alle Runden')),
+                h('div', { class: 'row', style: 'flex-wrap:wrap;gap:14px' },
+                    field(tr('Rundensieg'), numInput(b.punkte, 'sieg', { min: 0, step: 1, width: 70, ch })),
+                    field(tr('Je Kill'), numInput(b.punkte, 'kill', { min: 0, step: 1, width: 70, ch })),
+                    field(tr('Überleben'), numInput(b.punkte, 'ueberleben', { min: 0, step: 1, width: 70, ch }), tr('je ausgeschiedenem Gegner'))),
+                h('div', { class: 'hint' }, tr('0 = aus. Der Punktestand steht rechts am Bildschirm; am Ende wird der Gesamtsieger angesagt.'))) :
+                h('div', { class: 'hint' }, tr('Die Runde wird von Hand gestartet und endet mit dem Sieg (oder dem Eintrag „Runde beenden“ im Ablauf).')));
+    },
+
+    kit(b, redraw) {
+        const ch = blkChanged;
+        return h('div', null,
+            h('div', { class: 'row', style: 'flex-wrap:wrap;gap:14px' },
+                field(tr('Für'), selectInput(b, 'fuer', teamOptions(), { ch, style: 'width:auto' }), allTeams().length ? tr('Pro Team ein eigenes Kit: Baustein duplizieren und Team wählen') : null),
+                h('div', { class: 'field gen-bool' }, checkInput(b, 'leeren', tr('Inventar vorher leeren'), { ch })),
+                h('div', { class: 'field gen-bool' }, checkInput(b, 'beiRespawn', tr('Auch nach jedem Respawn geben'), { ch, help: HELP_DP.kitRespawn }))),
+            h('div', { class: 'section-label' }, tr('Items')),
+            b.items.map((x, i) => h('div', { class: 'list-row' },
+                h('button', { class: 'slot kit-slot' + (isItemGlint(x.item) ? ' glint' : ''), title: tr('Bearbeiten'), onclick: () => openMobItemEditor(null, x.item, { onDone: redraw }) },
+                    icon(x.item.id), Number(x.item.count) > 1 ? h('span', { class: 'count' }, x.item.count) : null),
+                h('div', { style: 'flex:1;min-width:120px' }, h('div', null, x.item.name.text || itemName(x.item.id)), h('div', { class: 'hint' }, x.item.ench.length ? x.item.ench.map(e => `${enchName(e.id)} ${roman(e.lvl)}`).join(', ') : '')),
+                selectInput(x, 'slot', KIT_SLOTS, { ch, style: 'width:auto' }),
+                h('input', { type: 'number', min: 1, max: 99, value: x.item.count, style: 'width:64px', title: tr('Anzahl'), oninput: ev => { x.item.count = +ev.target.value || 1; ch(); } }),
+                h('button', { class: 'icon-btn', title: tr('Entfernen'), onclick: () => { b.items.splice(i, 1); redraw(); } }, '🗑'))),
+            h('button', { class: 'btn btn-small', onclick: () => openItemPicker({ title: tr('Item fürs Kit'), onPick: id => {
+                const slot = /_helmet$|_skull$|_head$|carved_pumpkin|turtle_helmet/.test(id) ? 'head' : /_chestplate$|elytra/.test(id) ? 'chest' : /_leggings$/.test(id) ? 'legs' : /_boots$/.test(id) ? 'feet' : /shield/.test(id) ? 'offhand' : 'auto';
+                b.items.push({ slot, item: newItem(id) });
+                redraw();
+            } }) }, tr('+ Item')),
+            h('div', { class: 'section-label', style: 'margin-top:14px' }, tr('Effekte beim Start')),
+            effectRows(b.effekte, redraw));
+    },
+
+    plattformen(b, redraw) {
+        const ch = blkChanged;
+        const paste = h('textarea', { rows: 3, spellcheck: 'false', placeholder: tr('Je Zeile „x y z“, z. B.\n120 64 -45\n124 64 -40') });
+        const teams = allTeams();
+        return h('div', null,
+            h('div', { class: 'row', style: 'flex-wrap:wrap;gap:14px' },
+                field(tr('Dimension'), selectInput(b, 'dimension', DIMENSIONS, { ch, style: 'width:auto' })),
+                field(tr('Verteilung'), seg(b, 'verteilung', [['zufall', tr('Zufällig')], ['reihe', tr('Der Reihe nach')]], { ch }))),
+            h('div', { class: 'hint explain-inline', style: 'margin-bottom:10px' }, teams.length
+                ? tr('Bei Teams: Plattformen mit Team-Zuordnung bekommt nur dieses Team; Plattformen ohne Team stehen allen offen.')
+                : tr('Jeder Spieler kommt auf eine eigene Plattform. Gibt es mehr Spieler als Plattformen, teilen sie sich welche.')),
+            b.punkte.map((p, i) => h('div', { class: 'list-row' },
+                h('span', { class: 'hint', style: 'width:22px' }, `${i + 1}.`),
+                xyzInput(p, ch),
+                teams.length ? selectInput(p, 'team', teamOptions(tr('jedes Team')), { ch, style: 'width:auto' }) : null,
+                h('button', { class: 'icon-btn', title: tr('Entfernen'), onclick: () => { b.punkte.splice(i, 1); redraw(); } }, '🗑'))),
+            h('button', { class: 'btn btn-small', onclick: () => { const l = b.punkte[b.punkte.length - 1]; b.punkte.push(l ? { ...l } : { x: '', y: '', z: '', team: '' }); redraw(); } }, tr('+ Plattform')),
+            h('details', { class: 'box' },
+                h('summary', null, tr('Mehrere Plattformen auf einmal einfügen')),
+                paste,
+                h('button', { class: 'btn btn-small', style: 'margin-top:6px', onclick: () => {
+                    const pts = parsePoints(paste.value);
+                    if (!pts.length) { toast(tr('Keine Koordinaten erkannt – je Zeile „x y z“.')); return; }
+                    b.punkte.push(...pts.map(p => ({ ...p, team: '' })));
+                    redraw();
+                } }, tr('Übernehmen'))));
+    },
+
+    countdown(b, redraw) {
+        const ch = blkChanged;
+        return h('div', null,
+            h('div', { class: 'row', style: 'flex-wrap:wrap;gap:14px' },
+                field(tr('Sekunden'), numInput(b, 'sekunden', { min: 1, max: 600, step: 1, width: 80, ch })),
+                field(tr('Anzeige'), seg(b, 'anzeige', [['titel', tr('Großer Titel')], ['actionbar', tr('Actionbar')]], { ch }))),
+            h('div', { class: 'row', style: 'flex-wrap:wrap;gap:14px' },
+                h('div', { class: 'field' }, checkInput(b, 'ton', tr('Ton bei jeder Sekunde'), { ch })),
+                h('div', { class: 'field' }, checkInput(b, 'festhalten', tr('Spieler bis zum Ende festhalten'), { ch, help: HELP_DP.festhalten }))),
+            field(tr('Text (optional, {s} = Sekunden)'), bilingual(b.text, { ch, de: tr('z. B. Start in {s}'), en: 'Starting in {s}' })),
+            field(tr('Text am Ende'), bilingual(b.endtext, { ch })),
+            h('div', { class: 'hint' }, tr('Im Ablauf kannst du auf „Countdown fertig“ reagieren, z. B. dann die Weltgrenze starten.')));
+    },
+
+    weltgrenze(b, redraw) {
+        const ch = blkChanged;
+        return h('div', null,
+            h('div', { class: 'row', style: 'flex-wrap:wrap;gap:14px' },
+                field(tr('Mitte (X, Z)'), h('div', { class: 'range-input' }, numInput(b.mitte, 'x', { step: 1, width: 90, ch }), numInput(b.mitte, 'z', { step: 1, width: 90, ch }))),
+                field(tr('Startgröße'), numInput(b, 'start', { min: 1, step: 1, width: 90, ch }), tr('Blöcke Kantenlänge'))),
+            h('div', { class: 'row', style: 'flex-wrap:wrap;gap:14px' },
+                field(tr('Schaden'), numInput(b, 'schaden', { min: 0, step: 0.1, width: 80, ch }), tr('pro Block außerhalb und Sekunde')),
+                field(tr('Sicherer Puffer'), numInput(b, 'puffer', { min: 0, step: 1, width: 80, ch }), tr('Blöcke ohne Schaden')),
+                field(tr('Warnung ab'), numInput(b, 'warnBloecke', { min: 0, step: 1, width: 80, ch }), tr('Blöcke Abstand')),
+                field(tr('Warnung vorher'), numInput(b, 'warnSekunden', { min: 0, step: 1, width: 80, ch }), tr('Sekunden'))),
+            h('div', { class: 'section-label' }, tr('Phasen'), infoBtn(HELP_DP.phasen, tr('Phasen'))),
+            b.phasen.map((p, i) => h('div', { class: 'list-row' },
+                h('b', { style: 'width:70px' }, tr`Phase ${i + 1}`),
+                h('span', { class: 'hint' }, tr('warten')), numInput(p, 'warten', { min: 0, step: 1, width: 70, ch }), h('span', { class: 'hint' }, tr('s, dann schrumpfen auf')),
+                numInput(p, 'groesse', { min: 1, step: 1, width: 80, ch }), h('span', { class: 'hint' }, tr('Blöcke in')),
+                numInput(p, 'dauer', { min: 1, step: 1, width: 70, ch }), h('span', { class: 'hint' }, 's'),
+                h('button', { class: 'icon-btn', onclick: () => { b.phasen.splice(i, 1); redraw(); } }, '🗑'))),
+            h('button', { class: 'btn btn-small', onclick: () => { const l = b.phasen[b.phasen.length - 1]; b.phasen.push({ warten: 120, groesse: Math.max(10, Math.round((l?.groesse || b.start) / 2)), dauer: 120 }); redraw(); } }, tr('+ Phase')),
+            field(tr('Nach der Runde'), selectInput(b, 'nachher', [['start', tr('Zurück auf die Startgröße')], ['vorher', tr('Größe wie vor der Runde (Mitte bleibt)')], ['lassen', tr('So lassen')]], { ch, style: 'width:auto;margin-top:12px' })));
+    },
+
+    nachricht(b, redraw) {
+        const ch = blkChanged;
+        return h('div', null,
+            field(tr('Anzeige'), seg(b, 'art', [['titel', tr('Titel')], ['chat', tr('Chat')], ['actionbar', tr('Actionbar')]], { ch, after: redraw })),
+            field(b.art === 'titel' ? tr('Titel') : tr('Text'), bilingual(b.titel, { ch })),
+            b.art === 'titel' ? field(tr('Untertitel (optional)'), bilingual(b.untertitel, { ch })) : null,
+            h('div', { class: 'row', style: 'flex-wrap:wrap;gap:14px' },
+                field(tr('Farbe'), selectInput(b, 'farbe', colorOptions(), { ch, style: 'width:auto' })),
+                h('div', { class: 'field gen-bool' }, checkInput(b, 'fett', tr('fett'), { ch })),
+                field(tr('Ton'), h('div', null, h('input', { type: 'text', list: 'dl-sounds-b', value: b.ton, placeholder: 'event.raid.horn', spellcheck: 'false', oninput: ev => { b.ton = ev.target.value.trim(); ch(); } }),
+                    h('datalist', { id: 'dl-sounds-b' }, SOUNDS.map(s => h('option', { value: s })))), tr('leer = kein Ton')),
+                field(tr('An'), selectInput(b, 'an', teamOptions(), { ch, style: 'width:auto' }))),
+            h('div', { class: 'hint' }, tr`Geschrieben wird in der Sprache aus den Datapack-Einstellungen (zurzeit ${state.datapack.sprache === 'en' ? 'English' : 'Deutsch'}).`));
+    },
+
+    regeln(b, redraw) {
+        const ch = blkChanged;
+        return h('div', null,
+            h('div', { class: 'rules-grid' }, Object.entries(GAMERULES).map(([key, r]) => h('div', { class: 'rule-row' },
+                h('span', null, r.label, r.ab && !vAtLeast(r.ab) ? h('small', { class: 'muted' }, tr` (erst ab ${r.ab})`) : null),
+                triSelect(b.werte, key)))),
+            h('div', { class: 'row', style: 'flex-wrap:wrap;gap:14px;margin-top:12px' },
+                field(tr('Tageszeit'), h('div', { class: 'row' }, selectInput(b, 'tageszeit', [['', tr('unverändert')], ['fest', tr('fest auf')]], { ch, after: redraw, style: 'width:auto' }),
+                    b.tageszeit === 'fest' ? numInput(b, 'zeit', { min: 0, max: 24000, step: 1000, width: 90, ch }) : null), b.tageszeit === 'fest' ? tr('6000 = Mittag, 18000 = Mitternacht') : null),
+                field(tr('Wetter'), selectInput(b, 'wetter', [['', tr('unverändert')], ['klar', tr('immer klar')]], { ch, style: 'width:auto' })),
+                field(tr('Spielmodus in der Runde'), selectInput(b, 'spielmodus', [['', tr('unverändert')], ['survival', tr('Überleben')], ['adventure', tr('Abenteuer')]], { ch, style: 'width:auto' }), tr('Abenteuer: keine Blöcke abbauen oder setzen'))),
+            h('div', { class: 'field' }, checkInput(b, 'spielerReset', tr('Spieler beim Start zurücksetzen (heilen, satt, Effekte weg, Zuschauer wieder im Spiel)'), { ch })),
+            h('div', { class: 'field' }, checkInput(b, 'zuruecksetzen', tr('Nach der Runde die Regeln wie vorher'), { ch })),
+            h('div', { class: 'hint' }, tr`Die Namen der Spielregeln passen sich der Version an (in ${versionLabel()}: ${vAtLeast('1.21.11') ? 'spawn_mobs, advance_time …' : 'doMobSpawning, doDaylightCycle …'}).`));
+    },
+
+    effekte(b, redraw) {
+        const ch = blkChanged;
+        const gebiete = state.welt.gebiete || [];
+        return h('div', null,
+            h('div', { class: 'row', style: 'flex-wrap:wrap;gap:14px' },
+                field(tr('Effekt'), selectInput(b, 'effekt', effectOptions(), { ch, style: 'width:auto;min-width:200px' })),
+                field(tr('Stufe'), numInput(b, 'stufe', { min: 1, max: 255, step: 1, width: 70, ch })),
+                field(tr('Dauer'), h('div', { class: 'row' }, b.unendlich ? null : numInput(b, 'sekunden', { min: 1, step: 1, width: 80, ch }), b.unendlich ? null : h('span', { class: 'hint' }, tr('s')),
+                    checkInput(b, 'unendlich', tr('bis Rundenende'), { ch, after: redraw }))),
+                h('div', { class: 'field gen-bool' }, checkInput(b, 'partikel', tr('Partikel zeigen'), { ch }))),
+            field(tr('Für'), seg(b, 'ziel', [['alle', tr('Alle Spieler')], ['gebiet', tr('Nur in einem Gebiet')]], { ch, after: redraw })),
+            b.ziel === 'gebiet' ? (gebiete.length
+                ? field(tr('Gebiet'), selectInput(b, 'gebiet', [['', tr('– wählen –')], ...gebiete.map(g => [g.id, g.name || g.id])], { ch, style: 'width:auto' }), tr('Wirkt auf alle Spieler im Auslöse-Bereich des Gebiets, solange die Dauer läuft.'))
+                : h('div', { class: 'hint' }, tr('Lege zuerst im Zusammenbau ein Spawn-Gebiet an.'))) : null);
+    },
+
+    sieg(b, redraw) {
+        const ch = blkChanged;
+        const plats = state.bausteine.filter(x => x.typ === 'plattformen');
+        return h('div', null,
+            field(tr('Wer gewinnt?'), seg(b, 'art', [['spieler', tr('Letzter Spieler')], ['team', tr('Letztes Team')]], { ch, after: redraw })),
+            h('div', { class: 'row', style: 'flex-wrap:wrap;gap:14px' },
+                field(tr('Leben pro Spieler'), numInput(b, 'leben', { min: 1, max: 99, step: 1, width: 70, ch }), tr('1 = beim ersten Tod raus; wer keine Leben mehr hat, schaut zu')),
+                field(tr('Respawn (mit Leben übrig)'), selectInput(b, 'respawn', [['welt', tr('Weltspawn / Bett')], ['plattform', tr('Zufällige Startplattform')], ['team', tr('Plattform des eigenen Teams')]], { ch, after: redraw, style: 'width:auto' }))),
+            b.respawn !== 'welt' ? field(tr('Startplattformen'), selectInput(b, 'plattformen', [['', tr('– Baustein wählen –')], ...plats.map(p => [p.id, p.name])], { ch, style: 'width:auto' }),
+                plats.length ? null : tr('Lege zuerst einen Baustein „Startplattformen“ an.')) : null,
+            field(tr('Wer während der Runde dazukommt'), seg(b, 'nachzuegler', [['zuschauer', tr('schaut zu')], ['mitspielen', tr('spielt mit (Team, Plattform, Kit)')]], { ch })),
+            field(tr('Ansage ({sieger} = Name)'), bilingual(b.ansage, { ch })),
+            field(tr('Danach'), h('div', { class: 'range-input' }, numInput(b, 'feiern', { min: 1, step: 1, width: 70, ch }), h('span', null, tr('Sekunden feiern, dann Runde beenden (bei einer Serie: nächste Runde)')))),
+            h('div', { class: 'hint' }, tr('Die Prüfung beginnt, wenn der Baustein im Ablauf aufgerufen wird – zum Beispiel nach dem Countdown. Sie braucht mindestens zwei Spieler bzw. Teams.')));
+    }
+};
+
+function effectRows(list, redraw) {
+    const ch = blkChanged;
+    return h('div', null,
+        list.map((e, i) => h('div', { class: 'list-row' },
+            selectInput(e, 'id', effectOptions(), { ch, style: 'width:auto;min-width:180px' }),
+            h('span', { class: 'hint' }, tr('Stufe')), numInput(e, 'stufe', { min: 1, max: 255, step: 1, width: 64, ch }),
+            e.unendlich ? null : numInput(e, 'sekunden', { min: 1, step: 1, width: 70, ch }), e.unendlich ? null : h('span', { class: 'hint' }, 's'),
+            checkInput(e, 'unendlich', tr('unendlich'), { ch, after: redraw }),
+            h('button', { class: 'icon-btn', onclick: () => { list.splice(i, 1); redraw(); } }, '🗑'))),
+        h('button', { class: 'btn btn-small', onclick: () => { list.push({ id: 'speed', stufe: 1, sekunden: 30, unendlich: false }); redraw(); } }, tr('+ Effekt')));
+}
+
+/* ---------- Ausgabe rechts ---------- */
+function renderBlockOutput() {
+    const el = $('#blocks-output');
+    if (!el) return;
+    const b = curBlock();
+    if (!b || !datapackSupported()) { el.replaceChildren(); return; }
+    const { files, problems } = buildDatapack();
+    const prefix = `data/${dpNamespace()}/function/bausteine/${b.id}`;
+    const mine = files.filter(([p]) => p === prefix + '.mcfunction' || p.startsWith(prefix + '/'));
+    const myProblems = problems.filter(([c, m]) => c !== 'ok' && m.includes(`„${b.name || b.id}“`));
+    const inAblauf = blocksInAblauf().has(b.id);
+    el.replaceChildren(
+        h('div', { class: 'output-head' },
+            h('h2', null, h('span', { class: 'step-no' }, '3'), tr('Im Datapack'), infoBtn(HELP_DP.blockOutput, tr('Im Datapack'))),
+            h('div', { class: 'output-actions' }, inAblauf
+                ? h('button', { class: 'btn btn-small', onclick: () => showView('assembly') }, tr('Zum Ablauf →'))
+                : h('button', { class: 'btn btn-small btn-primary', onclick: () => {
+                    const last = Math.max(0, ...state.ablauf.filter(a => a.wann === 'zeit').map(a => num(a.bei, 0)));
+                    state.ablauf.push(newAblaufEntry('baustein', { baustein: b.id, bei: last }));
+                    saveState(); renderBlocks();
+                    toast(tr`„${b.name}“ steht jetzt bei ${last} s im Ablauf – im Zusammenbau kannst du die Zeit ändern.`);
+                } }, tr('In den Ablauf')))),
+        h('div', { class: 'hint', style: 'margin-bottom:8px' }, tr('Aufruf: '), h('code', null, `/function ${dpNamespace()}:bausteine/${b.id}`)),
+        h('ul', { class: 'warnings' }, (myProblems.length ? myProblems : [['ok', inAblauf ? tr('Alles in Ordnung.') : tr('Noch nicht im Ablauf – zieh ihn im Zusammenbau auf die Zeitleiste.')]]).map(([c, t]) => h('li', { class: inAblauf || c !== 'ok' ? c : 'warn' }, t))),
+        mine.map(([p, text]) => h('details', { class: 'box', open: p === prefix + '.mcfunction' || undefined },
+            h('summary', null, p.replace(`data/${dpNamespace()}/function/`, '')),
+            h('pre', { class: 'json cmd-out' }, highlightCmd(text)))));
 }
 
 function initBlocks() {

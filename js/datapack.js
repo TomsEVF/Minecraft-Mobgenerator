@@ -12,10 +12,33 @@
  * ===================================================================== */
 
 // Alles, was sich zwischen den Versionen an der Befehlsschreibweise ändert, steht hier.
-// (Ordnernamen seit 1.21 in der Einzahl.)
+// (Ordnernamen seit 1.21 in der Einzahl.) Auf echten Servern geprüft: 1.21.5, 1.21.8–1.21.11, 26.1.2, 26.3.
 const DP_VERSION = {
     functionDir: () => 'function',
-    lootDir: () => 'loot_table'
+    lootDir: () => 'loot_table',
+    // Spielregeln: bis 1.21.10 camelCase, ab 1.21.11 snake_case; „pvp“ gibt es erst ab 1.21.9
+    gamerule: key => {
+        const r = GAMERULES[key];
+        if (!r || (r.ab && !vAtLeast(r.ab))) return null;
+        return vAtLeast('1.21.11') ? r.neu : r.alt;
+    },
+    // Feuer: früher An/Aus (doFireTick), ab 1.21.11 ein Radius (0 = aus, 128 = Standard)
+    feuerWert: an => (vAtLeast('1.21.11') ? (an ? 128 : 0) : String(!!an)),
+    // Zeitangaben bei „worldborder set … <Zeit>“ und „warning time“: bis 1.21.10 Sekunden, ab 1.21.11 Ticks (mit „s“ = Sekunden)
+    wbZeit: sek => (vAtLeast('1.21.11') ? `${Math.max(0, Math.round(sek))}s` : `${Math.max(0, Math.round(sek))}`)
+};
+const GAMERULES = {
+    mobSpawn: { alt: 'doMobSpawning', neu: 'spawn_mobs', label: tr('Natürliches Mob-Spawnen') },
+    zeit: { alt: 'doDaylightCycle', neu: 'advance_time', label: tr('Tag-Nacht-Wechsel') },
+    wetter: { alt: 'doWeatherCycle', neu: 'advance_weather', label: tr('Wetterwechsel') },
+    feuer: { alt: 'doFireTick', neu: 'fire_spread_radius_around_player', label: tr('Feuer breitet sich aus'), zahl: true },
+    inventar: { alt: 'keepInventory', neu: 'keep_inventory', label: tr('Inventar nach dem Tod behalten') },
+    regen: { alt: 'naturalRegeneration', neu: 'natural_health_regeneration', label: tr('Natürliche Regeneration') },
+    pvp: { alt: 'pvp', neu: 'pvp', ab: '1.21.9', label: tr('PvP (Spieler können sich schaden)') },
+    sofortRespawn: { alt: 'doImmediateRespawn', neu: 'immediate_respawn', label: tr('Sofort wiederbeleben (ohne Todesbildschirm)') },
+    todesNachrichten: { alt: 'showDeathMessages', neu: 'show_death_messages', label: tr('Todesnachrichten im Chat') },
+    griefing: { alt: 'mobGriefing', neu: 'mob_griefing', label: tr('Mobs verändern Blöcke (Creeper, Endermen …)') },
+    fallschaden: { alt: 'fallDamage', neu: 'fall_damage', label: tr('Fallschaden') }
 };
 
 function datapackFolder() {
@@ -59,7 +82,10 @@ function buildDatapack() {
 
     // ---------- weitere Teile (Mobs, Gebiete, Loot-Stellen, Bausteine …) ----------
     // Jeder Teil kann eigene Dateien schreiben und Zeilen an die Kern-Funktionen anhängen (rt.hook.*).
-    const rt = { add, problems, files, hook: { load: [], vorbereiten: [], los: [], takt: [], stop: [], forceload: [] }, events: new Map() };
+    const rt = {
+        add, problems, files, events: new Map(),
+        hook: { objectives: [], load: [], vorbereiten: [], los: [], ablauf0: [], takt: [], nachzuegler: [], stop: [], schedules: [], forceload: [], rundenende: [], endgueltig: [] }
+    };
     for (const part of DATAPACK_PARTS) part(rt);
     if (datapackSupported()) writeRuntime(rt);
 
@@ -70,22 +96,27 @@ function buildDatapack() {
 const DATAPACK_PARTS = [];
 
 /* =====================================================================
- * Laufzeit-Kern: Runde starten, Takt, stoppen
+ * Laufzeit-Kern: Runde starten, Takt, Rundenende, stoppen
  *
  *  start                  Runde vorbereiten: Chunks laden (forceload), nach 2 s intern/los
- *  intern/los             Marker setzen, Zustände zurücksetzen, Rundenzeit 0, Takt starten
+ *  intern/los             Teilnehmer festlegen, Marker setzen, Rundenzeit 0, Ablauf Schritt 1, Takt starten
  *  takt                   Prüfschleife alle 10 Ticks, nur während einer Runde
- *  stop                   alles anhalten, Event-Mobs und Marker entfernen, Chunks freigeben
- *  intern/load            beim Laden/Neustart: Scoreboard anlegen, laufende Runde fortsetzen
+ *  intern/rundenende      Runde vorbei (Sieg oder Ablauf): nächste Runde der Serie oder stop
+ *  intern/aufraeumen      alles anhalten, Event-Mobs und Marker entfernen, Chunks freigeben
+ *  stop                   von Hand: aufräumen und eine Serie beenden
+ *  intern/load            beim Laden/Neustart: Scoreboards anlegen, laufende Runde fortsetzen
  *
  * Zustand im Scoreboard <ns> (Spieler-Namen mit # sind unsichtbar):
- *  #laeuft 0 = aus, 1 = wird vorbereitet, 2 = läuft · #zeit Ticks seit Rundenstart
+ *  #laeuft 0 = aus, 1 = wird vorbereitet, 2 = läuft · #zeit Ticks seit Rundenstart · #runde Nummer in der Serie
+ * Spieler-Status im Scoreboard <ns>.s: 1 = spielt, 2 = ausgeschieden, 3 = schaut zu (kam zu spät)
  * ===================================================================== */
 const TAKT = 10;                                   // Ticks zwischen zwei Prüfungen
-const dpObj = () => dpNamespace();                 // Name des Scoreboards
+const dpObj = (name = '') => dpNamespace() + (name ? '.' + name : '');   // Scoreboards: <ns>, <ns>.s, <ns>.leben …
 const sc = name => `#${name} ${dpObj()}`;          // Spieler-Name + Scoreboard für Befehle
 const fnId = path => `${dpNamespace()}:${path}`;
 const fnPath = path => `data/${dpNamespace()}/function/${path}.mcfunction`;
+// Teilnehmer, die noch im Spiel sind (extra z. B. ',team=pvp_event.rot'; scores z. B. 'pvp_event.tode=1..')
+const dpPlayers = (extra = '', scores = '') => `@a[scores={${dpObj('s')}=1${scores ? ',' + scores : ''}}${extra}]`;
 // Texte, die Spieler im Spiel lesen – in der Sprache aus den Datapack-Einstellungen
 const L = (de, en) => (state.datapack.sprache === 'en' ? en : de);
 const pick = t => (t && typeof t === 'object' ? (state.datapack.sprache === 'en' ? (t.en || t.de) : (t.de || t.en)) || '' : String(t || ''));
@@ -107,13 +138,15 @@ const addConst = (holder, v) => (v >= 0 ? `scoreboard players add ${holder} ${v}
 function writeRuntime(rt) {
     const { add, hook } = rt;
     const ns = dpNamespace();
-    const O = dpObj();
+    const O = dpObj(), S = dpObj('s');
+    const objectives = [`scoreboard objectives add ${O} dummy`, `scoreboard objectives add ${S} dummy`, hook.objectives];
 
     // Funktions-Tag „load“: beim Laden des Datapacks und nach jedem Neustart
     add(`data/minecraft/tags/function/load.json`, JSON.stringify({ values: [fnId('intern/load')] }, null, 2) + '\n');
     add(fnPath('intern/load'), fnHeader(tr('Beim Laden des Datapacks: Scoreboard anlegen, laufende Runde fortsetzen')) + fnBody([
-        `scoreboard objectives add ${O} dummy`,
+        objectives,
         `scoreboard players add ${sc('laeuft')} 0`,
+        `scoreboard players add ${sc('runde')} 0`,
         hook.load,
         `execute if score ${sc('laeuft')} matches 2 run schedule function ${fnId('takt')} ${TAKT}t replace`,
         `execute if score ${sc('laeuft')} matches 2 run ${tellAll(L('Eine Runde läuft noch – sie geht weiter. Beenden mit /function ' + ns + ':stop', 'A round is still running – it continues. Stop it with /function ' + ns + ':stop'), 'gray')}`,
@@ -122,8 +155,9 @@ function writeRuntime(rt) {
 
     add(fnPath('start'), fnHeader(tr('Runde starten')) + fnBody([
         `execute if score ${sc('laeuft')} matches 1.. run return run ${tellAll(L('Die Runde läuft bereits.', 'The round is already running.'), 'red')}`,
-        `scoreboard objectives add ${O} dummy`,
+        objectives,
         `scoreboard players set ${sc('laeuft')} 1`,
+        `scoreboard players add ${sc('runde')} 1`,
         // Reste einer abgebrochenen Runde entfernen (nur geladene)
         removeEntities(`@e[tag=${ns},type=!player]`),
         hook.forceload.map(f => f.add),
@@ -136,9 +170,13 @@ function writeRuntime(rt) {
     add(fnPath('intern/los'), fnHeader(tr('Runde beginnt (2 Sekunden nach dem Start)')) + fnBody([
         `scoreboard players set ${sc('laeuft')} 2`,
         `scoreboard players set ${sc('zeit')} 0`,
+        // Teilnehmer: alle Spieler, die jetzt online sind (der Status gilt auch für Spieler, die gerade offline sind)
+        `scoreboard players reset * ${S}`,
+        `scoreboard players set @a ${S} 1`,
         // jetzt sind die Chunks geladen: Reste einer abgebrochenen Runde dort entfernen
         removeEntities(`@e[tag=${ns},type=!player]`),
         hook.los,
+        hook.ablauf0,
         `schedule function ${fnId('takt')} ${TAKT}t replace`
     ]));
 
@@ -146,20 +184,34 @@ function writeRuntime(rt) {
         `execute unless score ${sc('laeuft')} matches 2 run return 0`,
         `scoreboard players add ${sc('zeit')} ${TAKT}`,
         `execute store result score ${sc('alle')} if entity @e[tag=${ns}_mob]`,
+        // Wer erst während der Runde kommt (keinen Status hat)
+        `execute as @a unless score @s ${S} matches 1.. run function ${fnId('intern/nachzuegler')}`,
         hook.takt,
         `execute if score ${sc('laeuft')} matches 2 run schedule function ${fnId('takt')} ${TAKT}t replace`
     ]));
+    add(fnPath('intern/nachzuegler'), fnHeader(tr('Spieler kommt während der Runde dazu')) + fnBody(
+        hook.nachzuegler.length ? hook.nachzuegler : [`scoreboard players set @s ${S} 1`]));
 
     // Ereignisse („Welle 2 von Burg besiegt“): je Ereignis eine Funktion mit allen Reaktionen
     for (const [key, lines] of rt.events) add(fnPath(`intern/ereignis/${key}`), fnHeader(tr`Ereignis ${key}`) + fnBody(lines));
 
-    add(fnPath('stop'), fnHeader(tr('Runde stoppen: alles anhalten, Event-Mobs entfernen')) + fnBody([
+    add(fnPath('intern/aufraeumen'), fnHeader(tr('Alles anhalten, Event-Mobs und Marker entfernen, Chunks freigeben')) + fnBody([
         `schedule clear ${fnId('takt')}`,
         `schedule clear ${fnId('intern/los')}`,
+        hook.schedules.map(f => `schedule clear ${fnId(f)}`),
         hook.stop,
         removeEntities(`@e[tag=${ns},type=!player]`),
         hook.forceload.map(f => f.remove),
-        `scoreboard players set ${sc('laeuft')} 0`,
+        `scoreboard players set ${sc('laeuft')} 0`
+    ]));
+    add(fnPath('intern/rundenende'), fnHeader(tr('Runde vorbei: nächste Runde der Serie oder Schluss')) + fnBody([
+        hook.rundenende,
+        `function ${fnId('stop')}`
+    ]));
+    add(fnPath('stop'), fnHeader(tr('Runde stoppen: alles anhalten, Event-Mobs entfernen')) + fnBody([
+        `function ${fnId('intern/aufraeumen')}`,
+        hook.endgueltig,
+        `scoreboard players set ${sc('runde')} 0`,
         tellAll(L('Die Runde ist beendet.', 'The round has ended.'))
     ]));
 }

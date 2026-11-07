@@ -103,5 +103,65 @@ Eine Welle gilt als **besiegt**, wenn alle ihre Mobs erschienen und tot sind. Da
 • **Mindestabstand**: kein Mob erscheint näher als so viele Blöcke an einem Spieler
 • **Zurücksetzen**: sind alle Spieler länger als die angegebene Zeit weg, verschwinden die Mobs und die Wellen beginnen von vorn
 
-Beim Rundenende werden alle Event-Mobs entfernt – ohne Beute fallen zu lassen.`
+Beim Rundenende werden alle Event-Mobs entfernt – ohne Beute fallen zu lassen.`,
+
+    bausteine: tr`**Bausteine** sind die Teile einer Runde, die weder Loot noch Mob sind. Jeder wird einzeln gebaut und im Zusammenbau auf die Zeitleiste (den Ablauf) gezogen – erst dann wirkt er.
+
+Beispiel für eine Runde: Spielregeln → Teams → Startplattformen → Kit → Countdown → Siegbedingung, nach 5 Minuten die Weltgrenze.`,
+
+    b_modus: tr`**Jeder gegen jeden** oder **Teams**. Bei Teams legst du Namen, Farben, die höchste Teamgröße und Freundbeschuss fest.
+
+• **Zufällig**: alle Spieler werden beim Aufruf gleichmäßig verteilt.
+• **Per Befehl**: du teilst vor dem Start selbst zu (/team join …); wer kein Team hat, wird zufällig verteilt.`,
+
+    b_runde: tr`**Einzelne Runde**: du startest sie von Hand, sie endet mit dem Sieg.
+
+**Serie**: mehrere Runden am Stück. Nach jeder Runde wird alles zurückgesetzt, nach der Pause beginnt die nächste. Punkte gibt es für Rundensiege, Kills und fürs Überleben (je Gegner, der vor dir ausscheidet); am Ende wird der Gesamtsieger angesagt.`,
+
+    b_kit: tr`Die **Startausrüstung**: Items mit Verzauberungen, Rüstung und Effekte. Klick ein Item an, um Verzauberungen, Namen und mehr einzustellen. Mit „Für“ gibst du das Kit nur einem Team – für jedes Team ein eigenes Kit, einfach den Baustein duplizieren.`,
+
+    b_plattformen: tr`Startplattformen sind Positionen, auf die die Spieler beim Aufruf teleportiert werden – jeder auf eine eigene.
+
+• **Zufällig**: welche Plattformen benutzt werden, ist jede Runde anders.
+• **Der Reihe nach**: zuerst Plattform 1, dann 2 …
+
+Bei Teams kannst du Plattformen einem Team zuordnen.`,
+
+    b_countdown: tr`Zählt die Sekunden als großen Titel oder in der Actionbar herunter, auf Wunsch mit Ton. Mit „festhalten“ können sich Spieler bis zum Ende nicht bewegen. Ist der Countdown fertig, kann der Ablauf darauf reagieren.`,
+
+    b_weltgrenze: tr`Die **Weltgrenze** zwingt die Spieler in die Mitte. Erst wird sie auf die Startgröße gesetzt, dann schrumpft sie in **Phasen**: warten, dann in einer bestimmten Zeit auf eine neue Größe.
+
+Im Ablauf wählst du, ob du nur die Startgröße setzt, eine einzelne Phase startest oder alle Phasen nacheinander laufen lässt.`,
+
+    b_nachricht: tr`Eine Nachricht an alle (oder ein Team): als großer Titel mit Untertitel, im Chat oder in der Actionbar, mit Farbe und Ton. Gib den Text auf Deutsch und Englisch ein – ins Datapack kommt die Sprache aus den Datapack-Einstellungen.`,
+
+    b_regeln: tr`Spielregeln, die beim Aufruf gesetzt werden – z. B. natürliches Mob-Spawnen aus (wichtig bei Spawn-Gebieten), feste Tageszeit, kein Feuer, Spielmodus Abenteuer. „unverändert“ lässt die Regel, wie sie ist.
+
+Mit „Nach der Runde die Regeln wie vorher“ merkt sich das Datapack die alten Werte und stellt sie am Ende wieder her.`,
+
+    b_effekte: tr`Ein Effekt für alle Spieler (z. B. Tempo zum Start) oder nur für Spieler in einem Spawn-Gebiet (z. B. Langsamkeit im Sumpf), für eine bestimmte Zeit oder bis zum Rundenende.`,
+
+    b_sieg: tr`Wann ist die Runde gewonnen? Wenn nur noch **ein Spieler** bzw. **ein Team** übrig ist.
+
+• **Leben**: wie oft man sterben darf, bevor man ausscheidet. Ausgeschiedene schauen zu.
+• **Respawn**: wo man mit Leben übrig wieder erscheint.
+• **Wer zu spät kommt**: schaut zu oder steigt mit Team, Plattform und Kit ein.
+
+Die Prüfung startet, wenn der Baustein im Ablauf aufgerufen wird.`,
+
+    kitRespawn: tr`Spieler mit Leben übrig bekommen dieses Kit nach jedem Respawn erneut (bei „Inventar leeren“ wird vorher geleert). Wirkt zusammen mit der Siegbedingung.`,
+
+    festhalten: tr`Während des Countdowns können sich die Spieler nicht bewegen und nicht springen. Am Ende (oder wenn die Runde gestoppt wird) wird das wieder aufgehoben.`,
+
+    phasen: tr`Jede Phase: erst **warten**, dann in der angegebenen Zeit auf die neue **Größe** schrumpfen. Die Größe ist die Kantenlänge in Blöcken (100 = 50 Blöcke in jede Richtung von der Mitte).`,
+
+    blockOutput: tr`So sieht der Baustein im Datapack aus. Der Ablauf ruft die erste Funktion auf; manche Bausteine haben Hilfsfunktionen (z. B. ein Spieler bekommt das Kit, eine Sekunde Countdown).`,
+
+    ablauf: tr`Der **Ablauf** ist die Zeitleiste der Runde: was beim Start passiert, was nach 5 Minuten passiert und worauf reagiert wird (z. B. „Welle 3 besiegt“).
+
+• Zieh einen Baustein oder eine Aktion aus der Liste links auf einen Zeitpunkt – oder klick ihn an.
+• Einträge kannst du auf einen anderen Zeitpunkt ziehen; mit ⚡ hängst du sie an ein Ereignis.
+• Zum selben Zeitpunkt läuft alles in der angezeigten Reihenfolge (↑ zum Umsortieren).
+
+Fest eingebaut: **Runde beenden** (beendet die Runde, bei einer Serie folgt die nächste), **Loot befüllen**, **Loot leeren** und **Gebiet auslösen**.`
 };

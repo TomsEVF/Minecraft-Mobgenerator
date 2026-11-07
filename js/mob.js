@@ -1142,7 +1142,7 @@ function openMobItemEditor(slot, target, opts = {}) {
             info?.maxDamage ? field(tr('Haltbarkeit (%)'), numInput(it, 'damage', { min: 0, max: 100, step: 1, width: 90, ch, placeholder: '100' }), tr('100 = neu, 10 = fast kaputt'), HELP.damage) : null,
             isDye ? field(tr('Farbe'), h('div', { class: 'row' },
                 h('input', { type: 'color', value: it.color || '#a06540', style: 'width:48px;height:34px;padding:2px', oninput: ev => { it.color = ev.target.value; ch(); } }),
-                h('button', { class: 'btn btn-small', onclick: () => { it.color = ''; ch(); modal.close(); openMobItemEditor(slot, target); } }, tr('Standardfarbe'))), tr('Für Leder-Rüstung, Wolfsrüstung usw.')) : null,
+                h('button', { class: 'btn btn-small', onclick: () => { it.color = ''; ch(); modal.close(); openMobItemEditor(slot, target, opts); } }, tr('Standardfarbe'))), tr('Für Leder-Rüstung, Wolfsrüstung usw.')) : null,
             isTrim ? h('div', { class: 'grid-2' },
                 field(tr('Rüstungsbesatz: Material'), selectInput(it.trim, 'material', [['', tr('– keiner –')], ...(regOptions('trim_material') || [])], { ch })),
                 field(tr('Rüstungsbesatz: Muster'), selectInput(it.trim, 'pattern', [['', tr('– keines –')], ...(regOptions('trim_pattern') || [])], { ch }))) : null),

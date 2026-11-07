@@ -75,10 +75,11 @@ function hydrateProject(target, src = {}) {
     const seen = [];
     target.mobs.forEach(e => { e.id = uniqueId(seen, e.id || e.name || e.mob.id); seen.push(e); });
     target.currentMob = target.mobs.some(e => e.id === src.currentMob) ? src.currentMob : (target.mobs[0]?.id || null);
-    target.bausteine = Array.isArray(src.bausteine) ? src.bausteine : [];
+    target.bausteine = (Array.isArray(src.bausteine) ? src.bausteine : []).map(b => (typeof hydrateBlock === 'function' ? hydrateBlock(b) : b)).filter(Boolean);
+    target.currentBlock = target.bausteine.some(b => b.id === src.currentBlock) ? src.currentBlock : (target.bausteine[0]?.id || null);
     target.welt = withDefaults(newWelt(), src.welt || {});
     if (typeof hydrateGebiet === 'function') target.welt.gebiete = target.welt.gebiete.filter(g => g && typeof g === 'object').map(hydrateGebiet);
-    target.ablauf = Array.isArray(src.ablauf) ? src.ablauf : [];
+    target.ablauf = (Array.isArray(src.ablauf) ? src.ablauf : []).filter(a => a && a.aktion).map(a => (typeof newAblaufEntry === 'function' ? withDefaults(newAblaufEntry(a.aktion), a) : a));
     return target;
 }
 

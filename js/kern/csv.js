@@ -78,7 +78,8 @@ const Csv = (() => {
             const k = key(s);
             seen.add(k);
             const o = old.get(k);
-            if (o) { out.push({ ...s, kategorie: o.kategorie, status: '' }); bekannt++; }
+            // Kategorie und „ausgeblendet“ (falls von Hand gesetzt) bleiben
+            if (o) { out.push({ ...s, kategorie: o.kategorie, status: '', ...('ausgeblendet' in o ? { ausgeblendet: o.ausgeblendet } : {}) }); bekannt++; }
             else { out.push({ ...s, kategorie: vorgabe(s), status: alt.length ? 'neu' : '' }); neuN++; }
         }
         let weg = 0;

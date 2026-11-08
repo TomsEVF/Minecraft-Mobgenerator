@@ -1199,6 +1199,10 @@ details.box > summary .info-btn, .esec > summary .info-btn { margin-left: 4px; }
 .spot-table .mc-icon { width: 20px; height: 20px; }
 .spot-table tr.st-neu td { background: rgba(95, 191, 74, .06); }
 .spot-table tr.st-weg td { opacity: .55; }
+.spot-table tr.st-aus td { opacity: .45; }
+.spot-table td.nowrap { white-space: nowrap; }
+.hide-rules { width: auto; margin-top: 8px; }
+.hide-rules td, .hide-rules th { padding-right: 18px; }
 .kat-select { padding: 3px 6px; font-size: 12px; width: auto; }
 .group-pick { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 8px; border: 1px solid var(--line); border-radius: var(--radius-s); font-size: 12px; }
 .group-pick select { padding: 2px 4px; font-size: 12px; width: auto; }

@@ -82,7 +82,7 @@ const mapView = { vb: null, mode: 'auswahl', ziel: '', y: 64, fitStep: 0, fitPx:
 function mapContentBounds() {
     const w = state.welt;
     const pts = [];
-    w.lootStellen.forEach(s => pts.push([s.x, s.z]));
+    visibleSpots().forEach(s => pts.push([s.x, s.z]));
     w.gebiete.forEach(g => { const b = spawnBox(g); if (b) pts.push([b.x1, b.z1], [b.x2, b.z2]); });
     state.bausteine.forEach(b => {
         if (b.typ === 'plattformen') b.punkte.forEach(p => isNum(p.x) && pts.push([N(p.x), N(p.z)]));
@@ -295,6 +295,7 @@ function overlayLayers(u) {
     const r = Math.max(2.5 * u, 0.5);
     const lg = svg('g', { class: 'map-loot' });
     for (const s of w.lootStellen) {
+        if (spotHidden(s) && !lootView.zeigeAus) continue;
         const k = kat.get(s.kategorie);
         const on = sel.has(Csv.key(s));
         lg.append(svg('circle', {
@@ -354,7 +355,7 @@ function attachMapEvents(wrap, root, band, fitMode) {
         if (d.band) {
             band.setAttribute('visibility', 'hidden');
             const x1 = Math.min(d.start.x, p.x), x2 = Math.max(d.start.x, p.x), z1 = Math.min(d.start.z, p.z), z2 = Math.max(d.start.z, p.z);
-            const inside = state.welt.lootStellen.filter(s => s.x + 0.5 >= x1 && s.x + 0.5 <= x2 && s.z + 0.5 >= z1 && s.z + 0.5 <= z2);
+            const inside = visibleSpots().filter(s => s.x + 0.5 >= x1 && s.x + 0.5 <= x2 && s.z + 0.5 >= z1 && s.z + 0.5 <= z2);
             if (!ev.ctrlKey && !ev.metaKey) lootView.sel.clear();
             inside.forEach(s => lootView.sel.add(Csv.key(s)));
             asmOpen.add('loot');

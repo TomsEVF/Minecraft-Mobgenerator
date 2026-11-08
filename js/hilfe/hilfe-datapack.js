@@ -199,6 +199,14 @@ Regale, Töpfe, Öfen, Braustände, Lagerfeuer und Item-Rahmen werden immer sofo
 • **Ofen**: Mit einer Loot-Table vom Typ „Ofen“ füllt jeder Pool seinen Platz (Zutat, Brennstoff, Ergebnis), sonst kommt nur das erste Item in den Ergebnis-Platz.
 • **Lagerfeuer**: Bis zu 4 Items liegen auf dem Feuer. Brennt es, springen sie nach der Garzeit der Loot-Table heraus (rohes Essen gebraten); ist es aus, bleiben sie liegen.`,
 
+    ausblenden: tr`Manche Blöcke sind nur **Baumaterial** – z. B. Regale als Deko an der Wand. Blende sie aus, dann erscheinen sie weder auf der Karte noch in der Liste und werden **nie befüllt**.
+
+• **Alle ausblenden**: die ganze Art, z. B. alle Regale
+• **Leere ausblenden**: nur Stellen dieser Art, die beim Scan leer waren (Spalte „inhalt_jetzt“ der CSV = 0) – Baublöcke sind meist leer, Loot-Regale hast du vielleicht schon bestückt
+• **Einzeln**: in der Liste mit ⊘ ausblenden, mit ↺ wieder einblenden; mehrere über die Auswahl
+
+Einzelne Entscheidungen gehen vor die Regeln: Ein Regal, das du mit ↺ zurückholst, bleibt sichtbar, auch wenn alle Regale ausgeblendet sind. Beim erneuten CSV-Import bleibt alles erhalten, die Regeln gelten auch für neue Stellen. Mit „Ausgeblendete zeigen“ siehst du sie wieder (blass).`,
+
     zuordnen: tr`So ordnest du Stellen ihren Kategorien zu:
 
 • **Ganze Art**: z. B. alle Regale → Bibliothek. Das gilt auch für neue Stellen dieser Art beim nächsten Import.

@@ -446,6 +446,16 @@ def spot_art(s):
     return 'behaelter'
 
 
+def spot_hidden(s, welt):
+    """Ausgeblendet (wie spotHidden in js/datapack/loot.js): eigene Angabe der Stelle, sonst Regeln je Art."""
+    if s.get('ausgeblendet') in (True, False):
+        return s['ausgeblendet']
+    r = welt.get('ausblenden') or {}
+    art = spot_art(s)
+    leer = str(s.get('inhalt', '')) != '' and float(s.get('inhalt') or 0) == 0
+    return art in (r.get('arten') or []) or (art in (r.get('leer') or []) and leer)
+
+
 # Die CSV nennt das Blockobjekt; zum Setzen braucht es einen echten Block
 PLACE_AS = {'minecraft:shelf': 'minecraft:oak_shelf', 'minecraft:brushable_block': 'minecraft:suspicious_sand'}
 
@@ -481,7 +491,9 @@ def scenario_loot(srv, rep, files, project):
         return
     ns = project['datapack']['namespace']
     kats = {k['id']: k for k in project['welt']['kategorien']}
-    spots = [s for s in project['welt']['lootStellen'] if s.get('kategorie') in kats and s.get('status') != 'weg']
+    welt = project['welt']
+    hidden = [s for s in welt['lootStellen'] if s.get('kategorie') in kats and spot_hidden(s, welt)]
+    spots = [s for s in welt['lootStellen'] if s.get('kategorie') in kats and s.get('status') != 'weg' and not spot_hidden(s, welt)]
     srv.cmd('forceload remove all')
     # Blöcke setzen (Chunks dafür kurz laden)
     chunks = {(s['x'] // 16, s['z'] // 16) for s in spots}
@@ -499,6 +511,10 @@ def scenario_loot(srv, rep, files, project):
                 print(f'    (übersprungen: {s["block"]} gibt es in dieser Version nicht)')
                 s['_skip'] = True
     spots = [s for s in spots if not s.get('_skip')]
+    # ausgeblendete Stellen mit Kategorie: als Block setzen – sie dürfen nicht befüllt werden
+    for s in hidden:
+        if spot_art(s) != 'rahmen':
+            srv.cmd(f'setblock {s["x"]} {s["y"]} {s["z"]} {PLACE_AS.get(s["block"], s["block"])}')
     # alle Chunks wieder freigeben, damit das Datapack sie selbst laden muss
     srv.cmd('forceload remove all')
     time.sleep(2)
@@ -512,6 +528,10 @@ def scenario_loot(srv, rep, files, project):
     for cx, cz in chunks:
         srv.cmd(f'forceload add {cx * 16} {cz * 16}')
     time.sleep(3)
+    for s in hidden:
+        if spot_art(s) != 'rahmen':
+            ok, r = spot_has_loot(srv, s, kats[s['kategorie']])
+            rep.check(not ok, f'ausgeblendet, nicht befüllt: {s["block"]} bei {s["x"]} {s["y"]} {s["z"]}', r[:200])
     for s in spots:
         ok, r = spot_has_loot(srv, s, kats[s['kategorie']])
         if spot_art(s) in ('buecherregal', 'braustand'):

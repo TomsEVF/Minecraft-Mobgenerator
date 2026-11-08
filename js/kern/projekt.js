@@ -27,7 +27,7 @@ function newDatapackSettings() {
 }
 
 function newWelt() {
-    return { karte: null, lootStellen: [], kategorien: [], gruppenVorgabe: {}, gebiete: [], maxMobs: 60 };
+    return { karte: null, lootStellen: [], kategorien: [], gruppenVorgabe: {}, ausblenden: { arten: [], leer: [] }, gebiete: [], maxMobs: 60 };
 }
 
 function newMobEntry(mobState, name = '') {
@@ -82,6 +82,8 @@ function hydrateProject(target, src = {}) {
     if (typeof newKategorie === 'function') target.welt.kategorien = target.welt.kategorien.filter(k => k && k.id).map(k => withDefaults(newKategorie(), k));
     target.welt.lootStellen = target.welt.lootStellen.filter(s => s && Number.isFinite(+s.x));
     if (!target.welt.gruppenVorgabe || typeof target.welt.gruppenVorgabe !== 'object' || Array.isArray(target.welt.gruppenVorgabe)) target.welt.gruppenVorgabe = {};
+    const ab = target.welt.ausblenden;
+    target.welt.ausblenden = { arten: Array.isArray(ab?.arten) ? ab.arten : [], leer: Array.isArray(ab?.leer) ? ab.leer : [] };
     if (typeof hydrateGebiet === 'function') target.welt.gebiete = target.welt.gebiete.filter(g => g && typeof g === 'object').map(hydrateGebiet);
     target.ablauf = (Array.isArray(src.ablauf) ? src.ablauf : []).filter(a => a && a.aktion).map(a => (typeof newAblaufEntry === 'function' ? withDefaults(newAblaufEntry(a.aktion), a) : a));
     return target;

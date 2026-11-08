@@ -4,7 +4,7 @@
  * Zusammenbau: Loot-Stellen und Kategorien (Oberfläche)
  * CSV lesen: kern/csv.js · Datenmodell und Funktionen: datapack/loot.js
  * ===================================================================== */
-const lootView = { filter: { text: '', art: '', kategorie: '', status: '' }, sel: new Set(), shown: 200 };
+const lootView = { filter: { text: '', art: '', kategorie: '', status: '' }, sel: new Set(), shown: 200, zeigeAus: false };
 
 function importLootCsv(text, fileName = '') {
     const { stellen, fehler } = Csv.lootStellen(text);
@@ -45,6 +45,7 @@ function filteredSpots() {
     const f = lootView.filter;
     const q2 = f.text.trim().toLowerCase();
     return state.welt.lootStellen.filter(s =>
+        (lootView.zeigeAus || !spotHidden(s)) &&
         (!f.art || spotArt(s) === f.art) &&
         (!f.kategorie || (f.kategorie === '#ohne' ? !s.kategorie : s.kategorie === f.kategorie)) &&
         (!f.status || s.status === f.status || (f.status === 'ok' && !s.status)) &&
@@ -54,14 +55,17 @@ function filteredSpots() {
 function renderLootSection() {
     const w = state.welt;
     const counts = {};
-    w.lootStellen.forEach(s => { counts[spotArt(s)] = (counts[spotArt(s)] || 0) + 1; });
+    const sichtbar = visibleSpots();
+    const aus = w.lootStellen.length - sichtbar.length;
+    sichtbar.forEach(s => { counts[spotArt(s)] = (counts[spotArt(s)] || 0) + 1; });
     const neu = w.lootStellen.filter(s => s.status === 'neu').length, weg = w.lootStellen.filter(s => s.status === 'weg').length;
     const body = h('div',
         explain(tr('Die Positionen deiner Truhen, Fässer, Regale, Töpfe, Öfen, Braustände, verdächtigen Blöcke und Item-Rahmen kommen als CSV aus dem Server-Panel oder aus tools/lootscan.py. Ordne sie Kategorien zu – jede Kategorie hat eine Loot-Table.')),
         h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;margin-bottom:12px' },
             h('button', { class: 'btn btn-small btn-accent', onclick: pickLootCsv }, w.lootStellen.length ? tr('CSV erneut importieren (abgleichen)') : tr('CSV importieren')),
             infoBtn(HELP_DP.csv, tr('CSV-Import')),
-            w.lootStellen.length ? h('span', { class: 'hint' }, tr`${w.lootStellen.length} Stellen: ` + Object.entries(counts).map(([a, n]) => `${n} ${LOOT_ARTS[a].label}`).join(', ')) : null,
+            w.lootStellen.length ? h('span', { class: 'hint' }, tr`${sichtbar.length} Stellen: ` + Object.entries(counts).map(([a, n]) => `${n} ${LOOT_ARTS[a].label}`).join(', ')) : null,
+            aus ? h('span', { class: 'badge', title: tr('Ausgeblendete Stellen werden nie befüllt') }, tr`${aus} ausgeblendet`) : null,
             neu ? h('span', { class: 'badge green' }, tr`${neu} neu`) : null,
             weg ? h('span', { class: 'badge', style: 'color:#ffb0ab;border-color:#7a3a36' }, tr`${weg} verschwunden`) : null,
             weg ? h('button', { class: 'btn btn-small btn-danger', onclick: () => {
@@ -72,7 +76,7 @@ function renderLootSection() {
             neu ? h('button', { class: 'btn btn-small btn-ghost', onclick: () => { w.lootStellen.forEach(s => { if (s.status === 'neu') s.status = ''; }); saveState(); renderAsmMain(); } }, tr('„neu“-Markierung entfernen')) : null),
         kategorienEditor(),
         w.lootStellen.length ? spotsTable() : null);
-    return asmSection('loot', tr('Loot-Stellen'), w.lootStellen.length ? tr`${w.lootStellen.length} Stellen · ${w.kategorien.length} Kategorien` : null, body, HELP_DP.lootStellen);
+    return asmSection('loot', tr('Loot-Stellen'), w.lootStellen.length ? tr`${sichtbar.length} Stellen · ${w.kategorien.length} Kategorien` : null, body, HELP_DP.lootStellen);
 }
 
 function kategorienEditor() {
@@ -134,6 +138,29 @@ function renameKatRefs(old, id) {
     for (const [gr, k] of Object.entries(w.gruppenVorgabe || {})) if (k === old) w.gruppenVorgabe[gr] = id;
 }
 
+// Regeln je Art: ganze Art ausblenden oder nur die Stellen, die beim Scan leer waren
+function hideRules(arten, redraw) {
+    const w = state.welt;
+    const r = w.ausblenden;
+    const toggle = (list, art, on) => { const i = r[list].indexOf(art); if (on && i < 0) r[list].push(art); if (!on && i >= 0) r[list].splice(i, 1); };
+    return h('details', { class: 'box', open: (r.arten.length || r.leer.length) ? true : undefined, style: 'margin-bottom:10px' },
+        h('summary', null, tr('Ausblenden nach Art'), infoBtn(HELP_DP.ausblenden, tr('Ausblenden')),
+            (r.arten.length || r.leer.length) ? h('span', { class: 'sub' }, tr`${r.arten.length + r.leer.length} Regeln`) : null),
+        h('table', { class: 'stats hide-rules' },
+            h('thead', null, h('tr', null, h('th', null, tr('Art')), h('th', { class: 'num' }, tr('Stellen')), h('th', null, tr('Alle ausblenden')), h('th', null, tr('Leere ausblenden (beim Scan leer)')))),
+            h('tbody', null, arten.map(a => {
+                const all = w.lootStellen.filter(s => spotArt(s) === a);
+                const leer = all.filter(spotEmptyAtScan).length;
+                return h('tr', null,
+                    h('td', null, h('div', { class: 'item-cell' }, icon(LOOT_ARTS[a].icon), LOOT_ARTS[a].label)),
+                    h('td', { class: 'num' }, all.length),
+                    h('td', null, h('input', { type: 'checkbox', checked: r.arten.includes(a) || undefined, onchange: ev => { toggle('arten', a, ev.target.checked); redraw(); } })),
+                    h('td', null, leer ? h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: r.leer.includes(a) || undefined, disabled: r.arten.includes(a) || undefined,
+                        onchange: ev => { toggle('leer', a, ev.target.checked); redraw(); } }), tr`${leer} leer`) : h('span', { class: 'muted' }, '–')));
+            }))),
+        h('div', { class: 'hint', style: 'margin-top:6px' }, tr('Gilt auch für neue Stellen beim nächsten Import. Einzelne Stellen blendest du in der Liste mit ⊘ aus oder mit ↺ wieder ein – das geht auch gegen die Regel.')));
+}
+
 function spotsTable() {
     const w = state.welt;
     const f = lootView.filter;
@@ -143,6 +170,8 @@ function spotsTable() {
     const katName = id => kats.find(k => k.id === id)?.name || '';
     const katColor = id => kats.find(k => k.id === id)?.farbe || 'transparent';
     const arten = Object.keys(LOOT_ARTS).filter(a => w.lootStellen.some(s => spotArt(s) === a));
+    const sichtbar = visibleSpots();
+    const ausN = w.lootStellen.length - sichtbar.length;
     const sel = lootView.sel;
     const assign = h('select', { style: 'width:auto' }, h('option', { value: '' }, tr('– Kategorie –')), h('option', { value: '#ohne' }, tr('(keine)')), kats.map(k => h('option', { value: k.id }, k.name)));
     const keyOf = s => Csv.key(s);
@@ -153,19 +182,21 @@ function spotsTable() {
         // Voreinstellung je Art (gilt auch für neue Stellen beim nächsten Import)
         arten.length ? h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;margin-bottom:10px' },
             h('span', { class: 'hint' }, tr('Ganze Art zuordnen:')),
-            arten.map(gr => h('label', { class: 'group-pick' }, h('span', null, LOOT_ARTS[gr].label, h('small', null, ` (${w.lootStellen.filter(s => spotArt(s) === gr).length})`)),
+            arten.map(gr => h('label', { class: 'group-pick' }, h('span', null, LOOT_ARTS[gr].label, h('small', null, ` (${sichtbar.filter(s => spotArt(s) === gr).length})`)),
                 h('select', { value: (w.gruppenVorgabe || {})[gr] || '', onchange: ev => {
                     w.gruppenVorgabe = w.gruppenVorgabe || {};
                     if (ev.target.value) w.gruppenVorgabe[gr] = ev.target.value; else delete w.gruppenVorgabe[gr];
-                    if (ev.target.value) w.lootStellen.forEach(s => { if (spotArt(s) === gr) s.kategorie = ev.target.value; });
+                    if (ev.target.value) sichtbar.forEach(s => { if (spotArt(s) === gr) s.kategorie = ev.target.value; });
                     redraw();
                 } }, h('option', { value: '' }, tr('–')), kats.map(k => h('option', { value: k.id }, k.name)))))) : null,
+        hideRules(arten, redraw),
         // Filter
         h('div', { class: 'row spot-filter', style: 'gap:6px;flex-wrap:wrap' },
             h('input', { type: 'text', placeholder: tr('Suchen (Block, Name, Koordinaten) …'), value: f.text, style: 'width:220px', oninput: ev => { f.text = ev.target.value; refilter(); } }),
             selectInput(f, 'art', [['', tr('Alle Arten')], ...Object.entries(LOOT_ARTS).map(([k, a]) => [k, a.label])], { ch: () => {}, after: () => { lootView.shown = 200; renderAsmMain(); }, style: 'width:auto' }),
             selectInput(f, 'kategorie', [['', tr('Alle Kategorien')], ['#ohne', tr('ohne Kategorie')], ...kats.map(k => [k.id, k.name])], { ch: () => {}, after: () => renderAsmMain(), style: 'width:auto' }),
-            selectInput(f, 'status', [['', tr('Alle')], ['neu', tr('neu')], ['weg', tr('verschwunden')], ['ok', tr('unverändert')]], { ch: () => {}, after: () => renderAsmMain(), style: 'width:auto' })),
+            selectInput(f, 'status', [['', tr('Alle')], ['neu', tr('neu')], ['weg', tr('verschwunden')], ['ok', tr('unverändert')]], { ch: () => {}, after: () => renderAsmMain(), style: 'width:auto' }),
+            ausN ? checkInput(lootView, 'zeigeAus', tr`Ausgeblendete zeigen (${ausN})`, { ch: () => {}, after: () => renderAsmMain() }) : null),
         // Auswahl zuordnen
         h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;margin:8px 0' },
             h('button', { class: 'btn btn-small', onclick: () => { list.forEach(s => sel.add(keyOf(s))); renderAsmMain(); } }, tr`Alle ${list.length} gefilterten wählen`),
@@ -178,13 +209,24 @@ function spotsTable() {
                 toast(tr`${sel.size} Stellen zugeordnet`);
                 sel.clear();
                 redraw();
-            } }, tr('Zuordnen'))),
+            } }, tr('Zuordnen')),
+            sel.size ? [
+                h('button', { class: 'btn btn-small', title: tr('Gewählte Stellen erscheinen nicht mehr auf Karte und Liste und werden nie befüllt'), onclick: () => {
+                    w.lootStellen.forEach(s => { if (sel.has(keyOf(s))) setSpotHidden(s, true); });
+                    toast(tr`${sel.size} Stellen ausgeblendet`); sel.clear(); redraw();
+                } }, tr('Ausblenden')),
+                lootView.zeigeAus ? h('button', { class: 'btn btn-small', onclick: () => {
+                    w.lootStellen.forEach(s => { if (sel.has(keyOf(s))) setSpotHidden(s, false); });
+                    toast(tr`${sel.size} Stellen eingeblendet`); sel.clear(); redraw();
+                } }, tr('Einblenden')) : null
+            ] : null),
         h('div', { class: 'spot-table' },
             h('table', { class: 'stats' },
                 h('thead', null, h('tr', null, h('th', null, ''), h('th', null, tr('Stelle')), h('th', null, tr('Art')), h('th', { class: 'num' }, tr('Plätze')), h('th', null, tr('Kategorie')), h('th', null, ''))),
                 h('tbody', null, shown.map(s => {
                     const k = keyOf(s);
-                    return h('tr', { class: s.status ? 'st-' + s.status : '' },
+                    const hidden = spotHidden(s);
+                    return h('tr', { class: (s.status ? 'st-' + s.status : '') + (hidden ? ' st-aus' : '') },
                         h('td', null, h('input', { type: 'checkbox', checked: sel.has(k), onchange: ev => { ev.target.checked ? sel.add(k) : sel.delete(k); } })),
                         h('td', null, h('div', { class: 'item-cell' }, icon(spotItem(s)), h('span', null, spotLabel(s), s.name ? h('small', { class: 'muted' }, ` „${s.name}“`) : null))),
                         h('td', null, spotArtGuessed(s) ? h('span', { class: 'muted', title: tr('Ohne Gruppe in der CSV – aus dem Block abgeleitet') }, LOOT_ARTS[spotArt(s)].label + ' *') : LOOT_ARTS[spotArt(s)].label),
@@ -192,7 +234,9 @@ function spotsTable() {
                         h('td', null, h('select', { value: s.kategorie, class: 'kat-select', style: `border-left:4px solid ${katColor(s.kategorie)}`, onchange: ev => { s.kategorie = ev.target.value; redraw(); } },
                             h('option', { value: '' }, tr('– keine –')), kats.map(kk => h('option', { value: kk.id }, kk.name)),
                             s.kategorie && !katName(s.kategorie) ? h('option', { value: s.kategorie }, tr`(fehlt: ${s.kategorie})`) : null)),
-                        h('td', null, s.status === 'neu' ? h('span', { class: 'badge green' }, tr('neu')) : s.status === 'weg' ? h('span', { class: 'badge', style: 'color:#ffb0ab' }, tr('verschwunden')) : null));
+                        h('td', { class: 'nowrap' }, s.status === 'neu' ? h('span', { class: 'badge green' }, tr('neu')) : s.status === 'weg' ? h('span', { class: 'badge', style: 'color:#ffb0ab' }, tr('verschwunden')) : null,
+                            h('button', { class: 'icon-btn', title: hidden ? tr('Wieder einblenden') : tr('Ausblenden (z. B. nur Baublock) – wird nie befüllt'),
+                                onclick: () => { setSpotHidden(s, !hidden); sel.delete(k); redraw(); } }, hidden ? '↺' : '⊘')));
                 })))),
         list.length > shown.length ? h('button', { class: 'btn btn-small', style: 'margin-top:8px', onclick: () => { lootView.shown += 500; renderAsmMain(); } }, tr`${list.length - shown.length} weitere zeigen`) : null,
         !list.length ? h('div', { class: 'empty-note' }, tr('Keine Stelle passt zum Filter.')) : null);

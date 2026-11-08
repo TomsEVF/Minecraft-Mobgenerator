@@ -80,7 +80,9 @@ pvp_event.zip
   Kategorien mit Loot-Table, Befüllung wie Vanilla (beim Öffnen) oder sofort, Nachfüllen nach Zeit. Befüllt werden
   Truhen, Fässer, Shulker, Kupfertruhen, Regale, gemeißelte Bücherregale, Töpfe, Öfen (Zutat, Brennstoff, Ergebnis je
   Pool), Braustände (jedes Item in seinen Platz), Lagerfeuer (Items springen nach der Garzeit heraus), verdächtiger
-  Sand/Kies, Item-Rahmen sowie Spender, Werfer, Trichter und Werkzeugbänke.
+  Sand/Kies, Item-Rahmen sowie Spender, Werfer, Trichter und Werkzeugbänke. Stellen, die nur Baumaterial sind (z. B.
+  Deko-Regale), lassen sich ausblenden – einzeln, per Auswahl, als ganze Art oder alle, die beim Scan leer waren. Sie werden
+  nie befüllt und bleiben beim erneuten Import ausgeblendet.
 - **Spawn-Gebiete**: feste Spawnpunkte oder Fläche (Rechteck/Kreis, zufällig auf der Oberfläche), Auslöse-Bereich mit
   Höhe; Auslöser betreten, Nähe, Zeitpunkt, Ereignis, Takt oder Knopf; Wellen mit Verzögerung, Abstand, Ansage und
   „nächste Welle“; Belohnung (Kategorie nachfüllen, gesperrte Truhe öffnen, Truhe setzen, Items); Grenzen

@@ -93,7 +93,25 @@ function tableFitsLabel(t) {
 function newKategorie(name = '') {
     return { id: '', name, farbe: '#d14b3d', lootTable: { mode: 'library', value: '' }, befuellung: 'vanilla', nachfuellen: { an: false, nach: 600, wiederholen: false } };
 }
-const spotsOf = k => (state.welt.lootStellen || []).filter(s => s.kategorie === k.id && s.status !== 'weg');
+/* ---------- Ausblenden ----------
+ * Manche Blöcke sind nur Baumaterial (z. B. Regale als Deko). Ausgeblendete Stellen erscheinen nicht auf der Karte
+ * und in der Liste und werden nie befüllt. Regeln je Art (state.welt.ausblenden = { arten: [art], leer: [art] }):
+ * die ganze Art, oder alle Stellen der Art, die beim Scan leer waren. Pro Stelle überstimmt s.ausgeblendet
+ * (true/false) die Regeln – so holt man einzelne zurück. Bleibt beim erneuten CSV-Import erhalten (kern/csv.js). */
+const spotEmptyAtScan = s => s.inhalt !== '' && s.inhalt != null && Number(s.inhalt) === 0;
+function spotHiddenByRule(s) {
+    const r = state.welt.ausblenden || {};
+    const art = spotArt(s);
+    return (r.arten || []).includes(art) || ((r.leer || []).includes(art) && spotEmptyAtScan(s));
+}
+const spotHidden = s => (s.ausgeblendet === true || s.ausgeblendet === false ? s.ausgeblendet : spotHiddenByRule(s));
+const visibleSpots = () => (state.welt.lootStellen || []).filter(s => !spotHidden(s));
+// Einzelne Stellen aus- oder einblenden: Entspricht das der Regel, wird die Ausnahme wieder entfernt
+function setSpotHidden(s, hide) {
+    if (hide === spotHiddenByRule(s)) delete s.ausgeblendet; else s.ausgeblendet = hide;
+}
+
+const spotsOf = k => (state.welt.lootStellen || []).filter(s => s.kategorie === k.id && s.status !== 'weg' && !spotHidden(s));
 
 /* ---------- Befehle je Stelle ---------- */
 const posOf = s => `${s.x} ${s.y} ${s.z}`;
@@ -194,7 +212,7 @@ function checkLoot(problems) {
         const c = chunkCmds(spots, k.id);
         if (c.n > 300) problems.push(['warn', `${L0}: ` + tr`Die Stellen liegen in ${c.n} Chunks. Das Laden zum Befüllen kann den Server kurz bremsen.`]);
     }
-    const st = state.welt.lootStellen || [];
+    const st = visibleSpots();
     const missing = new Map();
     const aktiv = st.filter(s => s.kategorie && s.status !== 'weg');
     aktiv.forEach(s => { const m = missingIn('items', spotItem(s)); if (m) missing.set(itemName(spotItem(s)), m); });

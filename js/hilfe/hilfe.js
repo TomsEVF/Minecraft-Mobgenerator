@@ -222,6 +222,8 @@ Zufallschancen werden ausgewürfelt, alle anderen Bedingungen (Wetter, Biom, Wer
 
     project: tr`Ein **Projekt** ist alles zusammen: Loot-Tables, Mobs, Bausteine, Loot-Stellen, Spawn-Gebiete, Ablauf und Karte.
 
+Speichern und Laden findest du in den **Einstellungen** (⚙ oben rechts):
+
 • **Projekt speichern** sichert alles als eine Datei (*.datapack.json) – zum Weiterarbeiten oder Weitergeben
 • **Projekt laden** öffnet so eine Datei. Alte Projektdateien (*.lootproject.json) und gespeicherte Mobs (*.mob.json) gehen weiterhin; eine einzelne Loot-Table-JSON wird als neue Loot-Table hinzugefügt
 • **JSON herunterladen** (im Bereich Loot-Tables) lädt nur die gerade geöffnete Loot-Table herunter
@@ -247,7 +249,7 @@ HELP.bookPages = tr`Jede Seite eines beschriebenen Buchs. Ein Minecraft-Buch zei
 
 // Erklärungen für den Mob-Generator
 const HELP_MOB = {
-    list: tr`Hier wählst du, welchen Mob du erstellen willst. Die Liste zeigt nur Mobs, die es in der oben gewählten Minecraft-Version gibt – neuere Mobs (z. B. der Glücksghast ab 1.21.6) erscheinen erst, wenn du eine passende Version wählst.
+    list: tr`Hier wählst du, welchen Mob du erstellen willst. Die Liste zeigt nur Mobs, die es in der gewählten Minecraft-Version (⚙ Einstellungen) gibt – neuere Mobs (z. B. der Glücksghast ab 1.21.6) erscheinen erst, wenn du eine passende Version wählst.
 
 Mit den Knöpfen filterst du nach friedlichen, neutralen und feindlichen Mobs. Allgemeine Einstellungen (Name, Verhalten, Ausrüstung …) bleiben beim Wechsel erhalten.`,
     scene: tr`Das ist dein Mob. Darunter stellst du ihn Schritt für Schritt ein. **Alle Optionen stammen aus den offiziellen Minecraft-Daten** der gewählten Version – du siehst also nur, was dieser Mob in deiner Version wirklich kann.
@@ -430,7 +432,7 @@ function infoBtn(text, title) {
     }, '?');
 }
 
-// Kurzer Erklärtext in der Oberfläche (über „Erklärungen“ oben abschaltbar)
+// Kurzer Erklärtext in der Oberfläche (in den Einstellungen unter „Erklärtexte“ abschaltbar)
 function explain(...content) {
     return h('div', { class: 'explain' }, content);
 }
@@ -496,7 +498,7 @@ const GUIDE_STEPS = [
     { title: tr('Ins Spiel bringen'), icon: 'command_block', body: () => [
         h('p', null, tr('So kommt deine Loot-Table auf den Server:')),
         h('ol', null,
-            h('li', null, tr('Oben das richtige '), h('b', null, tr('Format')), tr(' für deine Minecraft-Version wählen')),
+            h('li', null, tr('In den Einstellungen (⚙) die richtige '), h('b', null, tr('Minecraft-Version')), tr(' wählen')),
             h('li', null, h('b', null, tr('JSON herunterladen'))),
             h('li', null, tr('Im Welt-Ordner diese Struktur anlegen:'))),
         h('pre', { class: 'g-tree' }, tr('world/\n└── datapacks/\n    └── MeinPack/\n        ├── pack.mcmeta\n        └── data/\n            └── meinserver/          ← Namespace\n                └── loot_table/\n                    └── chests/\n                        └── meine_truhe.json')),
@@ -512,7 +514,7 @@ const GUIDE_STEPS = [
             h('li', null, h('b', null, tr('Truhe unverändert? ')), tr('Die Beute entsteht nur beim ersten Öffnen. Bereits geöffnete Truhen bleiben, wie sie sind – setz zum Testen eine neue.')),
             h('li', null, h('b', null, tr('Vanilla-Beute ändern: ')), tr('Links „Vanilla-Loot-Table bearbeiten“ nutzen. Namespace muss '), h('b', null, 'minecraft'), tr(' bleiben, der Pfad genau wie im Original.')),
             h('li', null, h('b', null, tr('Rote Hinweise ')), tr('rechts über der JSON beachten – dort steht, was noch fehlt oder nicht zur Version passt.')),
-            h('li', null, h('b', null, tr('Speichern: ')), tr('Der Browser merkt sich deinen Stand. Mit „Projekt speichern“ sicherst du ihn zusätzlich als Datei.')),
+            h('li', null, h('b', null, tr('Speichern: ')), tr('Der Browser merkt sich deinen Stand. Mit „Projekt speichern“ (⚙ Einstellungen) sicherst du ihn zusätzlich als Datei.')),
             h('li', null, h('b', null, tr('Balance: ')), tr('Mit dem Testwurf und der Statistik siehst du, wie oft etwas wirklich droppt.')))
     ] }
 ];
@@ -524,7 +526,7 @@ GUIDE_STEPS.push(
             h('div', { class: 'g-step' }, h('span', { class: 'step-no' }, '1'), h('div', null, h('b', null, tr('Links: Mob wählen')), h('div', { class: 'muted' }, tr('Nur Mobs, die es in deiner Version gibt.')))),
             h('div', { class: 'g-step' }, h('span', { class: 'step-no' }, '2'), h('div', null, h('b', null, tr('Mitte: einstellen')), h('div', { class: 'muted' }, tr('Name, Leben, Verhalten, eigene Eigenschaften, Ausrüstung, Attribute, Effekte, Drops, Handel, Reiter.')))),
             h('div', { class: 'g-step' }, h('span', { class: 'step-no' }, '3'), h('div', null, h('b', null, tr('Rechts: Befehl')), h('div', { class: 'muted' }, tr('/summon, Spawn-Ei, Spawner oder .mcfunction – kopieren und im Spiel einfügen.'))))),
-        h('p', null, tr('Die Optionen jedes Mobs stammen direkt aus den offiziellen Minecraft-Daten. Wechselst du oben die Version, passen sich Mobs, Optionen und die Schreibweise des Befehls automatisch an.'))
+        h('p', null, tr('Die Optionen jedes Mobs stammen direkt aus den offiziellen Minecraft-Daten. Wechselst du in den Einstellungen (⚙) die Version, passen sich Mobs, Optionen und die Schreibweise des Befehls automatisch an.'))
     ] },
     { title: tr('Mobs & Loot verbinden'), icon: 'diamond_sword', body: () => [
         h('p', null, tr('Beide Bereiche arbeiten zusammen:')),

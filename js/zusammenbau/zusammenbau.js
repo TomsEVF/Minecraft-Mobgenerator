@@ -64,7 +64,7 @@ function renderAsmMain() {
     const el = $('#asm-main');
     if (!el) return;
     if (!datapackSupported()) {
-        el.replaceChildren(explain(tr`Der Datapack-Teil (Zusammenbau und Bausteine) funktioniert ab Minecraft ${DP_MIN_VERSION}. Wähle oben eine neuere Version – Loot-Tables und Mobs gehen weiterhin für jede Version.`));
+        el.replaceChildren(explain(tr`Der Datapack-Teil (Zusammenbau und Bausteine) funktioniert ab Minecraft ${DP_MIN_VERSION}. Wähle in den Einstellungen (⚙ oben rechts) eine neuere Version – Loot-Tables und Mobs gehen weiterhin für jede Version.`));
         return;
     }
     el.replaceChildren(

@@ -8,6 +8,8 @@ reines Vanilla, ohne Mods oder Plugins.
 - **Mobs**: eigene Mobs als Vorlagen (mit Varianten wie „stark“ oder „Boss“) – auch als `/summon`, Spawn-Ei, Spawner oder `.mcfunction`
 - **Bausteine**: Teams, Rundenmodus, Kit, Startplattformen, Countdown, Weltgrenze, Nachrichten, Spielregeln, Effekte, Siegbedingung
 - **Zusammenbau**: Karte, Loot-Stellen mit Kategorien, Spawn-Gebiete mit Angriffswellen und der Ablauf der Runde – und der Download des Datapacks
+- **Einstellungen** (⚙ oben rechts): Projekt speichern und laden, Importe (CSV der Loot-Stellen, Kartenbild, Mob-Vorlage),
+  Minecraft-Version, Sprache, Erklärtexte, Farbschema (dunkel, hell, wie das System) und kompakte Ansicht
 
 Reines HTML/CSS/JavaScript, kein Build-Schritt und kein Server nötig: einfach `index.html` im Browser öffnen
 (funktioniert auch per Doppelklick und auf GitHub Pages).
@@ -133,7 +135,7 @@ braucht es aber nicht. Die Schnittstelle steht in [`docs/PANEL-SCHNITTSTELLE.md`
 
 ## Sprache: Deutsch / English
 
-Oben rechts (🌐) lässt sich die Oberfläche zwischen **Deutsch** und **English** umschalten. Die Wahl wird im Browser
+In den Einstellungen (⚙ oben rechts) lässt sich die Oberfläche zwischen **Deutsch** und **English** umschalten. Die Wahl wird im Browser
 gespeichert; beim ersten Start richtet sie sich nach der Browsersprache. Übersetzt werden alle Texte, Erklärungen und die
 Anleitung – Minecraft-Namen (Items, Mobs, Verzauberungen, Biome …) kommen aus den offiziellen Sprachdateien des Spiels.
 Die erzeugten Befehle und JSON-Dateien sind in beiden Sprachen identisch. Was Spieler im Spiel lesen (Ansagen,
@@ -148,7 +150,7 @@ fehlt eine Übersetzung, bleibt der deutsche Text stehen. `node tools/sprache/i1
 ## Erklärungen
 
 Eine Schritt-für-Schritt-Anleitung (öffnet sich beim ersten Start), „?“-Knöpfe mit Beispielen an jeder Einstellung
-und kurze Erklärtexte, die sich oben mit „Erklärungen“ ausblenden lassen.
+und kurze Erklärtexte, die sich in den Einstellungen (⚙) unter „Erklärtexte“ ausblenden lassen.
 
 ## Getestet mit echten Servern
 
@@ -186,7 +188,8 @@ css/style.css              Design
 js/
   main.js                  startet alle Bereiche
   kern/                    i18n.js (Sprache umschalten), projekt.js (Projektmodell, Format 2, Laden/Speichern,
-                           alte Dateien umwandeln), csv.js (CSV lesen und abgleichen), zip.js (ZIP ohne Bibliothek)
+                           alte Dateien umwandeln), csv.js (CSV lesen und abgleichen), zip.js (ZIP ohne Bibliothek),
+                           einstellungen.js (Einstellungsfenster, Farbschema, kompakte Ansicht)
   daten/                   mcdata.js, mobdata.js – Minecraft-Daten (erzeugt, nicht von Hand bearbeiten)
   sprache/                 en.js, en-datapack.js – englische Texte
   hilfe/                   hilfe.js, hilfe-datapack.js – Erklärtexte, „?“-Popover, Anleitung

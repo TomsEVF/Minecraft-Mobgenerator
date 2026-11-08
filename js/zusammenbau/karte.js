@@ -107,13 +107,11 @@ function svg(tag, attrs, ...kids) {
     return el;
 }
 
-function renderMapSection() {
-    const k = state.welt.karte || {};
-    const fit = mapFit(k);
-    const fitting = !fit && karteBild;     // Bild da, aber noch nicht eingepasst
+// Kartenbild wählen (Knopf auf der Karte und im Einstellungsfenster)
+function pickMapImage() {
     const fileIn = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async ev => {
         const f = ev.target.files[0];
-        ev.target.value = '';
+        fileIn.remove();
         if (!f) return;
         try {
             const r = await shrinkImage(f);
@@ -125,15 +123,29 @@ function renderMapSection() {
             mapView.vb = null;
             mapView.fitStep = state.welt.karte.punktA && state.welt.karte.punktB ? 0 : 1;
             saveState();
-            renderAsmMain();
+            showMapView();
             toast(r.scale < 1 ? tr`Kartenbild geladen (verkleinert auf ${r.w} × ${r.h} Pixel)` : tr('Kartenbild geladen'));
         } catch {
             toast(tr('Das Bild ließ sich nicht laden.'));
         }
     } });
+    document.body.append(fileIn);
+    fileIn.click();
+}
+// Karte zeigen (bis zum eigenen Tab: Abschnitt im Zusammenbau)
+function showMapView() {
+    if (currentView() !== 'assembly') showView('assembly');
+    asmOpen.add('karte');
+    renderAsmMain();
+}
+
+function renderMapSection() {
+    const k = state.welt.karte || {};
+    const fit = mapFit(k);
+    const fitting = !fit && karteBild;     // Bild da, aber noch nicht eingepasst
     const wrap = h('div', { class: 'map-wrap' });
     const toolbar = h('div', { class: 'map-toolbar' },
-        h('button', { class: 'btn btn-small', onclick: () => fileIn.click() }, karteBild ? tr('Anderes Bild …') : tr('Kartenbild laden …')), fileIn,
+        h('button', { class: 'btn btn-small', onclick: pickMapImage }, karteBild ? tr('Anderes Bild …') : tr('Kartenbild laden …')),
         karteBild ? h('button', { class: 'btn btn-small', onclick: () => { mapView.fitStep = 1; mapView.fitPx = null; mapView.vb = null; renderAsmMain(); } }, tr('Neu einpassen')) : null,
         karteBild ? h('button', { class: 'btn btn-small btn-ghost', onclick: async () => {
             if (!confirm(tr('Kartenbild entfernen? Loot-Stellen, Gebiete und Plattformen bleiben erhalten.'))) return;

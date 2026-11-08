@@ -804,7 +804,7 @@ function renderMobList() {
     el.replaceChildren(
         typeof mobLibraryPanel === 'function' ? mobLibraryPanel() : null,
         h('h2', null, h('span', { class: 'step-no' }, '1'), tr('Mob wählen'), infoBtn(HELP_MOB.list, tr('Mob wählen'))),
-        explain(tr`${total} Mobs gibt es in ${versionLabel()}. Neuere Mobs erscheinen automatisch, wenn du oben eine passende Version wählst.`),
+        explain(tr`${total} Mobs gibt es in ${versionLabel()}. Neuere Mobs erscheinen automatisch, wenn du in den Einstellungen (⚙ oben rechts) eine passende Version wählst.`),
         input,
         h('div', { class: 'seg mob-cats' }, MOB_CATS.map(([k, l]) => h('button', {
             type: 'button', class: mobCat === k ? 'on' : '', onclick: () => { mobCat = k; renderMobList(); }
@@ -844,7 +844,7 @@ function renderMobEditor() {
         const a = m.avail;
         el.replaceChildren(h('div', { class: 'panel' },
             h('h2', null, mobName(m)),
-            h('p', null, tr`Diesen Mob gibt es in ${versionLabel()} nicht (${vi < a[0] ? tr('erst ab ') + VERSIONS[a[0]].id : tr('nur bis ') + VERSIONS[a[1]].id}). Wähle links einen anderen Mob oder oben eine andere Version.`)));
+            h('p', null, tr`Diesen Mob gibt es in ${versionLabel()} nicht (${vi < a[0] ? tr('erst ab ') + VERSIONS[a[0]].id : tr('nur bis ') + VERSIONS[a[1]].id}). Wähle links einen anderen Mob oder in den Einstellungen (⚙) eine andere Version.`)));
         return;
     }
     const sections = [];

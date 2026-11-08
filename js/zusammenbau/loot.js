@@ -23,6 +23,20 @@ function importLootCsv(text, fileName = '') {
         + (geraten ? ' · ' + tr`bei ${geraten} fehlt die Gruppe – Art aus dem Block abgeleitet` : ''));
 }
 
+// Datei wählen und importieren (Knopf hier und im Einstellungsfenster); danach den Zusammenbau zeigen
+function pickLootCsv() {
+    const fileIn = h('input', { type: 'file', accept: '.csv,text/csv', hidden: true, onchange: async ev => {
+        const f = ev.target.files[0];
+        fileIn.remove();
+        if (!f) return;
+        if (currentView() !== 'assembly') showView('assembly');
+        asmOpen.add('loot');
+        importLootCsv(await f.text(), f.name);
+    } });
+    document.body.append(fileIn);
+    fileIn.click();
+}
+
 function spotLabel(s) {
     return `${itemName(spotItem(s))} · ${s.x} ${s.y} ${s.z}${s.dimension !== 'minecraft:overworld' ? ' · ' + strip(s.dimension) : ''}`;
 }
@@ -39,18 +53,13 @@ function filteredSpots() {
 
 function renderLootSection() {
     const w = state.welt;
-    const fileIn = h('input', { type: 'file', accept: '.csv,text/csv', hidden: true, onchange: async ev => {
-        const f = ev.target.files[0];
-        ev.target.value = '';
-        if (f) importLootCsv(await f.text(), f.name);
-    } });
     const counts = {};
     w.lootStellen.forEach(s => { counts[spotArt(s)] = (counts[spotArt(s)] || 0) + 1; });
     const neu = w.lootStellen.filter(s => s.status === 'neu').length, weg = w.lootStellen.filter(s => s.status === 'weg').length;
     const body = h('div',
         explain(tr('Die Positionen deiner Truhen, Fässer, Regale, Töpfe, Öfen, Braustände, verdächtigen Blöcke und Item-Rahmen kommen als CSV aus dem Server-Panel oder aus tools/lootscan.py. Ordne sie Kategorien zu – jede Kategorie hat eine Loot-Table.')),
         h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;margin-bottom:12px' },
-            h('button', { class: 'btn btn-small btn-accent', onclick: () => fileIn.click() }, w.lootStellen.length ? tr('CSV erneut importieren (abgleichen)') : tr('CSV importieren')), fileIn,
+            h('button', { class: 'btn btn-small btn-accent', onclick: pickLootCsv }, w.lootStellen.length ? tr('CSV erneut importieren (abgleichen)') : tr('CSV importieren')),
             infoBtn(HELP_DP.csv, tr('CSV-Import')),
             w.lootStellen.length ? h('span', { class: 'hint' }, tr`${w.lootStellen.length} Stellen: ` + Object.entries(counts).map(([a, n]) => `${n} ${LOOT_ARTS[a].label}`).join(', ')) : null,
             neu ? h('span', { class: 'badge green' }, tr`${neu} neu`) : null,

@@ -23,10 +23,16 @@
             <button class="tab" role="tab" data-view="assembly" id="tab-assembly"><span class="tab-icon" id="tab-icon-assembly"></span>Zusammenbau</button>
         </nav>
         <div class="top-actions">
+            <button class="btn btn-guide" id="btn-guide" title="Schritt-für-Schritt-Anleitung öffnen">📖 Anleitung</button>
+            <button class="btn" id="btn-settings" title="Projekt, Importe, Version, Sprache und Darstellung">⚙ Einstellungen <span class="badge" id="settings-version"></span></button>
+        </div>
+        <!-- Bedienelemente des Einstellungsfensters (kern/einstellungen.js holt sie beim Öffnen hinein) -->
+        <div id="settings-parts" hidden>
             <button class="btn" id="btn-load" title="Gespeichertes Projekt öffnen (.datapack.json oder alte .lootproject.json)">Projekt laden</button>
             <button class="btn" id="btn-save" title="Ganzes Projekt (Loot-Tables, Mobs, Bausteine, Zusammenbau) als Datei speichern">Projekt speichern</button>
             <input type="file" id="file-load" accept=".json,application/json" hidden>
-            <button class="btn btn-guide" id="btn-guide" title="Schritt-für-Schritt-Anleitung öffnen">📖 Anleitung</button>
+            <button class="btn" id="mob-load" title="Gespeicherten Mob (.mob.json) als neue Vorlage öffnen">Mob laden</button>
+            <input type="file" id="mob-file" accept=".json,application/json" hidden>
             <span class="check-wrap explain-switch" id="explain-wrap">
                 <label class="check" title="Kurze Erklärtexte in der Oberfläche ein- oder ausblenden"><input type="checkbox" id="explain-toggle" checked> Erklärungen</label>
             </span>
@@ -79,9 +85,7 @@
             <div class="toolbar-title">Mob-Vorlage bauen</div>
             <div class="toolbar-actions">
                 <button class="btn" id="mob-new" title="Weitere Mob-Vorlage anlegen – die anderen bleiben erhalten">+ Neuer Mob</button>
-                <button class="btn" id="mob-load" title="Gespeicherten Mob (.mob.json) als neue Vorlage öffnen">Mob laden</button>
                 <button class="btn" id="mob-save" title="Diesen einen Mob als Datei speichern (das ganze Projekt speicherst du oben)">Mob speichern</button>
-                <input type="file" id="mob-file" accept=".json,application/json" hidden>
                 <button class="btn btn-primary" id="mob-copy">Befehl kopieren</button>
             </div>
         </div>
@@ -149,6 +153,7 @@
     <script src="js/zusammenbau/gebiete.js"></script>
     <script src="js/zusammenbau/ablauf.js"></script>
     <script src="js/zusammenbau/karte.js"></script>
+    <script src="js/kern/einstellungen.js"></script>
     <script src="js/main.js"></script>
 </body>
 </html>

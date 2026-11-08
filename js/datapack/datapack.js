@@ -8,7 +8,7 @@
  * Fehler ('err') blockieren den Export, Hinweise ('warn') nicht.
  *
  * Das Datapack ist reines Vanilla (Funktionen, Loot-Tables, Scoreboard, Marker) und
- * wird für die oben gewählte Version geschrieben – ab 1.21.5.
+ * wird für die gewählte Version (Einstellungen) geschrieben – ab 1.21.5.
  * ===================================================================== */
 
 // Alles, was sich zwischen den Versionen an der Befehlsschreibweise ändert, steht hier.
@@ -53,7 +53,7 @@ function buildDatapack() {
 
     // ---------- Grundprüfungen ----------
     if (!datapackSupported()) {
-        problems.push(['err', tr`Datapacks erzeugt der Generator erst ab Minecraft ${DP_MIN_VERSION}. Wähle oben eine neuere Version.`]);
+        problems.push(['err', tr`Datapacks erzeugt der Generator erst ab Minecraft ${DP_MIN_VERSION}. Wähle in den Einstellungen (⚙ oben rechts) eine neuere Version.`]);
     }
     if (!NS_RE.test(dp.namespace || '')) problems.push(['err', tr('Datapack-Einstellungen: Der Namespace darf nur a–z, 0–9, _ . - enthalten.')]);
     else if (dp.namespace === 'minecraft') problems.push(['err', tr('Datapack-Einstellungen: Der Namespace „minecraft“ ist für Minecraft selbst reserviert – nimm einen eigenen, z. B. pvp_event.')]);

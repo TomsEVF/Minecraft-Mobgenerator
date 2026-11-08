@@ -104,6 +104,16 @@ function renderAsmOutput() {
             h('p', { class: 'hint', style: 'margin:8px 0 0' }, tr('Mit dem Minecraft Server Panel: unter Datapacks → Hochladen. Die Knöpfe aus panel.json (Runde starten, Loot befüllen, Wellen auslösen …) erscheinen dann dort.'))));
 }
 
+// Die Karte hat einen eigenen Tab – hier nur der Weg dorthin
+ASSEMBLY_SECTIONS.push({ key: 'karte', order: 0, render: () => {
+    const w = state.welt;
+    return h('div', { class: 'esec map-link' },
+        h('div', { class: 'map-link-in' }, icon('filled_map', { eager: true }),
+            h('div', { style: 'flex:1' }, h('b', null, tr('Karte')),
+                h('div', { class: 'hint' }, tr`Gebiete zeichnen, Loot-Stellen auf der Karte zuordnen und die Runde planen · ${visibleSpots().length} Loot-Stellen, ${w.gebiete.length} Gebiete, ${(w.planung || []).length} Notizen/Zonen/Wege`)),
+            h('button', { class: 'btn btn-accent', onclick: () => showView('map') }, tr('Karte öffnen →'))));
+} });
+
 function initAssembly() {
     $('#asm-download').addEventListener('click', downloadDatapack);
     viewRenderers.assembly = renderAssembly;

@@ -7,7 +7,8 @@ reines Vanilla, ohne Mods oder Plugins.
 - **Loot-Tables**: eigene Beute für Truhen, Regale, Töpfe, Mobs, Blöcke, Angeln … grafisch bauen
 - **Mobs**: eigene Mobs als Vorlagen (mit Varianten wie „stark“ oder „Boss“) – auch als `/summon`, Spawn-Ei, Spawner oder `.mcfunction`
 - **Bausteine**: Teams, Rundenmodus, Kit, Startplattformen, Countdown, Weltgrenze, Nachrichten, Spielregeln, Effekte, Siegbedingung
-- **Zusammenbau**: Karte, Loot-Stellen mit Kategorien, Spawn-Gebiete mit Angriffswellen und der Ablauf der Runde – und der Download des Datapacks
+- **Karte**: Planungswerkzeug – Gebiete zeichnen, Loot-Stellen auf der Karte setzen und zuordnen, Plattformen, Notizen, Zonen und Wege
+- **Zusammenbau**: Loot-Stellen mit Kategorien, Spawn-Gebiete mit Angriffswellen und der Ablauf der Runde – und der Download des Datapacks
 - **Einstellungen** (⚙ oben rechts): Projekt speichern und laden, Importe (CSV der Loot-Stellen, Kartenbild, Mob-Vorlage),
   Minecraft-Version, Sprache, Erklärtexte, Farbschema (dunkel, hell, wie das System) und kompakte Ansicht
 
@@ -33,12 +34,13 @@ Zusammenbau) geht **ab 1.21.5**. Alles Erzeugte passt zur gewählten Version:
 1. **Loot-Tables** bauen (z. B. „Burg“, „Mine“, „Bücher fürs Regal“)
 2. **Mobs** als Vorlagen bauen (z. B. „Burgwache“ mit Variante „Boss“)
 3. **Bausteine** anlegen (Spielregeln, Teams, Kit, Startplattformen, Countdown, Weltgrenze, Siegbedingung …)
-4. Im **Zusammenbau**
+4. Auf der **Karte** Gebiete zeichnen, Loot-Stellen zuordnen, Startplattformen setzen
+5. Im **Zusammenbau**
    - Loot-Stellen als CSV importieren und Kategorien zuordnen,
    - Spawn-Gebiete mit Wellen anlegen,
    - Bausteine und Aktionen auf die Zeitleiste ziehen,
    - rechts das Datapack prüfen und als ZIP herunterladen
-5. ZIP unentpackt in `world/datapacks/` legen (oder im Minecraft Server Panel hochladen), `/reload`, dann `/function <namespace>:start`
+6. ZIP unentpackt in `world/datapacks/` legen (oder im Minecraft Server Panel hochladen), `/reload`, dann `/function <namespace>:start`
 
 Alles steckt in **einer Projektdatei** (`<namespace>.datapack.json`). Alte `*.lootproject.json` und gespeicherte
 Mobs (`*.mob.json`) lassen sich weiter öffnen und werden beim Speichern umgewandelt.
@@ -70,10 +72,21 @@ pvp_event.zip
   werden zum Befüllen kurz geladen und danach wieder freigegeben.
 - Alle Ansagen (Titel, Chat, Countdown) in der Sprache aus den Datapack-Einstellungen (Deutsch oder Englisch).
 
+## Karte
+
+Ein eigener Bereich zum grafischen Planen, mit Werkzeugen wie in einem Zeichenprogramm:
+
+- **Auswählen**: Klick, Umschalt + Klick, Rechteck oder Lasso aufziehen; Gewähltes verschieben, Flächen über Griffe anpassen
+- **Zeichnen**: Rechteck und Kreis als Spawn-Gebiet oder Planungszone, Wege, Notizen, Entfernung messen
+- **Punkte**: Loot-Stellen (bleiben beim CSV-Import erhalten), Spawnpunkte und Startplattformen setzen
+- **Eigenschaften** der Auswahl rechts: Kategorie zuordnen, ausblenden, Ecken, Team …; mehrere Loot-Stellen auf einmal
+- Ebenen ein/aus, Dimension, Legende der Kategorien, Rückgängig/Wiederholen und Tastenkürzel
+- Kartenbild (z. B. aus Xaero's World Map) über zwei Punkte einpassen; ohne Bild ein Koordinatengitter
+
+Notizen, Zonen und Wege werden im Projekt gespeichert, kommen aber nicht ins Datapack.
+
 ## Zusammenbau
 
-- **Karte**: Bild der Welt (z. B. aus Xaero's World Map) über zwei Punkte einpassen; Loot-Stellen, Gebiete,
-  Plattformen und Weltgrenze darauf; zoomen, verschieben, Bereich aufziehen markiert Loot-Stellen. Ohne Bild ein Koordinatengitter.
 - **Loot-Stellen**: CSV mit den Spalten `dimension, x, y, z, block, gruppe, plaetze, inhalt_jetzt, name, uuid`
   (`;` oder `,`, mit oder ohne BOM). Die Spalte `gruppe` bestimmt, wie eine Stelle befüllt wird; fehlt sie, wird das
   aus dem Block abgeleitet. Erneuter Import gleicht über die Koordinaten ab (bei Item-Rahmen zusätzlich über die UUID).
@@ -185,7 +198,7 @@ neuem Datapack-Format dazu, auch die Tabelle `PACK_FORMATS` im Server-Panel nach
 ## Ordner und Dateien
 
 ```text
-index.html                 Seitenstruktur mit vier Bereichen
+index.html                 Seitenstruktur mit allen Bereichen
 css/style.css              Design
 js/
   main.js                  startet alle Bereiche
@@ -199,7 +212,8 @@ js/
                            export.js (Loot-Table → JSON, alle Formate), buecherregal.js (Bücherregal-Baukasten)
   mobs/                    mob.js (Bereich Mobs), vorlagen.js (Mob-Vorlagen, Varianten, Mob-Funktionen)
   bausteine/               bausteine.js – Bereich Bausteine
-  zusammenbau/             zusammenbau.js (Bereich, Prüfung, Export), karte.js, loot.js, gebiete.js, ablauf.js
+  karte/                   karte.js (Planer: Werkzeuge, Ebenen, Auswahl, Eigenschaften), bild.js (Kartenbild, Einpassen)
+  zusammenbau/             zusammenbau.js (Bereich, Prüfung, Export), loot.js, gebiete.js, ablauf.js
   datapack/                datapack.js (Laufzeit-Kern start/takt/stop, Versionsunterschiede, panel.json),
                            loot.js, gebiete.js, bausteine.js, ablauf.js – Datenmodell und Funktionen je Teil
 tools/
@@ -211,7 +225,7 @@ docs/
   PANEL-SCHNITTSTELLE.md   CSV, ZIP und panel.json im Zusammenspiel mit dem Server-Panel
 ```
 
-Die Oberfläche eines Bereichs liegt in seinem Ordner (`loot/`, `mobs/`, `bausteine/`, `zusammenbau/`), was daraus
+Die Oberfläche eines Bereichs liegt in seinem Ordner (`loot/`, `mobs/`, `bausteine/`, `karte/`, `zusammenbau/`), was daraus
 im Datapack entsteht in `datapack/`. Die Skripte werden in `index.html` in fester Reihenfolge geladen.
 
 Bilder: gerenderte Icons von [mc.nerothe.com](https://mc.nerothe.com), sonst die offiziellen Texturen aus misode/mcmeta.

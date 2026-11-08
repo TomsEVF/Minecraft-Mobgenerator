@@ -20,6 +20,7 @@
             <button class="tab" role="tab" data-view="loot" id="tab-loot"><span class="tab-icon" id="tab-icon-loot"></span>Loot-Tables</button>
             <button class="tab" role="tab" data-view="mob" id="tab-mob"><span class="tab-icon" id="tab-icon-mob"></span>Mobs</button>
             <button class="tab" role="tab" data-view="blocks" id="tab-blocks"><span class="tab-icon" id="tab-icon-blocks"></span>Bausteine</button>
+            <button class="tab" role="tab" data-view="map" id="tab-map"><span class="tab-icon" id="tab-icon-map"></span>Karte</button>
             <button class="tab" role="tab" data-view="assembly" id="tab-assembly"><span class="tab-icon" id="tab-icon-assembly"></span>Zusammenbau</button>
         </nav>
         <div class="top-actions">
@@ -109,6 +110,19 @@
         </main>
     </section>
 
+    <!-- ============ Karte (Planer) ============ -->
+    <section class="view" id="view-map" hidden>
+        <div class="toolbar">
+            <div class="toolbar-title">Karte planen</div>
+            <div class="toolbar-actions" id="map-actions"></div>
+        </div>
+        <main class="layout map-layout">
+            <aside class="panel map-side" id="map-side"></aside>
+            <section class="map-main" id="map-main"></section>
+            <aside class="panel map-inspector" id="map-inspector"></aside>
+        </main>
+    </section>
+
     <!-- ============ Zusammenbau ============ -->
     <section class="view" id="view-assembly" hidden>
         <div class="toolbar">
@@ -152,7 +166,8 @@
     <script src="js/zusammenbau/loot.js"></script>
     <script src="js/zusammenbau/gebiete.js"></script>
     <script src="js/zusammenbau/ablauf.js"></script>
-    <script src="js/zusammenbau/karte.js"></script>
+    <script src="js/karte/bild.js"></script>
+    <script src="js/karte/karte.js"></script>
     <script src="js/kern/einstellungen.js"></script>
     <script src="js/main.js"></script>
 </body>

@@ -27,7 +27,7 @@ function newDatapackSettings() {
 }
 
 function newWelt() {
-    return { karte: null, lootStellen: [], kategorien: [], gruppenVorgabe: {}, ausblenden: { arten: [], leer: [] }, gebiete: [], maxMobs: 60 };
+    return { karte: null, lootStellen: [], kategorien: [], gruppenVorgabe: {}, ausblenden: { arten: [], leer: [] }, gebiete: [], planung: [], maxMobs: 60 };
 }
 
 function newMobEntry(mobState, name = '') {
@@ -81,6 +81,9 @@ function hydrateProject(target, src = {}) {
     if (target.welt.karte && target.welt.karte.bild) { target.welt.karte = { ...target.welt.karte }; delete target.welt.karte.bild; }
     if (typeof newKategorie === 'function') target.welt.kategorien = target.welt.kategorien.filter(k => k && k.id).map(k => withDefaults(newKategorie(), k));
     target.welt.lootStellen = target.welt.lootStellen.filter(s => s && Number.isFinite(+s.x));
+    // Planungs-Elemente der Karte (Notizen, Zonen, Wege) – nur im Projekt, nicht im Datapack
+    target.welt.planung = (Array.isArray(target.welt.planung) ? target.welt.planung : []).filter(n => n && ['notiz', 'zone', 'weg'].includes(n.typ))
+        .map(n => ({ ...n, id: n.id || uid(), dim: n.dim || 'minecraft:overworld', punkte: n.typ === 'weg' ? (n.punkte || []) : undefined }));
     if (!target.welt.gruppenVorgabe || typeof target.welt.gruppenVorgabe !== 'object' || Array.isArray(target.welt.gruppenVorgabe)) target.welt.gruppenVorgabe = {};
     const ab = target.welt.ausblenden;
     target.welt.ausblenden = { arten: Array.isArray(ab?.arten) ? ab.arten : [], leer: Array.isArray(ab?.leer) ? ab.leer : [] };

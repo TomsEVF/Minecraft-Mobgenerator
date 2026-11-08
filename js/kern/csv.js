@@ -83,7 +83,12 @@ const Csv = (() => {
             else { out.push({ ...s, kategorie: vorgabe(s), status: alt.length ? 'neu' : '' }); neuN++; }
         }
         let weg = 0;
-        for (const o of alt) if (!seen.has(key(o))) { out.push({ ...o, status: 'weg' }); weg++; }
+        for (const o of alt) {
+            if (seen.has(key(o))) continue;
+            // auf der Karte gesetzte Stellen stehen nicht in der CSV – sie bleiben, wie sie sind
+            if (o.manuell) { out.push(o); continue; }
+            out.push({ ...o, status: 'weg' }); weg++;
+        }
         return { stellen: out, neu: neuN, bekannt, weg };
     }
 

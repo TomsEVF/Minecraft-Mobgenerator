@@ -50,6 +50,15 @@ function renderGebieteSection() {
     return asmSection('gebiete', tr('Spawn-Gebiete & Wellen'), list.length ? tr`${list.length} Gebiete` : null, body, HELP_DP.gebiete);
 }
 
+// Gebiet zum Bearbeiten öffnen (z. B. von der Karte aus)
+function openGebietEditor(id) {
+    showView('assembly');
+    asmOpen.add('gebiete');
+    gebOpen.add(id);
+    renderAsmMain();
+    requestAnimationFrame(() => [...document.querySelectorAll('.gebiet[open]')].find(d => d.textContent.includes(gebietById(id)?.name || id))?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+}
+
 function gebietSummary(g) {
     const trig = TRIGGERS.find(t => t[0] === g.ausloeser.art)?.[1] || '';
     const mobs = g.wellen.reduce((s, w) => s + wellenMobCount(w), 0);

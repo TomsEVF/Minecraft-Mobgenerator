@@ -215,29 +215,34 @@ Einzelne Entscheidungen gehen vor die Regeln: Ein Regal, das du mit ↺ zurückh
 
 Die Spalte „Plätze“ zeigt, wie viel hineinpasst (Regal 3, Bücherregal 6, Topf 1, Lagerfeuer 4). Was nicht passt, fällt im Spiel weg – im Braustand kommt jedes Item in seinen Platz (Tränke, Zutat, Lohenstaub), der Rest fällt ebenso weg.`,
 
-    karte: tr`Die **Karte** zeigt alles, was zur Runde gehört: Loot-Stellen als Punkte in der Farbe ihrer Kategorie, Spawn-Gebiete als Flächen (gestrichelt der Auslöse-Bereich), Startplattformen als Fähnchen und die Weltgrenze als Rahmen.
+    karte: tr`Die **Karte** ist dein Planungstisch: Hier siehst du alles, was zur Runde gehört, und bearbeitest es direkt.
 
-**Einpassen**: Lade ein Bild deiner Welt (z. B. aus Xaero’s World Map, Norden oben) und klick zwei Stellen an, deren Koordinaten du kennst – möglichst weit auseinander. Ohne Bild zeigt die Karte ein Koordinatengitter.
+• **Auswählen** (V): Klick wählt, Umschalt + Klick nimmt dazu, im Leeren ziehen wählt alles in einem Rechteck oder Lasso. Gewähltes ziehst du mit der Maus an eine andere Stelle; Flächen haben Griffe zum Anpassen.
+• **Rechteck** (R) und **Kreis** (C): als Spawn-Gebiet oder als Zone nur zur Planung
+• **Punkt** (P): Loot-Stelle, Spawnpunkt eines Gebiets oder Startplattform setzen – mit der Höhe Y aus der Leiste
+• **Weg** (W), **Notiz** (N): Planung, z. B. Laufwege oder „Hier kommt die Brücke hin“
+• **Messen** (M): Entfernung in Blöcken
+• **Rückgängig**: Strg/⌘ + Z, **Löschen**: Entf
 
-• **Mausrad**: zoomen · **ziehen**: verschieben
-• **Umschalt + ziehen**: Bereich aufziehen – alle Loot-Stellen darin werden markiert und lassen sich unten einer Kategorie zuordnen (mit Strg/⌘ zur Auswahl hinzufügen)
-• **Loot-Stelle antippen**: Kategorie direkt ändern · **Gebiet antippen**: öffnet es unten
-• **Punkt setzen**: Spawnpunkte oder Startplattformen per Klick hinzufügen (die Höhe Y gibst du oben an)
+Rechts stehen die Eigenschaften der Auswahl: Kategorie einer Loot-Stelle, Name und Ecken eines Gebiets, Team einer Plattform … Bei mehreren Loot-Stellen ordnest du alle auf einmal einer Kategorie zu oder blendest sie aus.
 
-Das Bild wird verkleinert (höchstens etwa 2 MB) in die Projektdatei eingebettet.`
+Loot-Stellen aus der CSV bleiben an ihrem Ort (so stehen sie in der Welt). Selbst gesetzte Stellen (eckig) lassen sich verschieben und löschen und bleiben beim nächsten CSV-Import erhalten.
+
+**Kartenbild**: Lade ein Bild deiner Welt (z. B. aus Xaero’s World Map, Norden oben) und klick zwei Stellen an, deren Koordinaten du kennst – möglichst weit auseinander. Es gilt für die Oberwelt und wird verkleinert (höchstens etwa 2 MB) in die Projektdatei eingebettet. Ohne Bild zeigt die Karte ein Koordinatengitter.`
 };
 
 /* ---------- Anleitung: Überblick vorne, Datapack-Schritte hinten ---------- */
 function guideBox(no, title, text) {
     return h('div', { class: 'g-step' }, h('span', { class: 'step-no' }, no), h('div', null, h('b', null, title), h('div', { class: 'muted' }, text)));
 }
-GUIDE_STEPS.unshift({ key: 'start', title: tr('Überblick: vier Bereiche'), icon: 'command_block', body: () => [
+GUIDE_STEPS.unshift({ key: 'start', title: tr('Überblick: die Bereiche'), icon: 'command_block', body: () => [
     h('p', null, tr('Mit diesem Generator baust du ein '), h('b', null, tr('Datapack für PvP-Runden')), tr(': Truhen-Loot zum Rundenstart, Mobs in Gebieten, Angriffswellen, Weltgrenze, Startplattformen und mehr. Heraus kommt eine ZIP-Datei, die auf jedem Server läuft – ohne Mods oder Plugins.')),
     h('div', { class: 'g-steps' },
         guideBox('1', tr('Loot-Tables'), tr('Beute für Truhen, Regale, Töpfe … – einzeln bauen, testen und als JSON herunterladen.')),
         guideBox('2', tr('Mobs'), tr('Eigene Mobs als Vorlagen, mit Varianten (stark, Boss). Auch als /summon, Spawn-Ei oder Spawner.')),
         guideBox('3', tr('Bausteine'), tr('Teams, Kit, Startplattformen, Countdown, Weltgrenze, Nachrichten, Spielregeln, Effekte, Siegbedingung.')),
-        guideBox('4', tr('Zusammenbau'), tr('Hier wird die Runde daraus: welche Truhe was bekommt, wo Mobs erscheinen, was wann passiert – und der Download des Datapacks.'))),
+        guideBox('4', tr('Karte'), tr('Die Welt von oben: Gebiete zeichnen, Loot-Stellen zuordnen, Plattformen setzen und die Runde planen.')),
+        guideBox('5', tr('Zusammenbau'), tr('Hier wird die Runde daraus: welche Truhe was bekommt, wo Mobs erscheinen, was wann passiert – und der Download des Datapacks.'))),
     h('p', null, tr('Die ersten drei Bereiche sind Bibliotheken: Dort baust du Einzelteile, ohne an die Welt zu denken. Erst der Zusammenbau verbindet sie mit Orten in deiner Welt und einem zeitlichen Ablauf.')),
     h('p', { class: 'muted' }, tr('Einzelne Loot-Tables und Mobs kannst du weiterhin auch ohne Datapack benutzen – für jede Version ab 1.21. Der Datapack-Teil geht ab 1.21.5.'))
 ] });
@@ -255,13 +260,21 @@ GUIDE_STEPS.push(
         h('ul', null, BLOCK_TYPES.map(t => h('li', null, h('b', null, t.label + ': '), t.desc))),
         h('p', null, tr('Ein Baustein wirkt erst, wenn er im Zusammenbau im '), h('b', null, tr('Ablauf')), tr(' steht – zum Beispiel beim Rundenstart oder nach dem Countdown.'))
     ] },
-    { key: 'assembly', title: tr('Zusammenbau'), icon: 'filled_map', body: () => [
-        h('p', null, tr('Im Zusammenbau entsteht die Runde. Er hat vier Teile:')),
+    { key: 'map', title: tr('Karte'), icon: 'map', body: () => [
+        h('p', null, tr('Die Karte zeigt deine Welt von oben – mit einem eingepassten Bild oder als Koordinatengitter. Darauf planst du die Runde mit Werkzeugen wie in einem Zeichenprogramm:')),
+        h('ul', null,
+            h('li', null, h('b', null, tr('Auswählen: ')), tr('klicken, Rechteck oder Lasso aufziehen, Gewähltes verschieben; rechts bearbeiten')),
+            h('li', null, h('b', null, tr('Zeichnen: ')), tr('Rechteck und Kreis als Spawn-Gebiet oder Planungszone, Wege und Notizen')),
+            h('li', null, h('b', null, tr('Punkte: ')), tr('Loot-Stellen, Spawnpunkte und Startplattformen direkt setzen')),
+            h('li', null, h('b', null, tr('Loot-Stellen: ')), tr('mehrere wählen und einer Kategorie zuordnen oder ausblenden'))),
+        h('p', { class: 'muted' }, tr('Links schaltest du Ebenen ein und aus, wählst die Dimension und lädst ein Kartenbild. Strg/⌘ + Z macht jeden Schritt rückgängig.'))
+    ] },
+    { key: 'assembly', title: tr('Zusammenbau'), icon: 'crafting_table', body: () => [
+        h('p', null, tr('Im Zusammenbau entsteht die Runde. Er hat drei Teile:')),
         h('div', { class: 'g-steps' },
-            guideBox('1', tr('Karte'), tr('Ein Bild deiner Welt, über zwei Punkte eingepasst. Zeigt Loot-Stellen, Gebiete, Plattformen und die Weltgrenze; Bereich aufziehen markiert Loot-Stellen.')),
-            guideBox('2', tr('Loot-Stellen'), tr('CSV aus dem Server-Panel oder tools/lootscan.py importieren, Kategorien (Burg, Mine …) mit Loot-Tables anlegen und zuordnen.')),
-            guideBox('3', tr('Spawn-Gebiete & Wellen'), tr('Wo Mobs erscheinen, wann es losgeht, welche Wellen kommen, was die Belohnung ist.')),
-            guideBox('4', tr('Ablauf der Runde'), tr('Bausteine und Aktionen auf eine Zeitleiste ziehen: was beim Start, nach X Minuten oder bei einem Ereignis passiert.'))),
+            guideBox('1', tr('Loot-Stellen'), tr('CSV aus dem Server-Panel oder tools/lootscan.py importieren, Kategorien (Burg, Mine …) mit Loot-Tables anlegen und zuordnen.')),
+            guideBox('2', tr('Spawn-Gebiete & Wellen'), tr('Wo Mobs erscheinen, wann es losgeht, welche Wellen kommen, was die Belohnung ist.')),
+            guideBox('3', tr('Ablauf der Runde'), tr('Bausteine und Aktionen auf eine Zeitleiste ziehen: was beim Start, nach X Minuten oder bei einem Ereignis passiert.'))),
         h('p', null, tr('Links stellst du Name, Namespace und die Sprache der Ansagen ein. Rechts prüft der Generator alles – rote Einträge müssen weg, bevor das Datapack heruntergeladen werden kann.'))
     ] },
     { key: 'server', title: tr('Auf den Server bringen'), icon: 'chest_minecart', body: () => [
@@ -279,7 +292,7 @@ GUIDE_STEPS.push(
 );
 // Mit welchem Schritt die Anleitung im jeweiligen Bereich beginnt
 function guideStartFor(view) {
-    const key = { loot: null, mob: 'mobs', blocks: 'blocks', assembly: 'assembly' }[view];
+    const key = { loot: null, mob: 'mobs', blocks: 'blocks', map: 'map', assembly: 'assembly' }[view];
     if (view === 'mob') return Math.max(0, GUIDE_STEPS.findIndex(s => s.title === tr('Mob-Generator')));
     if (!key) return 0;
     return Math.max(0, GUIDE_STEPS.findIndex(s => s.key === key));

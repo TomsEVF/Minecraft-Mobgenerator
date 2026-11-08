@@ -7,8 +7,10 @@ reines Vanilla, ohne Mods oder Plugins.
 - **Loot-Tables**: eigene Beute für Truhen, Regale, Töpfe, Mobs, Blöcke, Angeln … grafisch bauen
 - **Mobs**: eigene Mobs als Vorlagen (mit Varianten wie „stark“ oder „Boss“) – auch als `/summon`, Spawn-Ei, Spawner oder `.mcfunction`
 - **Bausteine**: Teams, Rundenmodus, Kit, Startplattformen, Countdown, Weltgrenze, Nachrichten, Spielregeln, Effekte, Siegbedingung
+- **Ereignisse**: Mob-Spawns und Raids – Vorlagen (Burg-Verteidigung, Dorf-Raid, Hinterhalt, Arena), Wellen aus eigenen und
+  normalen Mobs, Zeitleiste, Wellen-Generator für steigende Schwierigkeit, Raid-Bossbar, Auslöser „Glocke läuten“
 - **Karte**: Planungswerkzeug – Gebiete zeichnen, Loot-Stellen auf der Karte setzen und zuordnen, Plattformen, Notizen, Zonen und Wege
-- **Zusammenbau**: Loot-Stellen mit Kategorien, Spawn-Gebiete mit Angriffswellen und der Ablauf der Runde – und der Download des Datapacks
+- **Zusammenbau**: Loot-Stellen mit Kategorien und der Ablauf der Runde – und der Download des Datapacks
 - **Einstellungen** (⚙ oben rechts): Projekt speichern und laden, Importe (CSV der Loot-Stellen, Kartenbild, Mob-Vorlage),
   Minecraft-Version, Sprache, Erklärtexte, Farbschema (dunkel, hell, wie das System) und kompakte Ansicht
 
@@ -34,13 +36,13 @@ Zusammenbau) geht **ab 1.21.5**. Alles Erzeugte passt zur gewählten Version:
 1. **Loot-Tables** bauen (z. B. „Burg“, „Mine“, „Bücher fürs Regal“)
 2. **Mobs** als Vorlagen bauen (z. B. „Burgwache“ mit Variante „Boss“)
 3. **Bausteine** anlegen (Spielregeln, Teams, Kit, Startplattformen, Countdown, Weltgrenze, Siegbedingung …)
-4. Auf der **Karte** Gebiete zeichnen, Loot-Stellen zuordnen, Startplattformen setzen
-5. Im **Zusammenbau**
+4. Unter **Ereignisse** Spawn-Gebiete mit Wellen anlegen (z. B. aus der Vorlage „Dorf-Raid“)
+5. Auf der **Karte** Gebiete zeichnen, Loot-Stellen zuordnen, Startplattformen setzen
+6. Im **Zusammenbau**
    - Loot-Stellen als CSV importieren und Kategorien zuordnen,
-   - Spawn-Gebiete mit Wellen anlegen,
    - Bausteine und Aktionen auf die Zeitleiste ziehen,
    - rechts das Datapack prüfen und als ZIP herunterladen
-6. ZIP unentpackt in `world/datapacks/` legen (oder im Minecraft Server Panel hochladen), `/reload`, dann `/function <namespace>:start`
+7. ZIP unentpackt in `world/datapacks/` legen (oder im Minecraft Server Panel hochladen), `/reload`, dann `/function <namespace>:start`
 
 Alles steckt in **einer Projektdatei** (`<namespace>.datapack.json`). Alte `*.lootproject.json` und gespeicherte
 Mobs (`*.mob.json`) lassen sich weiter öffnen und werden beim Speichern umgewandelt.
@@ -72,6 +74,19 @@ pvp_event.zip
   werden zum Befüllen kurz geladen und danach wieder freigegeben.
 - Alle Ansagen (Titel, Chat, Countdown) in der Sprache aus den Datapack-Einstellungen (Deutsch oder Englisch).
 
+## Ereignisse
+
+- **Spawn-Gebiete**: feste Spawnpunkte oder Fläche (Rechteck/Kreis, zufällig auf der Oberfläche), Auslöse-Bereich mit
+  Höhe; Auslöser betreten, Nähe, Zeitpunkt, Ereignis, Takt, Glocke oder Knopf; Wellen mit Verzögerung, Abstand, Ansage und
+  „nächste Welle“; Belohnung (Kategorie nachfüllen, gesperrte Truhe öffnen, Truhe setzen, Items); Grenzen
+  (höchstens gleichzeitig, Mindestabstand, Zurücksetzen).
+- **Mobs**: eigene Vorlagen (mit Varianten) und normale Minecraft-Mobs in derselben Welle; normale Mobs bekommen dieselben
+  Event-Markierungen (kein Despawn, kein Aufheben von Items)
+- **Vorlagen**: Burg-Verteidigung, Dorf-Raid, Hinterhalt in der Mine, Arena (endlos) – Auslöser frei wählbar
+- **Zeitleiste**: Wellen als Balken; ziehen verschiebt, rechter Rand ändert den Abstand, Klick wechselt „nächste Welle“
+- **Wellen erzeugen**: aus Welle 1 eine Reihe mit mehr Mobs je Welle, stärkerer Variante ab Welle X und Boss am Schluss
+- **Raid-Anzeige**: Bossbar mit Welle und verbleibenden Mobs für Spieler im Bereich; Auslöser **Glocke läuten**
+
 ## Karte
 
 Ein eigener Bereich zum grafischen Planen, mit Werkzeugen wie in einem Zeichenprogramm:
@@ -96,10 +111,6 @@ Notizen, Zonen und Wege werden im Projekt gespeichert, kommen aber nicht ins Dat
   Sand/Kies, Item-Rahmen sowie Spender, Werfer, Trichter und Werkzeugbänke. Stellen, die nur Baumaterial sind (z. B.
   Deko-Regale), lassen sich ausblenden – einzeln, per Auswahl, als ganze Art oder alle, die beim Scan leer waren. Sie werden
   nie befüllt und bleiben beim erneuten Import ausgeblendet.
-- **Spawn-Gebiete**: feste Spawnpunkte oder Fläche (Rechteck/Kreis, zufällig auf der Oberfläche), Auslöse-Bereich mit
-  Höhe; Auslöser betreten, Nähe, Zeitpunkt, Ereignis, Takt oder Knopf; Wellen mit Verzögerung, Abstand, Ansage und
-  „nächste Welle“; Belohnung (Kategorie nachfüllen, gesperrte Truhe öffnen, Truhe setzen, Items); Grenzen
-  (höchstens gleichzeitig, Mindestabstand, Zurücksetzen).
 - **Ablauf**: Zeitleiste mit Drag & Drop – Einträge zu Zeitpunkten oder Ereignissen (Welle besiegt, Countdown fertig, Runde gewonnen).
 - **Prüfung vor dem Export**: fehlende Loot-Tables oder Mobs, Kategorien ohne Loot-Table, Gebiete ohne Spawnpunkte,
   Wellen ohne Mobs, unpassende Loot-Tables, natürliches Spawnen nicht aus … Fehler blockieren den Export, Hinweise nicht.
@@ -212,8 +223,9 @@ js/
                            export.js (Loot-Table → JSON, alle Formate), buecherregal.js (Bücherregal-Baukasten)
   mobs/                    mob.js (Bereich Mobs), vorlagen.js (Mob-Vorlagen, Varianten, Mob-Funktionen)
   bausteine/               bausteine.js – Bereich Bausteine
+  ereignisse/              ereignisse.js (Bereich: Gebiete, Wellen, Zeitleiste), werkzeuge.js (Vorlagen, Wellen-Generator)
   karte/                   karte.js (Planer: Werkzeuge, Ebenen, Auswahl, Eigenschaften), bild.js (Kartenbild, Einpassen)
-  zusammenbau/             zusammenbau.js (Bereich, Prüfung, Export), loot.js, gebiete.js, ablauf.js
+  zusammenbau/             zusammenbau.js (Bereich, Prüfung, Export), loot.js, ablauf.js
   datapack/                datapack.js (Laufzeit-Kern start/takt/stop, Versionsunterschiede, panel.json),
                            loot.js, gebiete.js, bausteine.js, ablauf.js – Datenmodell und Funktionen je Teil
 tools/
@@ -225,7 +237,7 @@ docs/
   PANEL-SCHNITTSTELLE.md   CSV, ZIP und panel.json im Zusammenspiel mit dem Server-Panel
 ```
 
-Die Oberfläche eines Bereichs liegt in seinem Ordner (`loot/`, `mobs/`, `bausteine/`, `karte/`, `zusammenbau/`), was daraus
+Die Oberfläche eines Bereichs liegt in seinem Ordner (`loot/`, `mobs/`, `bausteine/`, `ereignisse/`, `karte/`, `zusammenbau/`), was daraus
 im Datapack entsteht in `datapack/`. Die Skripte werden in `index.html` in fester Reihenfolge geladen.
 
 Bilder: gerenderte Icons von [mc.nerothe.com](https://mc.nerothe.com), sonst die offiziellen Texturen aus misode/mcmeta.

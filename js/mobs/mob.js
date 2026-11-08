@@ -1478,8 +1478,8 @@ function mobWarnings(cmd) {
     return out;
 }
 
-/* ---------- Ansicht wechseln (Loot-Tables, Mobs, Bausteine, Karte, Zusammenbau) ---------- */
-const VIEWS = ['loot', 'mob', 'blocks', 'map', 'assembly'];
+/* ---------- Ansicht wechseln (Loot-Tables, Mobs, Bausteine, Ereignisse, Karte, Zusammenbau) ---------- */
+const VIEWS = ['loot', 'mob', 'blocks', 'events', 'map', 'assembly'];
 // Wird beim Öffnen eines Bereichs aufgerufen (bausteine/bausteine.js und zusammenbau/zusammenbau.js tragen sich hier ein)
 const viewRenderers = { loot: () => { renderSettings(); refresh(); }, mob: () => renderMobView() };
 function showView(name) {

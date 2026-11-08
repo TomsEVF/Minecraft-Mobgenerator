@@ -54,8 +54,10 @@ Jede Variante wird eine eigene Funktion (mobs/<mob>/<variante>). In einer Welle 
 
 • **Wo** erscheinen die Mobs? Feste Punkte oder eine Fläche
 • **Wann** geht es los? Wenn ein Spieler kommt, zu einer bestimmten Zeit, nach einer anderen Welle …
-• **Welche und wie viele?** Eine oder mehrere Wellen aus deinen Mob-Vorlagen
+• **Welche und wie viele?** Eine oder mehrere Wellen – eigene Mobs aus dem Bereich Mobs und normale Minecraft-Mobs gemischt
 • **Wann ist Schluss?** Grenzen, damit der Server nicht überläuft
+
+Mit **✨ Aus Vorlage** fängst du mit einem fertigen Ereignis an: Burg-Verteidigung, Dorf-Raid, Hinterhalt in der Mine oder eine endlose Arena. Danach passt du alles an.
 
 Während der Runde hält das Datapack die Chunks der Gebiete geladen, damit Mobs gezählt und am Ende sicher entfernt werden.`,
 
@@ -75,20 +77,36 @@ Mit **Höhe von … bis** begrenzt du den Bereich nach oben und unten, damit z. 
 • **Zeitpunkt**: z. B. 5 Minuten nach Rundenstart
 • **Ereignis**: nachdem eine bestimmte Welle eines anderen Gebiets besiegt ist
 • **Dauernd im Takt**: alle X Sekunden die nächste Welle, solange ein Spieler im Bereich ist
+• **Glocke läuten**: sobald ein Spieler im Bereich eine Glocke läutet – z. B. die Dorfglocke für einen Raid
 • **Nur per Knopf**: im Server-Panel oder per /function
 
 Von Hand auslösen kannst du jedes Gebiet: /function <namespace>:gebiete/<id>/ausloesen. Läuft es schon, startet das die nächste Welle.
 
 **Einmal pro Runde** oder **wiederholbar**: Nach der letzten Welle wartet das Gebiet die Abkühlzeit ab und kann dann erneut ausgelöst werden.`,
 
-    wellen: tr`Eine **Welle** ist eine Gruppe von Mobs aus deinen Vorlagen, z. B. 4 Skelette und 2 Zombies.
+    wellen: tr`Eine **Welle** ist eine Gruppe von Mobs, z. B. 4 Skelette und 2 Zombies. **+ Eigener Mob** nimmt eine Vorlage aus dem Bereich Mobs (mit Varianten wie „stark“), **+ Normaler Mob** einen Minecraft-Mob ohne eigene Einstellungen. Beide lassen sich mischen.
 
 • **Verzögerung**: wie lange es nach dem Start der Welle dauert, bis der erste Mob erscheint
 • **Abstand**: alle X Sekunden ein Mob statt alle auf einmal
 • **Nächste Welle**: wenn alle tot sind, wenn nur noch X übrig sind oder nach einer Zeit
 • **Ansage**: Titel und Ton beim Start, z. B. „Die Burgwache erwacht!“
 
-Eine Welle gilt als **besiegt**, wenn alle ihre Mobs erschienen und tot sind. Darauf können andere Gebiete und der Ablauf reagieren.`,
+Eine Welle gilt als **besiegt**, wenn alle ihre Mobs erschienen und tot sind. Darauf können andere Gebiete und der Ablauf reagieren.
+
+**Zeitleiste**: Jede Welle ist ein Balken. Die gepunktete Linie davor ist die Verzögerung, der Balken die Zeit, in der ihre Mobs erscheinen. Zieh einen Balken, um die Welle zu verschieben, oder seinen rechten Rand, um den Abstand zwischen den Mobs zu ändern. Ein Klick auf ⏸/⏱ wechselt, wann die nächste Welle kommt. Gestreift = „wartet, bis gekämpft ist“ – wie lange das dauert, hängt von den Spielern ab.`,
+
+    generator: tr`**Wellen erzeugen** macht aus Welle 1 eine ganze Reihe, die immer schwerer wird:
+
+• **Mehr Mobs je Welle**: z. B. +25 % – aus 4 werden 5, 6, 8 …
+• **Stärkere Variante ab Welle X**: eigene Mobs mit Varianten (z. B. „stark“) wechseln ab dieser Welle
+• **Boss in der letzten Welle**: ein zusätzlicher Mob, eigener oder normaler
+• **Zwischen den Wellen**: wann die nächste kommt, und auf Wunsch eine Ansage „Welle X“
+
+Die Vorschau zeigt alle Wellen. Danach sind es ganz normale Wellen, die du einzeln ändern kannst. Erneut erzeugen ersetzt alle Wellen ab Welle 2.`,
+
+    anzeige: tr`Die **Raid-Anzeige** ist eine Bossbar oben am Bildschirm, wie beim echten Raid: Sie zeigt den Namen, die laufende Welle („Welle 2/5“) und wie viele Mobs dieser Welle noch übrig sind (noch nicht erschienene mitgezählt).
+
+Sehen können sie nur Spieler im Auslöse-Bereich, und nur, solange Wellen laufen. Farbe und Aussehen (durchgehend oder in Abschnitten) stellst du hier ein.`,
 
     belohnung: tr`Was passiert, wenn die letzte Welle besiegt ist:
 
@@ -241,8 +259,9 @@ GUIDE_STEPS.unshift({ key: 'start', title: tr('Überblick: die Bereiche'), icon:
         guideBox('1', tr('Loot-Tables'), tr('Beute für Truhen, Regale, Töpfe … – einzeln bauen, testen und als JSON herunterladen.')),
         guideBox('2', tr('Mobs'), tr('Eigene Mobs als Vorlagen, mit Varianten (stark, Boss). Auch als /summon, Spawn-Ei oder Spawner.')),
         guideBox('3', tr('Bausteine'), tr('Teams, Kit, Startplattformen, Countdown, Weltgrenze, Nachrichten, Spielregeln, Effekte, Siegbedingung.')),
-        guideBox('4', tr('Karte'), tr('Die Welt von oben: Gebiete zeichnen, Loot-Stellen zuordnen, Plattformen setzen und die Runde planen.')),
-        guideBox('5', tr('Zusammenbau'), tr('Hier wird die Runde daraus: welche Truhe was bekommt, wo Mobs erscheinen, was wann passiert – und der Download des Datapacks.'))),
+        guideBox('4', tr('Ereignisse'), tr('Mob-Spawns, Angriffswellen und Raids: Burg-Verteidigung, Dorf-Raid, Hinterhalt – mit eigenen und normalen Mobs.')),
+        guideBox('5', tr('Karte'), tr('Die Welt von oben: Gebiete zeichnen, Loot-Stellen zuordnen, Plattformen setzen und die Runde planen.')),
+        guideBox('6', tr('Zusammenbau'), tr('Hier wird die Runde daraus: welche Truhe was bekommt, wo Mobs erscheinen, was wann passiert – und der Download des Datapacks.'))),
     h('p', null, tr('Die ersten drei Bereiche sind Bibliotheken: Dort baust du Einzelteile, ohne an die Welt zu denken. Erst der Zusammenbau verbindet sie mit Orten in deiner Welt und einem zeitlichen Ablauf.')),
     h('p', { class: 'muted' }, tr('Einzelne Loot-Tables und Mobs kannst du weiterhin auch ohne Datapack benutzen – für jede Version ab 1.21. Der Datapack-Teil geht ab 1.21.5.'))
 ] });
@@ -260,6 +279,15 @@ GUIDE_STEPS.push(
         h('ul', null, BLOCK_TYPES.map(t => h('li', null, h('b', null, t.label + ': '), t.desc))),
         h('p', null, tr('Ein Baustein wirkt erst, wenn er im Zusammenbau im '), h('b', null, tr('Ablauf')), tr(' steht – zum Beispiel beim Rundenstart oder nach dem Countdown.'))
     ] },
+    { key: 'events', title: tr('Ereignisse'), icon: 'spawner', body: () => [
+        h('p', null, tr('Ein Ereignis ist ein Ort, an dem Mobs erscheinen – eine Burg, die sich verteidigt, ein Dorf, das überfallen wird, ein Hinterhalt in der Mine.')),
+        h('ul', null,
+            h('li', null, h('b', null, tr('Vorlagen: ')), tr('Burg-Verteidigung, Dorf-Raid, Hinterhalt und Arena als Startpunkt; den Auslöser wählst du frei')),
+            h('li', null, h('b', null, tr('Wellen: ')), tr('eigene Mobs und normale Minecraft-Mobs mischen, Zeitleiste zum Verschieben, Generator für immer schwerere Wellen')),
+            h('li', null, h('b', null, tr('Auslöser: ')), tr('betreten, Nähe, Zeitpunkt, nach einer anderen Welle, Takt, Glocke läuten oder per Knopf')),
+            h('li', null, h('b', null, tr('Raid-Anzeige: ')), tr('Bossbar mit Welle und verbleibenden Mobs'))),
+        h('p', { class: 'muted' }, tr('Wo das Gebiet liegt, zeichnest du am einfachsten auf der Karte. Rechts prüft der Generator jedes Ereignis einzeln.'))
+    ] },
     { key: 'map', title: tr('Karte'), icon: 'map', body: () => [
         h('p', null, tr('Die Karte zeigt deine Welt von oben – mit einem eingepassten Bild oder als Koordinatengitter. Darauf planst du die Runde mit Werkzeugen wie in einem Zeichenprogramm:')),
         h('ul', null,
@@ -270,11 +298,10 @@ GUIDE_STEPS.push(
         h('p', { class: 'muted' }, tr('Links schaltest du Ebenen ein und aus, wählst die Dimension und lädst ein Kartenbild. Strg/⌘ + Z macht jeden Schritt rückgängig.'))
     ] },
     { key: 'assembly', title: tr('Zusammenbau'), icon: 'crafting_table', body: () => [
-        h('p', null, tr('Im Zusammenbau entsteht die Runde. Er hat drei Teile:')),
+        h('p', null, tr('Im Zusammenbau entsteht die Runde. Er hat zwei Teile:')),
         h('div', { class: 'g-steps' },
             guideBox('1', tr('Loot-Stellen'), tr('CSV aus dem Server-Panel oder tools/lootscan.py importieren, Kategorien (Burg, Mine …) mit Loot-Tables anlegen und zuordnen.')),
-            guideBox('2', tr('Spawn-Gebiete & Wellen'), tr('Wo Mobs erscheinen, wann es losgeht, welche Wellen kommen, was die Belohnung ist.')),
-            guideBox('3', tr('Ablauf der Runde'), tr('Bausteine und Aktionen auf eine Zeitleiste ziehen: was beim Start, nach X Minuten oder bei einem Ereignis passiert.'))),
+            guideBox('2', tr('Ablauf der Runde'), tr('Bausteine und Aktionen auf eine Zeitleiste ziehen: was beim Start, nach X Minuten oder bei einem Ereignis passiert.'))),
         h('p', null, tr('Links stellst du Name, Namespace und die Sprache der Ansagen ein. Rechts prüft der Generator alles – rote Einträge müssen weg, bevor das Datapack heruntergeladen werden kann.'))
     ] },
     { key: 'server', title: tr('Auf den Server bringen'), icon: 'chest_minecart', body: () => [
@@ -292,7 +319,7 @@ GUIDE_STEPS.push(
 );
 // Mit welchem Schritt die Anleitung im jeweiligen Bereich beginnt
 function guideStartFor(view) {
-    const key = { loot: null, mob: 'mobs', blocks: 'blocks', map: 'map', assembly: 'assembly' }[view];
+    const key = { loot: null, mob: 'mobs', blocks: 'blocks', events: 'events', map: 'map', assembly: 'assembly' }[view];
     if (view === 'mob') return Math.max(0, GUIDE_STEPS.findIndex(s => s.title === tr('Mob-Generator')));
     if (!key) return 0;
     return Math.max(0, GUIDE_STEPS.findIndex(s => s.key === key));

@@ -33,7 +33,6 @@ const MAP_LAYERS = [
     ['ausloeser', tr('Auslöse-Bereiche')], ['plattformen', tr('Startplattformen')], ['grenze', tr('Weltgrenze')],
     ['planung', tr('Planung (Notizen, Zonen, Wege)')], ['namen', tr('Beschriftungen')]
 ];
-const MAP_DIMS = [['minecraft:overworld', tr('Oberwelt')], ['minecraft:the_nether', tr('Nether')], ['minecraft:the_end', tr('End')]];
 // Block für Loot-Stellen, die man auf der Karte setzt (wie das Blockobjekt in der CSV)
 const ART_BLOCK = {
     behaelter: 'minecraft:chest', regal: 'minecraft:shelf', buecherregal: 'minecraft:chiseled_bookshelf', topf: 'minecraft:decorated_pot',
@@ -180,7 +179,7 @@ function renderMapSide() {
     const fit = mapFit(w.karte);
     el.replaceChildren(
         h('h2', null, tr('Ansicht'), infoBtn(HELP_DP.karte, tr('Karte'))),
-        field(tr('Dimension'), selectInput(mapUI, 'dim', MAP_DIMS, { ch: () => {}, after: () => { mapUI.vb = null; mapUI.sel.clear(); saveMapPrefs(); renderMapView(); } })),
+        field(tr('Dimension'), selectInput(mapUI, 'dim', DIMENSIONS, { ch: () => {}, after: () => { mapUI.vb = null; mapUI.sel.clear(); saveMapPrefs(); renderMapView(); } })),
         h('div', { class: 'section-label' }, tr('Ebenen')),
         h('div', { class: 'map-layers' }, MAP_LAYERS.map(([k, l]) => checkInput(mapUI.layers, k, l, { ch: () => {}, after: () => { saveMapPrefs(); drawMap(); } }))),
         mapUI.layers.bild && karteBild ? h('label', { class: 'map-range' }, tr('Deckkraft Bild'),

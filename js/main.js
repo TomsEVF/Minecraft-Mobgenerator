@@ -5,6 +5,7 @@ init();          // loot/loot.js – Zustand laden, Loot-Bereich
 initMob();       // mobs/mob.js
 initBlocks();    // bausteine/bausteine.js
 initAssembly();  // zusammenbau/zusammenbau.js
+initEvents();    // ereignisse/ereignisse.js – Spawn-Gebiete, Wellen, Raids
 initMapView();   // karte/karte.js – Planer
 initWorldMap();  // karte/bild.js – Kartenbild aus IndexedDB
 initSettings();  // kern/einstellungen.js – Einstellungsfenster

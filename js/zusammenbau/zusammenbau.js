@@ -3,14 +3,14 @@
 /* =====================================================================
  * Bereich Zusammenbau
  *
- * Links: Datapack-Einstellungen · Mitte: Loot-Stellen, Spawn-Gebiete, Ablauf (je ein Abschnitt,
+ * Links: Datapack-Einstellungen · Mitte: Loot-Stellen, Ablauf und Verweise auf Karte und Ereignisse (je ein Abschnitt,
  * siehe ASSEMBLY_SECTIONS) · Rechts: Prüfung vor dem Export, Dateien, Download als ZIP.
  * Nutzt Bausteine aus loot/loot.js (h, field, textInput …) und kern/projekt.js / datapack/datapack.js.
  * ===================================================================== */
 
 // Abschnitte der Mitte: { key, render() → Element } – weitere Teile tragen sich hier ein
 const ASSEMBLY_SECTIONS = [];
-const asmOpen = new Set(['loot', 'gebiete', 'ablauf']);
+const asmOpen = new Set(['loot', 'ablauf']);
 
 const asmChanged = debounce(() => { saveState(); renderAsmOutput(); }, 150);
 
@@ -112,6 +112,16 @@ ASSEMBLY_SECTIONS.push({ key: 'karte', order: 0, render: () => {
             h('div', { style: 'flex:1' }, h('b', null, tr('Karte')),
                 h('div', { class: 'hint' }, tr`Gebiete zeichnen, Loot-Stellen auf der Karte zuordnen und die Runde planen · ${visibleSpots().length} Loot-Stellen, ${w.gebiete.length} Gebiete, ${(w.planung || []).length} Notizen/Zonen/Wege`)),
             h('button', { class: 'btn btn-accent', onclick: () => showView('map') }, tr('Karte öffnen →'))));
+} });
+
+// Spawn-Gebiete haben einen eigenen Tab (Ereignisse) – hier nur der Weg dorthin
+ASSEMBLY_SECTIONS.push({ key: 'gebiete', order: 2, render: () => {
+    const list = state.welt.gebiete;
+    return h('div', { class: 'esec map-link' },
+        h('div', { class: 'map-link-in' }, icon('spawner', { eager: true }),
+            h('div', { style: 'flex:1' }, h('b', null, tr('Ereignisse: Spawn-Gebiete & Wellen')),
+                h('div', { class: 'hint' }, list.length ? list.map(g => `${g.name || g.id} (${gebietSummary(g)})`).join(' · ') : tr('Noch keine – Burg-Verteidigung, Dorf-Raid, Hinterhalt …'))),
+            h('button', { class: 'btn btn-accent', onclick: () => showView('events') }, tr('Ereignisse öffnen →'))));
 } });
 
 function initAssembly() {

@@ -20,6 +20,7 @@
             <button class="tab" role="tab" data-view="loot" id="tab-loot"><span class="tab-icon" id="tab-icon-loot"></span>Loot-Tables</button>
             <button class="tab" role="tab" data-view="mob" id="tab-mob"><span class="tab-icon" id="tab-icon-mob"></span>Mobs</button>
             <button class="tab" role="tab" data-view="blocks" id="tab-blocks"><span class="tab-icon" id="tab-icon-blocks"></span>Bausteine</button>
+            <button class="tab" role="tab" data-view="events" id="tab-events"><span class="tab-icon" id="tab-icon-events"></span>Ereignisse</button>
             <button class="tab" role="tab" data-view="map" id="tab-map"><span class="tab-icon" id="tab-icon-map"></span>Karte</button>
             <button class="tab" role="tab" data-view="assembly" id="tab-assembly"><span class="tab-icon" id="tab-icon-assembly"></span>Zusammenbau</button>
         </nav>
@@ -110,6 +111,19 @@
         </main>
     </section>
 
+    <!-- ============ Ereignisse (Spawn-Gebiete, Wellen, Raids) ============ -->
+    <section class="view" id="view-events" hidden>
+        <div class="toolbar">
+            <div class="toolbar-title">Ereignisse: Mob-Spawns und Raids</div>
+            <div class="toolbar-actions"></div>
+        </div>
+        <main class="layout blocks-layout">
+            <aside class="panel blocks-list" id="events-list"></aside>
+            <section class="blocks-editor" id="events-editor"></section>
+            <aside class="panel output blocks-output" id="events-output"></aside>
+        </main>
+    </section>
+
     <!-- ============ Karte (Planer) ============ -->
     <section class="view" id="view-map" hidden>
         <div class="toolbar">
@@ -164,8 +178,9 @@
     <script src="js/bausteine/bausteine.js"></script>
     <script src="js/zusammenbau/zusammenbau.js"></script>
     <script src="js/zusammenbau/loot.js"></script>
-    <script src="js/zusammenbau/gebiete.js"></script>
     <script src="js/zusammenbau/ablauf.js"></script>
+    <script src="js/ereignisse/ereignisse.js"></script>
+    <script src="js/ereignisse/werkzeuge.js"></script>
     <script src="js/karte/bild.js"></script>
     <script src="js/karte/karte.js"></script>
     <script src="js/kern/einstellungen.js"></script>

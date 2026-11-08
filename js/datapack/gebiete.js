@@ -15,6 +15,9 @@
  *   P/fertig           nach der letzten Welle: Belohnung, Abkühlzeit
  *   P/zuruecksetzen    Mobs entfernen, Wellen von vorn
  *
+ * Mobs einer Welle: eigene Vorlagen (mobs/<vorlage>) oder normale Mobs (mobs/vanilla/<id>, Tags mob_vanilla, mob_vanilla_<id>)
+ * Raid-Anzeige: Bossbar <ns>:g_<id> mit Welle und verbleibenden Mobs, nur für Spieler im Auslöse-Bereich
+ * Auslöser „Glocke“: Statistik minecraft.custom:minecraft.bell_ring im Scoreboard <ns>.glocke
  * Tags: gebiet_<id>, welle_<id>_<k> (dazu die Event-Tags der Mob-Vorlagen)
  * Zustand im Scoreboard: #g.<id>.status 0 = bereit, 1 = läuft, 2 = fertig · #g.<id>.w<k> 0 = nicht gestartet,
  * 1 = spawnt, 2 = alle da, 3 = besiegt
@@ -26,9 +29,12 @@ const TRIGGERS = [
     ['zeit', tr('Zeitpunkt in der Runde')],
     ['ereignis', tr('Ereignis (Welle besiegt)')],
     ['takt', tr('Dauernd im Takt')],
+    ['glocke', tr('Spieler läutet eine Glocke im Bereich')],
     ['knopf', tr('Nur per Knopf / Befehl')]
 ];
 const NEXT_WAVE = [['alle_tot', tr('wenn alle Mobs tot sind')], ['rest', tr('wenn nur noch X übrig sind')], ['zeit', tr('nach Zeit')]];
+const BOSSBAR_COLORS = [['red', tr('Rot')], ['yellow', tr('Gelb')], ['green', tr('Grün')], ['blue', tr('Blau')], ['purple', tr('Violett')], ['pink', tr('Pink')], ['white', tr('Weiß')]];
+const BOSSBAR_STYLES = [['progress', tr('durchgehend')], ['notched_6', tr('6 Abschnitte')], ['notched_10', tr('10 Abschnitte')], ['notched_12', tr('12 Abschnitte')], ['notched_20', tr('20 Abschnitte')]];
 const REWARDS = [
     ['', tr('Keine')],
     ['kategorie', tr('Loot-Kategorie nachfüllen')],
@@ -55,13 +61,18 @@ function newGebiet(name = '') {
         },
         wellen: [newWelle()],
         belohnung: { art: '', kategorie: '', lootTable: { mode: 'library', value: '' }, pos: { x: '', y: '', z: '' }, facing: 'north' },
-        grenzen: { max: 8, abstand: 6, reset: true, resetNach: 30 }
+        grenzen: { max: 8, abstand: 6, reset: true, resetNach: 30 },
+        anzeige: { an: false, farbe: 'red', stil: 'progress', titel: { de: '', en: '' } }
     };
 }
 
 function hydrateGebiet(g) {
     const out = withDefaults(newGebiet(), g);
-    out.wellen = (Array.isArray(g.wellen) ? g.wellen : []).map(w => withDefaults(newWelle(), w));
+    out.wellen = (Array.isArray(g.wellen) ? g.wellen : []).map(w => {
+        const nw = withDefaults(newWelle(), w);
+        nw.mobs = (nw.mobs || []).map(x => ({ mob: x.mob || '', vanilla: x.vanilla || '', variante: x.variante || '', anzahl: x.anzahl ?? 1 }));
+        return nw;
+    });
     out.punkte = (Array.isArray(g.punkte) ? g.punkte : []).map(p => ({ x: p.x, y: p.y, z: p.z }));
     return out;
 }
@@ -132,6 +143,12 @@ function checkGebiet(g, problems) {
     g.wellen.forEach((w, i) => {
         if (!w.mobs.length || !wellenMobCount(w)) err(tr`Welle ${i + 1} hat keine Mobs.`);
         for (const x of w.mobs) {
+            if (x.vanilla) {
+                const md = MOB_BY_ID.get(x.vanilla);
+                if (!md) err(tr`Welle ${i + 1}: Den Mob „${x.vanilla}“ gibt es nicht.`);
+                else if (!mobAvailable(md)) err(tr`Welle ${i + 1}: ${md.de} gibt es in ${versionLabel()} nicht.`);
+                continue;
+            }
             const e = mobEntryById(x.mob);
             if (!e) { err(tr`Welle ${i + 1}: Die Mob-Vorlage „${x.mob || '?'}“ gibt es nicht (mehr).`); continue; }
             if (x.variante && !e.varianten.some(v => v.id === x.variante)) err(tr`Welle ${i + 1}: ${mobEntryLabel(e)} hat keine Variante „${x.variante}“.`);
@@ -172,6 +189,21 @@ DATAPACK_PARTS.push(rt => {
         checkGebiet(g, rt.problems);
         if (rt.problems.filter(p => p[0] === 'err').length > before) continue;   // fehlerhafte Gebiete nicht erzeugen
         writeGebiet(rt, g);
+    }
+    // normale Mobs: eine Funktion je Mob-Art, mit denselben Event-Tags wie die Vorlagen
+    const vanilla = new Set(gebiete.flatMap(g => g.wellen.flatMap(w => w.mobs.filter(x => x.vanilla).map(x => x.vanilla))));
+    if (vanilla.size && state.mobs.some(e => e.id === 'vanilla')) rt.problems.push(['err', tr('Eine Mob-Vorlage heißt „vanilla“ – diese ID ist für normale Mobs reserviert. Benenne die Vorlage um.')]);
+    for (const id of vanilla) {
+        if (!MOB_BY_ID.has(id)) continue;
+        rt.add(fnPath(`mobs/vanilla/${id}`), fnHeader(tr`Normaler Mob ${id} (für Wellen)`) + fnBody([
+            `summon minecraft:${id} ~ ~ ~ {Tags:[${[evTag.base(), evTag.mob(), 'mob_vanilla', 'mob_vanilla_' + id, evTag.neu()].map(q).join(',')}],PersistenceRequired:1b,CanPickUpLoot:0b}`
+        ]));
+    }
+    // Glocke läuten: Statistik zählen, nach allen Gebieten zurücksetzen
+    if (gebiete.some(g => g.ausloeser.art === 'glocke')) {
+        rt.hook.objectives.push(`scoreboard objectives add ${dpObj('glocke')} minecraft.custom:minecraft.bell_ring`);
+        rt.hook.los.push(`scoreboard players reset * ${dpObj('glocke')}`);
+        rt.hook.takt.push(`scoreboard players reset * ${dpObj('glocke')}`);
     }
     if (gebiete.length) {
         const maxAll = Math.max(1, Math.round(num(state.welt.maxMobs, 60)));
@@ -222,6 +254,13 @@ function writeGebiet(rt, g) {
         rt.hook.stop.push(`execute in ${dim} run data remove block ${bpos} lock`);
     }
     if (b.art === 'truhe_setzen') rt.hook.stop.push(`execute in ${dim} if block ${bpos} minecraft:chest run setblock ${bpos} minecraft:air`);
+    // Raid-Anzeige (Bossbar)
+    const bb = g.anzeige.an ? `${ns}:g_${id}` : null;
+    const bbName = pick(g.anzeige.titel) || g.name || id;
+    if (bb) {
+        los.push(`bossbar remove ${bb}`, `bossbar add ${bb} ${textComp(bbName)}`, `bossbar set ${bb} color ${g.anzeige.farbe || 'red'}`, `bossbar set ${bb} style ${g.anzeige.stil || 'progress'}`, `bossbar set ${bb} visible false`);
+        rt.hook.stop.push(`bossbar remove ${bb}`);
+    }
     rt.hook.los.push(...los);
     rt.hook.takt.push(call('pruefen'));
 
@@ -233,6 +272,7 @@ function writeGebiet(rt, g) {
     if (a.art === 'betreten') pr.push(`execute if score ${s('status')} matches 0 if score ${s('da')} matches 1.. run ${call('ausloesen')}`);
     if (a.art === 'naehe') pr.push(`execute if score ${s('status')} matches 0 in ${dim} positioned ${N(a.punkt.x) + 0.5} ${N(a.punkt.y)} ${N(a.punkt.z) + 0.5} if entity @a[distance=..${Math.max(1, Math.round(num(a.radius, 16)))},gamemode=!spectator] run ${call('ausloesen')}`);
     if (a.art === 'zeit') pr.push(`execute if score ${s('status')} matches 0 if score ${s('aus')} matches 0 if score ${sc('zeit')} matches ${T(a.zeit)}.. run ${call('ausloesen')}`);
+    if (a.art === 'glocke') pr.push(`execute if score ${s('status')} matches 0 in ${dim} if entity ${boxSelector(tb, `,scores={${dpObj('glocke')}=1..}`)} run ${call('ausloesen')}`);
     if (takt) {
         const period = Math.max(TAKT, T(a.takt));
         pr.push(`execute if score ${s('da')} matches 1.. run scoreboard players add ${s('tk')} ${TAKT}`,
@@ -254,10 +294,16 @@ function writeGebiet(rt, g) {
             `execute if score ${s('da')} matches 1.. run scoreboard players set ${s('leer')} 0`,
             `execute if score ${s('leer')} matches ${after}.. run ${call('zuruecksetzen')}`);
     }
+    if (bb) {
+        // nur sichtbar, solange Wellen laufen – für alle Spieler im Bereich
+        pr.push(`execute if score ${s('status')} matches 1 in ${dim} run bossbar set ${bb} players ${inBox}`,
+            `execute unless score ${s('status')} matches 1 run bossbar set ${bb} players`);
+    }
     add('pruefen', tr('Prüfung im Takt'), pr);
 
     // ---------- Bereit / Zurücksetzen ----------
     add('bereit', tr('Wellen auf Anfang (ohne Mobs zu entfernen)'), [
+        bb ? `bossbar set ${bb} visible false` : null,
         `scoreboard players set ${s('status')} 0`,
         `scoreboard players set ${s('welle')} 0`,
         `scoreboard players set ${s('leer')} 0`,
@@ -316,6 +362,8 @@ function writeGebiet(rt, g) {
             `scoreboard players set ${sw('c')} ${T(w.verzoegerung)}`,
             `scoreboard players set ${sw('weiter')} 0`,
             k > 1 && !takt ? `scoreboard players set ${s('w' + (k - 1) + '.weiter')} 1` : null,
+            bb ? [`bossbar set ${bb} name [${textComp(bbName)},${textComp(L(` – Welle ${k}/${K}`, ` – Wave ${k}/${K}`), 'gray')}]`,
+                `bossbar set ${bb} max ${Math.max(1, total)}`, `bossbar set ${bb} value ${Math.max(1, total)}`, `bossbar set ${bb} visible true`] : null,
             ansage
         ]);
         // Spawnen: alle `abstand` Sekunden ein Mob (0 = alle auf einmal), solange Platz ist
@@ -342,9 +390,13 @@ function writeGebiet(rt, g) {
         for (const x of w.mobs) {
             const n = Math.max(0, Math.round(num(x.anzahl, 0)));
             if (!n) continue;
-            const e = mobEntryById(x.mob);
-            const v = x.variante ? e.varianten.find(vv => vv.id === x.variante) : null;
-            mobLines.push(`execute if score ${sw('n')} matches ${from}..${from + n - 1} run function ${mobFnId(e, v)}`);
+            let fn;
+            if (x.vanilla) fn = fnId(`mobs/vanilla/${x.vanilla}`);
+            else {
+                const e = mobEntryById(x.mob);
+                fn = mobFnId(e, x.variante ? e.varianten.find(vv => vv.id === x.variante) : null);
+            }
+            mobLines.push(`execute if score ${sw('n')} matches ${from}..${from + n - 1} run function ${fn}`);
             from += n;
         }
         add(`w${k}/mob`, tr`Welle ${k}: nächsten Mob hier beschwören und markieren`, [
@@ -362,6 +414,9 @@ function writeGebiet(rt, g) {
         const pr2 = [
             `scoreboard players add ${sw('t')} ${TAKT}`,
             `execute store result score ${sc('lw')} if entity @e[tag=${W(k)},tag=${ns}_mob]`,
+            // Bossbar: noch nicht erschienene + lebende Mobs der laufenden Welle
+            bb ? [`scoreboard players set ${sc('bb')} ${total}`, `scoreboard players operation ${sc('bb')} -= ${sw('n')}`, `scoreboard players operation ${sc('bb')} += ${sc('lw')}`,
+                `execute if score ${s('welle')} matches ${k} store result bossbar ${bb} value run scoreboard players get ${sc('bb')}`] : null,
             `execute if score ${sw()} matches 2 if score ${sc('lw')} matches 0 run return run ${call(`w${k}/besiegt`)}`
         ];
         if (!last && !takt) {
@@ -433,6 +488,7 @@ function writeGebiet(rt, g) {
     if (!takt) {
         add('fertig', tr('Alle Wellen geschafft: Belohnung, Abkühlzeit'), [
             `scoreboard players set ${s('status')} 2`,
+            bb ? [`bossbar set ${bb} players`, `bossbar set ${bb} visible false`] : null,
             a.wiederholen ? `scoreboard players set ${s('abk')} ${Math.max(TAKT, T(a.abkuehlung))}` : null,
             reward
         ]);

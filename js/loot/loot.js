@@ -27,8 +27,20 @@ const vanillaDataUrl = () => `https://raw.githubusercontent.com/misode/mcmeta/${
 const TABLE_TYPES = [
     { id: 'chest', label: tr('Truhe / Behälter'), icon: 'chest', folder: 'chests', ctx: ['origin', 'this'],
       desc: tr('Inhalt von Truhen, Fässern, Spendern usw. Wird beim ersten Öffnen erzeugt.') },
-    { id: 'display', label: tr('Regal / Rahmen / Topf'), icon: 'oak_shelf', folder: 'display', ctx: ['origin', 'this'],
-      desc: tr('Füllt Regale (3 Plätze), gemeißelte Bücherregale (6 Bücher), Item-Rahmen und Deko-Töpfe per Befehl. Wird als Truhen-Loot-Table exportiert.') },
+    { id: 'shelf', label: tr('Regal'), icon: 'oak_shelf', folder: 'shelves', ctx: ['origin', 'this'],
+      desc: tr('Regale mit 3 Plätzen, befüllt per Befehl. Mehr als 3 Items fallen weg.') },
+    { id: 'bookshelf', label: tr('Bücherregal'), icon: 'chiseled_bookshelf', folder: 'bookshelves', ctx: ['origin', 'this'],
+      desc: tr('Gemeißelte Bücherregale mit 6 Plätzen – nur Bücher bleiben darin.') },
+    { id: 'frame', label: tr('Item-Rahmen'), icon: 'item_frame', folder: 'item_frames', ctx: ['origin', 'this'],
+      desc: tr('Ein Item-Rahmen zeigt genau ein Item – nur das erste zählt.') },
+    { id: 'pot', label: tr('Deko-Topf'), icon: 'decorated_pot', folder: 'pots', ctx: ['origin', 'this'],
+      desc: tr('Ein Deko-Topf fasst einen Stapel. Zerbricht man ihn, fällt der Inhalt heraus.') },
+    { id: 'furnace', label: tr('Ofen'), icon: 'furnace', folder: 'furnaces', ctx: ['origin', 'this'],
+      desc: tr('Ofen, Schmelzofen, Räucherofen: Jeder Pool füllt einen Platz – Zutat, Brennstoff oder Ergebnis. Mit Zutat und Brennstoff fängt der Ofen an zu schmelzen.') },
+    { id: 'brewing', label: tr('Braustand'), icon: 'brewing_stand', folder: 'brewing_stands', ctx: ['origin', 'this'],
+      desc: tr('Bis zu 3 Tränke oder Flaschen, eine Zutat und Lohenstaub. Jedes Item kommt in seinen Platz, was nirgends passt, fällt weg.') },
+    { id: 'campfire', label: tr('Lagerfeuer'), icon: 'campfire', folder: 'campfires', ctx: ['origin', 'this'],
+      desc: tr('Bis zu 4 Items liegen auf dem Feuer. Brennt es, wird rohes Essen gebraten und alles springt nach der Garzeit heraus; ist es aus, bleiben die Items liegen.') },
     { id: 'entity', label: tr('Mob-Drops'), icon: 'zombie_head', folder: 'entities', ctx: ['origin', 'this', 'mob', 'attacker', 'player_kill'],
       desc: tr('Was ein Mob beim Tod fallen lässt. Plünderung, "von Spieler getötet" usw. verfügbar.') },
     { id: 'block', label: tr('Block-Drops'), icon: 'diamond_pickaxe', folder: 'blocks', ctx: ['origin', 'tool', 'explosion'],
@@ -49,6 +61,18 @@ const TABLE_TYPES = [
       desc: tr('Für /loot-Befehle und eigene Zwecke. Alle Bedingungen erlaubt, aber nicht jede ist überall sinnvoll.') }
 ];
 const TYPE_BY_ID = new Map(TABLE_TYPES.map(t => [t.id, t]));
+// Typen, die per Befehl in Blöcke/Rahmen kommen – exportiert als Truhen-Loot-Table (/loot … nutzt den Truhen-Kontext)
+const CONTAINER_TYPES = new Set(['chest', 'shelf', 'bookshelf', 'frame', 'pot', 'furnace', 'brewing', 'campfire']);
+// Ofen: jeder Pool füllt einen Platz (Index = container.N)
+const FURNACE_SLOTS = [['zutat', tr('Zutat')], ['brennstoff', tr('Brennstoff')], ['ergebnis', tr('Ergebnis')]];
+const poolSlot = p => (FURNACE_SLOTS.some(([k]) => k === p.platz) ? p.platz : 'ergebnis');
+const SHELF_BOOKS = new Set(['book', 'writable_book', 'written_book', 'enchanted_book', 'knowledge_book']);
+// Was in einen Braustand passt: Flaschen/Tränke (3 Plätze), Brau-Zutaten (1), Lohenstaub (Brennstoff)
+const BREWING_FITS = new Set(['potion', 'splash_potion', 'lingering_potion', 'glass_bottle', 'blaze_powder', 'nether_wart', 'redstone', 'glowstone_dust',
+    'fermented_spider_eye', 'gunpowder', 'dragon_breath', 'sugar', 'rabbit_foot', 'glistering_melon_slice', 'spider_eye', 'pufferfish', 'magma_cream',
+    'golden_carrot', 'ghast_tear', 'turtle_helmet', 'phantom_membrane', 'breeze_rod', 'slime_block', 'stone', 'cobweb']);
+// Alte Projekte: Typ „Regal / Rahmen / Topf“ (display) gibt es nicht mehr – beim Laden umgestellt, Namen für den Hinweis
+const migratedDisplay = [];
 // Typen, die es nur in Vanilla gibt – beim Import auf etwas Passendes abbilden
 const TYPE_ALIASES = { block_interact: 'block', entity_interact: 'shearing', vault: 'chest' };
 
@@ -216,6 +240,10 @@ const ICON_SOURCES = [
     (id, tex) => tex ? `${ASSETS}/textures/${tex}.png` : null,
     (id) => `${ASSETS}/textures/block/${id}.png`
 ];
+// Eigene Bilder für Items, die keine Quelle oben hat (der Deko-Topf ist im Spiel ein 3D-Modell)
+const ICON_SVG = {
+    decorated_pot: "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' shape-rendering='crispEdges'><rect x='6' y='1' width='1' height='1' fill='#3b2418'/><rect x='7' y='1' width='1' height='1' fill='#3b2418'/><rect x='8' y='1' width='1' height='1' fill='#3b2418'/><rect x='9' y='1' width='1' height='1' fill='#3b2418'/><rect x='6' y='2' width='1' height='1' fill='#5a2c19'/><rect x='7' y='2' width='1' height='1' fill='#b5683f'/><rect x='8' y='2' width='1' height='1' fill='#b5683f'/><rect x='9' y='2' width='1' height='1' fill='#5a2c19'/><rect x='5' y='3' width='1' height='1' fill='#7c3f24'/><rect x='6' y='3' width='1' height='1' fill='#b5683f'/><rect x='7' y='3' width='1' height='1' fill='#b5683f'/><rect x='8' y='3' width='1' height='1' fill='#b5683f'/><rect x='9' y='3' width='1' height='1' fill='#b5683f'/><rect x='10' y='3' width='1' height='1' fill='#7c3f24'/><rect x='5' y='4' width='1' height='1' fill='#7c3f24'/><rect x='6' y='4' width='1' height='1' fill='#7c3f24'/><rect x='7' y='4' width='1' height='1' fill='#7c3f24'/><rect x='8' y='4' width='1' height='1' fill='#7c3f24'/><rect x='9' y='4' width='1' height='1' fill='#7c3f24'/><rect x='10' y='4' width='1' height='1' fill='#7c3f24'/><rect x='4' y='5' width='1' height='1' fill='#7c3f24'/><rect x='5' y='5' width='1' height='1' fill='#b5683f'/><rect x='6' y='5' width='1' height='1' fill='#b5683f'/><rect x='7' y='5' width='1' height='1' fill='#b5683f'/><rect x='8' y='5' width='1' height='1' fill='#b5683f'/><rect x='9' y='5' width='1' height='1' fill='#b5683f'/><rect x='10' y='5' width='1' height='1' fill='#b5683f'/><rect x='11' y='5' width='1' height='1' fill='#7c3f24'/><rect x='3' y='6' width='1' height='1' fill='#7c3f24'/><rect x='4' y='6' width='1' height='1' fill='#b5683f'/><rect x='5' y='6' width='1' height='1' fill='#b5683f'/><rect x='6' y='6' width='1' height='1' fill='#b5683f'/><rect x='7' y='6' width='1' height='1' fill='#d9935f'/><rect x='8' y='6' width='1' height='1' fill='#d9935f'/><rect x='9' y='6' width='1' height='1' fill='#b5683f'/><rect x='10' y='6' width='1' height='1' fill='#b5683f'/><rect x='11' y='6' width='1' height='1' fill='#b5683f'/><rect x='12' y='6' width='1' height='1' fill='#7c3f24'/><rect x='3' y='7' width='1' height='1' fill='#7c3f24'/><rect x='4' y='7' width='1' height='1' fill='#b5683f'/><rect x='5' y='7' width='1' height='1' fill='#b5683f'/><rect x='6' y='7' width='1' height='1' fill='#d9935f'/><rect x='7' y='7' width='1' height='1' fill='#5a2c19'/><rect x='8' y='7' width='1' height='1' fill='#5a2c19'/><rect x='9' y='7' width='1' height='1' fill='#d9935f'/><rect x='10' y='7' width='1' height='1' fill='#b5683f'/><rect x='11' y='7' width='1' height='1' fill='#b5683f'/><rect x='12' y='7' width='1' height='1' fill='#7c3f24'/><rect x='3' y='8' width='1' height='1' fill='#7c3f24'/><rect x='4' y='8' width='1' height='1' fill='#b5683f'/><rect x='5' y='8' width='1' height='1' fill='#b5683f'/><rect x='6' y='8' width='1' height='1' fill='#d9935f'/><rect x='7' y='8' width='1' height='1' fill='#5a2c19'/><rect x='8' y='8' width='1' height='1' fill='#5a2c19'/><rect x='9' y='8' width='1' height='1' fill='#d9935f'/><rect x='10' y='8' width='1' height='1' fill='#b5683f'/><rect x='11' y='8' width='1' height='1' fill='#b5683f'/><rect x='12' y='8' width='1' height='1' fill='#7c3f24'/><rect x='3' y='9' width='1' height='1' fill='#7c3f24'/><rect x='4' y='9' width='1' height='1' fill='#b5683f'/><rect x='5' y='9' width='1' height='1' fill='#b5683f'/><rect x='6' y='9' width='1' height='1' fill='#b5683f'/><rect x='7' y='9' width='1' height='1' fill='#d9935f'/><rect x='8' y='9' width='1' height='1' fill='#d9935f'/><rect x='9' y='9' width='1' height='1' fill='#b5683f'/><rect x='10' y='9' width='1' height='1' fill='#b5683f'/><rect x='11' y='9' width='1' height='1' fill='#b5683f'/><rect x='12' y='9' width='1' height='1' fill='#7c3f24'/><rect x='3' y='10' width='1' height='1' fill='#7c3f24'/><rect x='4' y='10' width='1' height='1' fill='#b5683f'/><rect x='5' y='10' width='1' height='1' fill='#b5683f'/><rect x='6' y='10' width='1' height='1' fill='#b5683f'/><rect x='7' y='10' width='1' height='1' fill='#b5683f'/><rect x='8' y='10' width='1' height='1' fill='#b5683f'/><rect x='9' y='10' width='1' height='1' fill='#b5683f'/><rect x='10' y='10' width='1' height='1' fill='#b5683f'/><rect x='11' y='10' width='1' height='1' fill='#b5683f'/><rect x='12' y='10' width='1' height='1' fill='#7c3f24'/><rect x='4' y='11' width='1' height='1' fill='#7c3f24'/><rect x='5' y='11' width='1' height='1' fill='#b5683f'/><rect x='6' y='11' width='1' height='1' fill='#b5683f'/><rect x='7' y='11' width='1' height='1' fill='#b5683f'/><rect x='8' y='11' width='1' height='1' fill='#b5683f'/><rect x='9' y='11' width='1' height='1' fill='#b5683f'/><rect x='10' y='11' width='1' height='1' fill='#b5683f'/><rect x='11' y='11' width='1' height='1' fill='#7c3f24'/><rect x='4' y='12' width='1' height='1' fill='#7c3f24'/><rect x='5' y='12' width='1' height='1' fill='#7c3f24'/><rect x='6' y='12' width='1' height='1' fill='#7c3f24'/><rect x='7' y='12' width='1' height='1' fill='#7c3f24'/><rect x='8' y='12' width='1' height='1' fill='#7c3f24'/><rect x='9' y='12' width='1' height='1' fill='#7c3f24'/><rect x='10' y='12' width='1' height='1' fill='#7c3f24'/><rect x='11' y='12' width='1' height='1' fill='#7c3f24'/><rect x='5' y='13' width='1' height='1' fill='#7c3f24'/><rect x='6' y='13' width='1' height='1' fill='#7c3f24'/><rect x='7' y='13' width='1' height='1' fill='#7c3f24'/><rect x='8' y='13' width='1' height='1' fill='#7c3f24'/><rect x='9' y='13' width='1' height='1' fill='#7c3f24'/><rect x='10' y='13' width='1' height='1' fill='#7c3f24'/></svg>"
+};
 let iconIdx = {};
 try { iconIdx = JSON.parse(localStorage.getItem('lootbuilder.icons.v2') || '{}'); } catch { /* egal */ }
 const saveIconIdx = debounce(() => {
@@ -230,6 +258,10 @@ function icon(id, opts = {}) {
         wrap.classList.add('ph');
         wrap.replaceChildren(id.split('_').map(s => s[0]).join('').slice(0, 3));
     };
+    if (ICON_SVG[id]) {
+        wrap.append(h('img', { alt: '', draggable: 'false', src: 'data:image/svg+xml,' + encodeURIComponent(ICON_SVG[id]) }));
+        return wrap;
+    }
     let i = iconIdx[id] ?? 0;
     if (!id || i >= ICON_SOURCES.length) { placeholder(); return wrap; }
     const img = h('img', { alt: '', draggable: 'false', loading: opts.eager ? 'eager' : 'lazy' });
@@ -306,13 +338,14 @@ function newEntry(kind = 'item', name = '') {
 }
 
 function newPool() {
-    return { id: uid(), rolls: { min: 1, max: 1 }, bonusRolls: 0, entries: [], conditions: [], condMode: 'all', open: true };
+    return { id: uid(), rolls: { min: 1, max: 1 }, bonusRolls: 0, entries: [], conditions: [], condMode: 'all', open: true, platz: '' };
 }
 
 function newTable() {
     return {
         // namespace leer = Namespace des Projekts (Datapack-Einstellungen)
-        id: uid(), namespace: '', path: tr('chests/meine_truhe'), type: 'chest', randomSequence: true, pools: [newPool()] };
+        id: uid(), namespace: '', path: tr('chests/meine_truhe'), type: 'chest', randomSequence: true, pools: [newPool()],
+        garzeit: 30 };   // nur Lagerfeuer: Sekunden, bis ein Item herausspringt
 }
 
 // Fehlende Felder (z. B. aus älteren Speicherständen) mit Standardwerten auffüllen
@@ -336,9 +369,29 @@ function hydrate(table) {
         pool.entries.forEach(e => { e.conditions = e.conditions.map(hydrateCond); });
         return pool;
     });
+    if (t.type === 'display') {
+        const items = t.pools.flatMap(p => p.entries).filter(e => e.kind === 'item');
+        t.type = items.length && items.every(e => SHELF_BOOKS.has(strip(e.name))) ? 'bookshelf' : 'shelf';
+        migratedDisplay.push(`${t.path} → ${TYPE_BY_ID.get(t.type).label}`);
+    }
     if (!TYPE_BY_ID.has(t.type)) t.type = 'generic';
     if (!table?.id) t.id = uid();
     return t;
+}
+
+// Hinweis nach dem Laden: welche alten „Regal / Rahmen / Topf“-Tables umgestellt wurden
+function noteMigratedDisplay() {
+    if (!migratedDisplay.length) return;
+    const list = migratedDisplay.splice(0);
+    saveState();
+    const m = openModal({
+        title: tr('Loot-Table-Typen umgestellt'),
+        body: h('div', null,
+            h('p', null, tr('Den Typ „Regal / Rahmen / Topf“ gibt es nicht mehr – Regal, Bücherregal, Item-Rahmen und Deko-Topf sind jetzt eigene Typen. Diese Loot-Tables wurden nach ihrem Inhalt umgestellt (nur Bücher → Bücherregal, sonst Regal):')),
+            h('ul', null, list.map(x => h('li', { class: 'mono' }, x))),
+            h('p', { class: 'hint' }, tr('Ist einer davon eigentlich für Item-Rahmen oder Töpfe gedacht, stell den Typ links unter „Wofür ist die Loot-Table?“ um.'))),
+        foot: h('button', { class: 'btn btn-primary', onclick: () => m.close() }, tr('Verstanden'))
+    });
 }
 
 function hydrateCond(c) {
@@ -748,6 +801,8 @@ function renderSettings() {
         }, icon(tt.icon, { eager: true }), tt.label))),
         h('div', { class: 'hint explain-inline', style: 'margin:-6px 0 6px' }, typeDef.desc),
         typeof tableFitsLabel === 'function' ? h('div', { class: 'hint fits-line', style: 'margin:0 0 14px' }, h('b', null, tr('Passt zu: ')), tableFitsLabel(t)) : null,
+        t.type === 'campfire' ? field(tr('Garzeit (Sekunden)'), numInput(t, 'garzeit', { min: 1, step: 1, width: 90, ch: () => { changed(); renderPoolsSoon(); } }),
+            tr('So lange liegt jedes Item auf dem brennenden Feuer, dann springt es heraus. Vanilla: 30')) : null,
 
         h('div', { class: 'field' },
             h('label', null, tr('Namespace'), infoBtn(HELP.namespace, tr('Namespace'))),
@@ -856,17 +911,30 @@ function esc(s) {
 function usageBlock(id) {
     const t = T();
     const cmds = [];
-    if (t.type === 'display') {
+    if (t.type === 'shelf') {
         cmds.push([tr('Regal füllen (Koordinaten des Regals statt ~ ~ ~)'), `/loot replace block ~ ~ ~ container.0 3 loot ${id}`]);
-        cmds.push([tr('Nächsten Item-Rahmen füllen'), `/loot replace entity @e[type=item_frame,distance=..4,sort=nearest,limit=1] contents loot ${id}`]);
-        cmds.push([tr('Nächsten leuchtenden Item-Rahmen füllen'), `/loot replace entity @e[type=glow_item_frame,distance=..4,sort=nearest,limit=1] contents loot ${id}`]);
-        cmds.push([tr('Deko-Topf setzen (füllt sich selbst beim Zerbrechen)'), `/setblock ~ ~ ~ decorated_pot{LootTable:"${id}"}`]);
-        cmds.push([tr('Gemeißeltes Bücherregal zufällig füllen (nur Bücher landen darin)'), `/loot replace block ~ ~ ~ container.0 6 loot ${id}`]);
         cmds.push([tr('Viele Regale: einmalig einen Marker ins Regal setzen …'), `/summon marker ~ ~ ~ {Tags:["loot_regal"]}`]);
         cmds.push([tr('… dann alle markierten Regale auf einmal (neu) füllen'), `/execute at @e[type=marker,tag=loot_regal] run loot replace block ~ ~ ~ container.0 3 loot ${id}`]);
+    }
+    if (t.type === 'bookshelf') {
+        cmds.push([tr('Gemeißeltes Bücherregal zufällig füllen (nur Bücher landen darin)'), `/loot replace block ~ ~ ~ container.0 6 loot ${id}`]);
+    }
+    if (t.type === 'frame') {
+        cmds.push([tr('Nächsten Item-Rahmen füllen'), `/loot replace entity @e[type=item_frame,distance=..4,sort=nearest,limit=1] contents loot ${id}`]);
+        cmds.push([tr('Nächsten leuchtenden Item-Rahmen füllen'), `/loot replace entity @e[type=glow_item_frame,distance=..4,sort=nearest,limit=1] contents loot ${id}`]);
         cmds.push([tr('Viele Rahmen: nächsten Rahmen markieren …'), `/tag @e[type=item_frame,distance=..4,sort=nearest,limit=1] add loot_rahmen`]);
         cmds.push([tr('… dann alle markierten Rahmen (neu) füllen'), `/execute as @e[type=item_frame,tag=loot_rahmen] run loot replace entity @s contents loot ${id}`]);
     }
+    if (t.type === 'pot') {
+        cmds.push([tr('Deko-Topf füllen'), `/loot replace block ~ ~ ~ container.0 1 loot ${id}`]);
+        cmds.push([tr('Deko-Topf setzen (füllt sich selbst beim Zerbrechen)'), `/setblock ~ ~ ~ decorated_pot{LootTable:"${id}"}`]);
+    }
+    if (t.type === 'brewing') {
+        cmds.push([tr('Braustand füllen (jedes Item in seinen Platz)'), `/loot insert ~ ~ ~ loot ${id}`]);
+    }
+    // Öfen und Lagerfeuer lassen sich nicht mit einem einzelnen /loot-Befehl richtig füllen
+    const note = { furnace: tr('Öfen füllt das Datapack (Zusammenbau → Loot-Stellen): Platz für Platz, so wie die Pools es sagen. Ein einzelner /loot-Befehl kann das nicht.'),
+        campfire: tr('Lagerfeuer füllt das Datapack (Zusammenbau → Loot-Stellen). Ein /loot-Befehl allein kann kein Lagerfeuer füllen.') }[t.type];
     if (t.type === 'chest') {
         cmds.push([tr('Truhe mit dieser Beute setzen'), `/setblock ~ ~ ~ chest{LootTable:"${id}"}`]);
     }
@@ -877,12 +945,13 @@ function usageBlock(id) {
     cmds.push([tr('Beute auf den Boden werfen'), `/loot spawn ~ ~ ~ loot ${id}`]);
     const mcmeta = packMcmeta(tr('Meine Loot Tables'));
     return h('div', null,
-        t.type === 'display' ? h('div', { class: 'shelf-callout' },
+        t.type === 'bookshelf' ? h('div', { class: 'shelf-callout' },
             icon('chiseled_bookshelf', { eager: true }),
             h('div', { style: 'flex:1' },
                 h('b', null, tr('Gemeißeltes Bücherregal')),
                 h('div', { class: 'hint' }, tr('Selbst mit bis zu 6 Büchern befüllen und als Block setzen oder als Item geben.'))),
             h('button', { class: 'btn btn-small btn-accent', onclick: openBookshelfBuilder }, tr('📚 Bauen'))) : null,
+        note ? h('p', { class: 'hint', style: 'margin:0 0 10px' }, note) : null,
         h('ol', { class: 'hint', style: 'padding-left:18px;margin:0 0 10px' },
             h('li', null, tr('Datapack-Ordner anlegen: '), h('span', { class: 'mono' }, 'world/datapacks/MeinPack/')),
             h('li', null, tr('Darin eine '), h('span', { class: 'mono' }, 'pack.mcmeta'), tr(' (siehe unten)')),
@@ -926,7 +995,13 @@ function isEnchanted(e) {
 // cls: Darstellung der Einträge · tex: Hintergrund-Textur · anim: Items schweben (liegen auf dem Boden)
 const THEMES = {
     chest: { cls: 'chest', banner: 'oak_planks' },
-    display: { cls: 'shelf', tex: 'dark_oak_planks', banner: 'dark_oak_planks' },
+    shelf: { cls: 'shelf', tex: 'dark_oak_planks', banner: 'dark_oak_planks' },
+    bookshelf: { cls: 'shelf', tex: 'oak_planks', banner: 'chiseled_bookshelf_occupied' },
+    frame: { cls: 'chest', banner: 'spruce_planks' },
+    pot: { cls: 'chest', banner: 'terracotta' },
+    furnace: { cls: 'chest', banner: 'furnace_front' },
+    brewing: { cls: 'chest', banner: 'polished_blackstone_bricks' },
+    campfire: { cls: 'ground', tex: 'campfire_log', banner: 'campfire_log', anim: true },
     entity: { cls: 'ground', tex: 'coarse_dirt', banner: 'moss_block', anim: true },
     block: { cls: 'ground', tex: 'stone', banner: 'stone', anim: true },
     fishing: { cls: 'water', banner: null, anim: true },
@@ -965,8 +1040,20 @@ function sceneInfo() {
                 when: tr('Abbauen / Explosion') };
         }
         case 'chest': return { ...th, icon: 'chest', title: tr('Truhen-Inhalt'), sub: tr('So kann die Truhe beim ersten Öffnen gefüllt sein.'), when: tr('Erstes Öffnen') };
-        case 'display': return { ...th, icon: 'oak_shelf', title: tr('Regal, Bücherregal, Item-Rahmen & Deko-Topf'),
-            sub: tr('Ein Regal hat 3 Plätze, ein gemeißeltes Bücherregal 6 (nur Bücher), ein Item-Rahmen zeigt nur das erste Item. Befüllt wird per Befehl (siehe links).'), when: '/loot-Befehl' };
+        case 'shelf': return { ...th, icon: 'oak_shelf', title: tr('Regal'),
+            sub: tr('Ein Regal hat 3 Plätze – mehr Items fallen weg. Befüllt wird per Befehl (siehe links).'), when: tr('/loot-Befehl') };
+        case 'bookshelf': return { ...th, icon: 'chiseled_bookshelf', title: tr('Gemeißeltes Bücherregal'),
+            sub: tr('6 Plätze, nur Bücher bleiben darin. Befüllt wird per Befehl (siehe links).'), when: tr('/loot-Befehl') };
+        case 'frame': return { ...th, icon: 'item_frame', title: tr('Item-Rahmen'),
+            sub: tr('Der Rahmen zeigt genau ein Item – nur das erste, das gewürfelt wird.'), when: tr('/loot-Befehl') };
+        case 'pot': return { ...th, icon: 'decorated_pot', title: tr('Deko-Topf'),
+            sub: tr('Ein Topf fasst einen Stapel. Wer ihn zerbricht, bekommt den Inhalt.'), when: tr('/loot-Befehl') };
+        case 'furnace': return { ...th, icon: 'furnace', title: tr('Ofen'),
+            sub: tr('Jeder Pool füllt einen Platz: Zutat, Brennstoff oder Ergebnis. Liegen Zutat und Brennstoff drin, fängt der Ofen an zu schmelzen.'), when: tr('Datapack (Loot-Stellen)') };
+        case 'brewing': return { ...th, icon: 'brewing_stand', title: tr('Braustand'),
+            sub: tr('3 Plätze für Tränke oder Flaschen, 1 für die Zutat, 1 für Lohenstaub. Was in keinen Platz passt, fällt weg.'), when: tr('/loot-Befehl') };
+        case 'campfire': return { ...th, icon: 'campfire', title: tr('Lagerfeuer'),
+            sub: tr`Bis zu 4 Items liegen auf dem Feuer. Brennt es, springt nach ${num(T().garzeit, 30)} Sekunden alles heraus – rohes Essen gebraten. Ist es aus, bleiben die Items liegen.`, when: tr('Datapack (Loot-Stellen)') };
         case 'fishing': return { ...th, icon: 'fishing_rod', title: tr('Angel-Beute'), sub: tr('Das kann man hier aus dem Wasser ziehen.'), when: tr('Einholen der Angel') };
         case 'archaeology': return { ...th, icon: 'brush', title: tr('Archäologie-Fund'), sub: tr('Das steckt im verdächtigen Sand oder Kies.'), when: tr('Abpinseln') };
         case 'gift': return { ...th, icon: 'rabbit_foot', title: tr('Geschenk'), sub: tr('Das bringen Katzen oder Dorfbewohner als Geschenk.'), when: tr('Morgengeschenk') };
@@ -985,7 +1072,7 @@ function renderScene() {
             h('h2', null, sc.title, infoBtn(HELP.scene, tr('Ansicht'))),
             h('p', null, sc.sub)),
         h('div', { class: 'scene-meta' },
-            T().type === 'display' && typeof openBookshelfBuilder === 'function' ? h('button', {
+            T().type === 'bookshelf' && typeof openBookshelfBuilder === 'function' ? h('button', {
                 class: 'btn btn-small scene-link', title: tr('Gemeißeltes Bücherregal mit eigenen Büchern bauen'), onclick: openBookshelfBuilder
             }, tr('📚 Bücherregal bauen')) : null,
             T().type === 'entity' && typeof showView === 'function' ? h('button', {
@@ -993,7 +1080,7 @@ function renderScene() {
                 onclick: () => { mob.loot = { mode: 'library', value: T().id }; saveMob(); showView('mob'); toast(tr`Loot-Table ${tableId(T())} sind jetzt die Drops deines Mobs.`); }
             }, tr('🧟 Für Mob verwenden')) : null,
             h('span', { class: 'badge' }, tr('Auslöser: ') + sc.when),
-            h('span', { class: 'badge' }, 'minecraft:' + ({ display: 'chest' }[T().type] || T().type))));
+            h('span', { class: 'badge' }, 'minecraft:' + (CONTAINER_TYPES.has(T().type) ? 'chest' : T().type))));
 }
 
 function renderPools() {
@@ -1040,7 +1127,8 @@ function renderPool(pool, pi) {
             h('div', { class: 'pool-title' }, tr`Pool ${pi + 1}`, infoBtn(HELP.pool, tr('Was ist ein Pool?')),
                 h('span', { class: 'badge' }, tr`${pool.entries.length} Einträge`),
                 h('span', { class: 'badge green' }, rMin === rMax ? tr`${rMin}× ziehen` : tr`${Math.min(rMin, rMax)}–${Math.max(rMin, rMax)}× ziehen`),
-                poolCondCount ? h('span', { class: 'badge blue' }, tr`${poolCondCount} Bedingung${poolCondCount > 1 ? 'en' : ''}`) : null),
+                poolCondCount ? h('span', { class: 'badge blue' }, tr`${poolCondCount} Bedingung${poolCondCount > 1 ? 'en' : ''}`) : null,
+                t.type === 'furnace' ? h('span', { class: 'badge gold' }, tr`→ ${FURNACE_SLOTS.find(([k]) => k === poolSlot(pool))[1]}`) : null),
             h('span', { class: 'spacer' }),
             h('button', { class: 'icon-btn', title: tr('Nach oben'), disabled: pi === 0, onclick: () => { movePool(pi, -1); } }, '↑'),
             h('button', { class: 'icon-btn', title: tr('Nach unten'), disabled: pi === t.pools.length - 1, onclick: () => { movePool(pi, 1); } }, '↓'),
@@ -1053,6 +1141,7 @@ function renderPool(pool, pi) {
                 t.pools.splice(pi, 1); refresh();
             } }, '🗑')),
         h('div', { class: 'pool-body' },
+            t.type === 'furnace' ? field(tr('Platz im Ofen'), seg(Object.assign(pool, { platz: poolSlot(pool) }), 'platz', FURNACE_SLOTS, { ch: () => {}, after: refresh }), tr('Gewürfelt wird für jeden Platz einzeln; in den Platz kommt das erste Item.'), HELP.furnaceSlot) : null,
             h('div', { class: 'pool-rolls' },
                 field(tr('Würfe (wie oft gezogen wird)'), rangeInput(pool.rolls, { min: 0, step: 1 }), null, HELP.rolls),
                 field(tr('Bonus-Würfe pro Glück-Punkt'), numInput(pool, 'bonusRolls', { step: 0.1, width: 90 }), tr('Meist 0. Wirkt mit „Glück“-Effekt.'), HELP.bonusRolls)),
@@ -1550,12 +1639,7 @@ function validate(t = T()) {
             });
         });
     });
-    // Gemeißelte Bücherregale nehmen nur Bücher an – andere Items lassen den Platz leer (auf dem Server geprüft)
-    if (t.type === 'display') {
-        const shelfBooks = new Set(['book', 'writable_book', 'written_book', 'enchanted_book', 'knowledge_book']);
-        const other = [...new Set(t.pools.flatMap(p => p.entries).filter(e => e.kind === 'item' && !shelfBooks.has(strip(e.name))).map(e => itemName(e.name)))];
-        if (other.length) out.push(['warn', tr`Nur für gemeißelte Bücherregale wichtig: ${other.slice(0, 4).join(', ')}${other.length > 4 ? ' …' : ''} ${other.length === 1 ? tr('ist kein Buch') : tr('sind keine Bücher')} – diese Plätze bleiben im Bücherregal leer. Für normale Regale, Item-Rahmen und Töpfe ist das egal.`]);
-    }
+    out.push(...placeChecks(t));
     const fmtLabel = versionLabel();
     const tooNew = new Map();
     const noteNew = (kind, id, label) => { const v = missingIn(kind, id); if (v) tooNew.set(label, v); };
@@ -1576,6 +1660,39 @@ function validate(t = T()) {
     if (state.fmt === 'v1_21_0' && t.pools.some(p => p.entries.some(e => String(e.cmd.strings || '').trim() || String(e.cmd.floats || '').split(',').filter(x => x.trim()).length > 1))) {
         out.push(['warn', tr('Vor 1.21.4 kennt Custom Model Data nur eine einzelne Zahl – Texte und weitere Zahlen werden weggelassen.')]);
     }
+    return out;
+}
+
+// Wie viele Items kann ein Wurf höchstens liefern? (Würfe aller Pools; eingebundene Loot-Tables zählen als 1)
+const maxItems = (pools) => pools.reduce((n, p) => n + Math.max(num(p.rolls.min, 1), num(p.rolls.max, 1)), 0);
+const listNames = names => names.slice(0, 4).join(', ') + (names.length > 4 ? ' …' : '');
+
+// Hinweise, die vom Platz im Block abhängen (auf echten Servern geprüft)
+function placeChecks(t) {
+    const out = [];
+    const items = t.pools.flatMap(p => p.entries).filter(e => e.kind === 'item');
+    const n = maxItems(t.pools);
+    const cap = { shelf: 3, bookshelf: 6, frame: 1, pot: 1, campfire: 4 }[t.type];
+    if (cap && n > cap) out.push(['warn', t.type === 'pot'
+        ? tr`In einen Topf passt nur ein Stapel, die Loot-Table kann aber bis zu ${n} liefern – nur der erste bleibt.`
+        : cap === 1 ? tr`Hier passt nur ein Item hinein, die Loot-Table kann aber bis zu ${n} liefern – nur das erste bleibt.`
+        : tr`Hier passen ${cap} Items hinein, die Loot-Table kann aber bis zu ${n} liefern – der Rest fällt weg.`]);
+    if (t.type === 'bookshelf') {
+        const other = [...new Set(items.filter(e => !SHELF_BOOKS.has(strip(e.name))).map(e => itemName(e.name)))];
+        if (other.length) out.push(['warn', tr`Nur Bücher bleiben im Bücherregal, diese Plätze bleiben leer: ${listNames(other)}`]);
+    }
+    if (t.type === 'brewing') {
+        const other = [...new Set(items.filter(e => !BREWING_FITS.has(strip(e.name))).map(e => itemName(e.name)))];
+        if (other.length) out.push(['warn', tr`Passt in keinen Platz des Braustands und fällt weg: ${listNames(other)}`]);
+        if (n > 5) out.push(['warn', tr`Ein Braustand hat 5 Plätze, die Loot-Table kann aber bis zu ${n} Items liefern – der Rest fällt weg.`]);
+    }
+    if (t.type === 'furnace') {
+        for (const [k, label] of FURNACE_SLOTS) {
+            const pools = t.pools.filter(p => poolSlot(p) === k);
+            if (maxItems(pools) > 1) out.push(['warn', tr`Ofen-Platz „${label}“: Die Pools dafür können bis zu ${maxItems(pools)} Items liefern – in den Platz kommt nur das erste.`]);
+        }
+    }
+    if (t.type === 'campfire' && !(num(t.garzeit, 0) > 0)) out.push(['err', tr('Lagerfeuer: Die Garzeit muss größer als 0 sein.')]);
     return out;
 }
 

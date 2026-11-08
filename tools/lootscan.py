@@ -137,6 +137,7 @@ GROUPS: dict[str, tuple[str, int, bool]] = {
     "topf": ("Deko-Topf", 1, True),
     "ofen": ("Ofen", 3, True),
     "braustand": ("Braustand", 5, True),
+    "lagerfeuer": ("Lagerfeuer", 4, True),
     "archaeologie": ("Seltsamer Sand/Kies", 0, True),
     "rahmen": ("Item-Rahmen", 1, True),
     "redstone": ("Redstone", 0, False),  # Plätze je nach Block, siehe _REDSTONE_SLOTS
@@ -146,6 +147,7 @@ _EXACT = {
     "chest": "behaelter", "trapped_chest": "behaelter", "barrel": "behaelter",
     "shelf": "regal", "chiseled_bookshelf": "buecherregal", "decorated_pot": "topf",
     "furnace": "ofen", "blast_furnace": "ofen", "smoker": "ofen", "brewing_stand": "braustand",
+    "campfire": "lagerfeuer", "soul_campfire": "lagerfeuer",  # Blockobjekt beider Lagerfeuer heißt campfire
     "brushable_block": "archaeologie", "suspicious_sand": "archaeologie", "suspicious_gravel": "archaeologie",
     "dispenser": "redstone", "dropper": "redstone", "hopper": "redstone", "crafter": "redstone",
     "item_frame": "rahmen", "glow_item_frame": "rahmen",

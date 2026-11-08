@@ -149,6 +149,7 @@ function applyProject(json) {
     if (typeof setMobFromEntry === 'function') setMobFromEntry();
     saveState();
     toast(tr`Projekt geladen – ${state.tables.length} Loot-Table(s), ${state.mobs.length} Mob(s)`);
+    noteMigratedDisplay();
     return true;
 }
 

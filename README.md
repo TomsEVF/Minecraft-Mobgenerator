@@ -76,8 +76,9 @@ pvp_event.zip
   (`;` oder `,`, mit oder ohne BOM). Die Spalte `gruppe` bestimmt, wie eine Stelle befüllt wird; fehlt sie, wird das
   aus dem Block abgeleitet. Erneuter Import gleicht über die Koordinaten ab (bei Item-Rahmen zusätzlich über die UUID).
   Kategorien mit Loot-Table, Befüllung wie Vanilla (beim Öffnen) oder sofort, Nachfüllen nach Zeit. Befüllt werden
-  Truhen, Fässer, Shulker, Kupfertruhen, Regale, gemeißelte Bücherregale, Töpfe, Öfen (Ausgabeplatz), Braustände
-  (jedes Item in seinen Platz), verdächtiger Sand/Kies, Item-Rahmen sowie Spender, Werfer, Trichter und Werkzeugbänke.
+  Truhen, Fässer, Shulker, Kupfertruhen, Regale, gemeißelte Bücherregale, Töpfe, Öfen (Zutat, Brennstoff, Ergebnis je
+  Pool), Braustände (jedes Item in seinen Platz), Lagerfeuer (Items springen nach der Garzeit heraus), verdächtiger
+  Sand/Kies, Item-Rahmen sowie Spender, Werfer, Trichter und Werkzeugbänke.
 - **Spawn-Gebiete**: feste Spawnpunkte oder Fläche (Rechteck/Kreis, zufällig auf der Oberfläche), Auslöse-Bereich mit
   Höhe; Auslöser betreten, Nähe, Zeitpunkt, Ereignis, Takt oder Knopf; Wellen mit Verzögerung, Abstand, Ansage und
   „nächste Welle“; Belohnung (Kategorie nachfüllen, gesperrte Truhe öffnen, Truhe setzen, Items); Grenzen
@@ -125,7 +126,8 @@ braucht es aber nicht. Die Schnittstelle steht in [`docs/PANEL-SCHNITTSTELLE.md`
 - Verzauberungen, Namen, Lore, Haltbarkeit, Tränke, Seltenheit, Glanz, Custom Model Data
 - 21 Umgebungsbedingungen (Wetter, Tageszeit, Biom, Struktur, Höhe, Werkzeug, Plünderung, Scoreboard …), umkehrbar, UND/ODER
 - Testwurf mit Statistik, Vanilla-Vorlagen der gewählten Version, Import vorhandener Loot-Tables
-- Regale, Item-Rahmen und Deko-Töpfe per `/loot`-Befehl füllen
+- Eigene Typen für Regal, Bücherregal, Item-Rahmen, Deko-Topf, Ofen (ein Pool je Platz), Braustand und Lagerfeuer
+  (mit Garzeit) – jeweils mit passender Ansicht, Prüfung (passt das hinein?) und `/loot`-Befehlen
 - **Gemeißelte Bücherregale** selbst mit bis zu 6 Büchern bestücken (verzaubert, beschrieben mit Titel/Autor/Seiten …)
   und als Block setzen oder als fertig gefülltes Item geben – es sind nur Bücher wählbar, genau wie im Spiel
 
@@ -140,7 +142,8 @@ Sprache der Oberfläche.
 
 Die englischen Texte stehen in `js/sprache/en.js` und `js/sprache/en-datapack.js` (deutscher Text → englische Übersetzung);
 fehlt eine Übersetzung, bleibt der deutsche Text stehen. `node tools/sprache/i18n_missing.mjs` listet fehlende Texte,
-`python3 tools/sprache/i18n_merge.py datei.json` trägt neue ein.
+`python3 tools/sprache/i18n_merge.py datei.json` trägt neue ein. Mit `--unbenutzt` listet das erste Skript
+Übersetzungen, deren deutscher Text es nicht mehr gibt; `python3 tools/sprache/i18n_prune.py liste.json` entfernt sie.
 
 ## Erklärungen
 
@@ -198,7 +201,7 @@ tools/
   lootscan.py              Loot-Stellen einer Welt als CSV (ohne Panel)
   test_datapack.py         Datapacks auf echten Servern prüfen
   daten/                   gen_data.py (Minecraft-Daten erzeugen) mit mcdoc-Parser, Render-Ebenen und Attribut-Abfrage
-  sprache/                 i18n_missing.mjs, i18n_merge.py – fehlende englische Texte finden und eintragen
+  sprache/                 i18n_missing.mjs, i18n_merge.py, i18n_prune.py – englische Texte finden, eintragen, aufräumen
 docs/
   PANEL-SCHNITTSTELLE.md   CSV, ZIP und panel.json im Zusammenspiel mit dem Server-Panel
 ```

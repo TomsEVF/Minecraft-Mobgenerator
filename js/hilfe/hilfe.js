@@ -21,6 +21,14 @@ const HELP = {
 
 Deine Server-Version siehst du in der Server-Liste im Multiplayer-Menü oder in der Konsole beim Start.`,
 
+    furnaceSlot: tr`Ein Ofen hat drei Plätze. Jeder Pool füllt genau einen davon:
+
+• **Zutat**: was geschmolzen wird, z. B. Roheisen
+• **Brennstoff**: z. B. Kohle oder Holz
+• **Ergebnis**: was man herausnehmen kann, z. B. Eisenbarren
+
+Liegen Zutat und Brennstoff im Ofen, fängt er sofort an zu schmelzen. In jeden Platz kommt nur das erste gewürfelte Item. Ein Platz ohne Pool bleibt leer.`,
+
     explainToggle: tr`Blendet die kurzen grauen Erklärtexte in der Oberfläche ein oder aus. Die „?“-Knöpfe und die Anleitung bleiben immer verfügbar.`,
 
     type: () => tr`Der Typ sagt Minecraft, **in welcher Situation** die Loot-Table benutzt wird. Davon hängt ab, was das Spiel in dem Moment weiß – und damit, welche Bedingungen möglich sind.

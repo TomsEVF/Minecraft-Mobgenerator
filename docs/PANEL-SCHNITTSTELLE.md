@@ -49,12 +49,17 @@ minecraft:overworld;1;65;1;minecraft:item_frame;rahmen;1;1;;00000001-0000-0002-0
 | `topf` | `decorated_pot` | 1 | ja |
 | `ofen` | `furnace`, `blast_furnace`, `smoker` | 3 | ja |
 | `braustand` | `brewing_stand` | 5 | ja |
+| `lagerfeuer` | `campfire` (Blockobjekt von Lagerfeuer **und** Seelenlagerfeuer) | 4 | ja |
 | `archaeologie` | `brushable_block` (seltsamer Sand **und** Kies – das Blockobjekt unterscheidet sie nicht) | 0 | ja |
 | `rahmen` | `item_frame`, `glow_item_frame` (Entities, mit `uuid`) | 1 | ja |
 | `redstone` | `dispenser` (9), `dropper` (9), `hopper` (5), `crafter` (9) | je Block | **nein** (abwählbar, damit Redstone-Bauten nicht geleert werden) |
 
-Alle `block`-Werte mit `minecraft:` davor. Endertruhen, Schilder, Lesepulte, Plattenspieler
-und Lagerfeuer stehen nie in der CSV.
+Alle `block`-Werte mit `minecraft:` davor. Endertruhen, Schilder, Lesepulte und Plattenspieler
+stehen nie in der CSV.
+
+> **Neu (8. November 2026):** Gruppe `lagerfeuer`. `tools/lootscan.py` kennt sie schon, im Panel
+> (`app/lootscan.py`) muss sie noch nachgezogen werden. Bis dahin fehlen Lagerfeuer in der CSV
+> aus dem Panel.
 
 **Was das Panel filtert**
 

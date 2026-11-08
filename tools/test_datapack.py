@@ -426,7 +426,7 @@ def scenario_bausteine(srv, rep, files, project):
                 rep.check('Unknown' in r or 'Unbekannt' in r, f'Team {t["id"]} nach stop entfernt', r)
 
 
-ARTS = {'behaelter', 'regal', 'buecherregal', 'topf', 'ofen', 'braustand', 'archaeologie', 'rahmen', 'redstone'}
+ARTS = {'behaelter', 'regal', 'buecherregal', 'topf', 'ofen', 'braustand', 'lagerfeuer', 'archaeologie', 'rahmen', 'redstone'}
 
 
 def spot_art(s):
@@ -440,6 +440,7 @@ def spot_art(s):
     if b == 'decorated_pot': return 'topf'
     if b in ('furnace', 'blast_furnace', 'smoker'): return 'ofen'
     if b == 'brewing_stand': return 'braustand'
+    if b in ('campfire', 'soul_campfire'): return 'lagerfeuer'
     if b in ('brushable_block', 'suspicious_sand', 'suspicious_gravel'): return 'archaeologie'
     if b in ('dispenser', 'dropper', 'hopper', 'crafter'): return 'redstone'
     return 'behaelter'
@@ -505,6 +506,9 @@ def scenario_loot(srv, rep, files, project):
     time.sleep(4)
     r = srv.cmd('forceload query')
     rep.check('No force loaded' in r or 'Keine' in r, 'nach dem Befüllen: Chunks wieder freigegeben', r)
+    for helper in ('armor_stand', 'chest_minecart'):
+        r = srv.cmd(f'execute if entity @e[type=minecraft:{helper},tag={ns}]')
+        rep.check('passed' not in r, f'nach dem Befüllen: kein Helfer ({helper}) übrig', r)
     for cx, cz in chunks:
         srv.cmd(f'forceload add {cx * 16} {cz * 16}')
     time.sleep(3)
@@ -513,6 +517,8 @@ def scenario_loot(srv, rep, files, project):
         if spot_art(s) in ('buecherregal', 'braustand'):
             ok = ok or 'Items: []' in r   # nur Passendes kommt hinein – leer ist erlaubt, wenn die Table nichts davon gewürfelt hat
         rep.check(ok, f'Loot in {s["block"]} bei {s["x"]} {s["y"]} {s["z"]}', r[:200])
+        if spot_art(s) in ('ofen', 'lagerfeuer'):
+            print(f'    {s["block"]}: {r[r.find(":") + 1:][:220].strip()}')
     srv.cmd(f'function {ns}:loot/leeren')
     time.sleep(4)
     for s in spots:

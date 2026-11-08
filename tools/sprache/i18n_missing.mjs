@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Listet deutsche Texte (tr('…') und tr`…`), für die es in js/sprache/*.js keine Übersetzung gibt.
 // Aufruf: node tools/sprache/i18n_missing.mjs [datei.js …]   (ohne Angabe: alle Skripte unter js/ außer sprache/ und daten/)
+//        node tools/sprache/i18n_missing.mjs --unbenutzt       Übersetzungen, deren deutscher Text nirgends mehr vorkommt
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -38,9 +39,12 @@ function readTemplate(src, i) {
     return [key, i];
 }
 
-const files = process.argv.slice(2).length ? process.argv.slice(2)
+const unused = process.argv.includes('--unbenutzt');
+const args = process.argv.slice(2).filter(a => a !== '--unbenutzt');
+const files = args.length ? args
     : fs.readdirSync(dir, { recursive: true }).filter(f => f.endsWith('.js') && !/^(sprache|daten)\//.test(f) && f !== 'kern/i18n.js').map(f => path.join(dir, f));
 const missing = new Map();
+const used = new Set();
 for (const f of files) {
     const src = fs.readFileSync(f, 'utf8');
     const re = /\btr(\(\s*'|`)/g;
@@ -53,8 +57,17 @@ for (const f of files) {
             while (i < src.length && src[i] !== "'") { if (src[i] === '\\') { s += src[i + 1] === 'n' ? '\n' : src[i + 1]; i += 2; continue; } s += src[i++]; }
             key = s; end = i;
         }
+        used.add(key);
         if (!(key in dict) && !missing.has(key)) missing.set(key, path.relative(dir, f));
     }
+}
+if (unused) {
+    // Feste Texte der Seite (index.html) werden ohne tr() übersetzt – die zählen auch
+    const html = fs.readFileSync(path.join(dir, '..', 'index.html'), 'utf8');
+    const out = Object.keys(dict).filter(k => !used.has(k) && !html.includes(k));
+    process.stdout.write(JSON.stringify(out, null, 1) + '\n');
+    console.error(`${out.length} unbenutzte Übersetzungen`);
+    process.exit(0);
 }
 const out = {};
 for (const [k] of missing) out[k] = '';

@@ -9,3 +9,4 @@ initWorldMap();  // zusammenbau/karte.js – Kartenbild aus IndexedDB
 $('#tab-icon-blocks').append(icon('command_block', { eager: true }));
 $('#tab-icon-assembly').append(icon('filled_map', { eager: true }));
 showLastView();
+noteMigratedDisplay();   // loot/loot.js – alte Typen „Regal / Rahmen / Topf“

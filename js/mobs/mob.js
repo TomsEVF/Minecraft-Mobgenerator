@@ -1225,7 +1225,7 @@ function lootSourceEditor(src, kind) {
             : [['default', tr('Standard')], ['library', tr('Meine Loot-Table')], ['vanilla', tr('Wie anderer Mob')], ['custom', tr('Eigene ID')], ['none', tr('Keine Drops')]];
         const t = src.mode === 'library' ? tableById(src.value) : null;
         const wantType = isChest ? 'chest' : 'entity';
-        const typeOk = !t || t.type === wantType || t.type === 'generic' || (isChest && t.type === 'display');
+        const typeOk = !t || t.type === wantType || t.type === 'generic' || (isChest && CONTAINER_TYPES.has(t.type));
         const entries = t ? t.pools.reduce((n, p) => n + p.entries.length, 0) : 0;
         wrap.replaceChildren(
             seg(src, 'mode', modes, { ch: mobChanged, after: () => {

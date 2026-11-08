@@ -75,7 +75,7 @@ window.LootExport = (() => {
         v1_21_0: { lists: true, clock: false, newEntity: false, cmdLegacy: true }
     };
     // Eigene App-Typen, die als Vanilla-Typ exportiert werden (/loot … loot nutzt den Truhen-Kontext)
-    const EXPORT_TYPE = { display: 'chest' };
+    const EXPORT_TYPE = Object.fromEntries(['shelf', 'bookshelf', 'frame', 'pot', 'furnace', 'brewing', 'campfire'].map(t => [t, 'chest']));
 
     function create(ctx) {
         const FMT = FORMATS[ctx.fmt] || FORMATS.modern;

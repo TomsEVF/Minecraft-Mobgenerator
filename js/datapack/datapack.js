@@ -74,6 +74,11 @@ function buildDatapack() {
         }
         const [ns, path] = [tableNs(t), t.path];
         add(`data/${ns}/${DP_VERSION.lootDir()}/${path}.json`, tableJson(t) + '\n');
+        // Ofen: je Platz eine eigene Loot-Table mit den Pools dieses Platzes (<pfad>/zutat …), siehe datapack/loot.js
+        if (t.type === 'furnace') for (const [slot] of FURNACE_SLOTS) {
+            const pools = t.pools.filter(p => poolSlot(p) === slot);
+            if (pools.length) add(`data/${ns}/${DP_VERSION.lootDir()}/${path}/${slot}.json`, tableJson({ ...t, path: `${path}/${slot}`, pools }) + '\n');
+        }
     }
 
     // ---------- weitere Teile (Mobs, Gebiete, Loot-Stellen, Bausteine …) ----------

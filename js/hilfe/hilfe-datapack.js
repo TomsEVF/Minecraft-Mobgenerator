@@ -165,7 +165,7 @@ Die Prüfung startet, wenn der Baustein im Ablauf aufgerufen wird.`,
 
 Fest eingebaut: **Runde beenden** (beendet die Runde, bei einer Serie folgt die nächste), **Loot befüllen**, **Loot leeren** und **Gebiet auslösen**.`,
 
-    lootStellen: tr`**Loot-Stellen** sind die Truhen, Fässer, Regale, Töpfe, Öfen, Braustände, verdächtigen Sand-/Kiesblöcke und Item-Rahmen deiner Welt, die zum Rundenstart Beute bekommen sollen.
+    lootStellen: tr`**Loot-Stellen** sind die Truhen, Fässer, Regale, Töpfe, Öfen, Braustände, Lagerfeuer, verdächtigen Sand-/Kiesblöcke und Item-Rahmen deiner Welt, die zum Rundenstart Beute bekommen sollen.
 
 1. Positionen als CSV importieren (aus dem Server-Panel oder mit tools/lootscan.py)
 2. **Kategorien** anlegen, z. B. Burg, Mine, Mitte – jede mit einer Loot-Table
@@ -179,7 +179,7 @@ Stellen ohne Kategorie bleiben unberührt.`,
 Du bekommst sie aus dem **Minecraft Server Panel** (Datapacks → Loot-Stellen als CSV) oder ohne Panel mit dem Skript aus dem Ordner tools/ des Generators:
 python3 lootscan.py /pfad/zur/welt --groesse 1000 > loot-stellen.csv
 
-Die Spalte **gruppe** sagt, wie eine Stelle befüllt wird (behaelter, regal, buecherregal, topf, ofen, braustand, archaeologie, rahmen, redstone). Fehlt sie, leitet der Generator das aus dem Block ab und zeigt einen Hinweis.
+Die Spalte **gruppe** sagt, wie eine Stelle befüllt wird (behaelter, regal, buecherregal, topf, ofen, braustand, lagerfeuer, archaeologie, rahmen, redstone). Fehlt sie, leitet der Generator das aus dem Block ab und zeigt einen Hinweis.
 
 Importierst du nach Umbauten erneut, gleicht der Generator über die Koordinaten ab: Bekannte Stellen behalten ihre Kategorie, neue werden als „neu“ und fehlende als „verschwunden“ markiert.`,
 
@@ -194,7 +194,10 @@ Jede Kategorie ist eine eigene Funktion – zum Nachfüllen per Knopf oder als B
     befuellung: tr`• **Wie Vanilla**: Die Truhe bekommt die Loot-Table und würfelt ihre Beute beim ersten Öffnen – zufällig über alle Plätze verteilt, wie bei Dungeon-Truhen.
 • **Sofort befüllen**: Die Beute liegt sofort in der Truhe, lückenlos ab dem ersten Platz. So kannst du den Inhalt direkt prüfen.
 
-Regale, Töpfe, Öfen, Braustände und Item-Rahmen werden immer sofort befüllt. Spender, Werfer, Trichter und Werkzeugbänke (Art „Redstone“) verhalten sich wie Behälter.`,
+Regale, Töpfe, Öfen, Braustände, Lagerfeuer und Item-Rahmen werden immer sofort befüllt. Spender, Werfer, Trichter und Werkzeugbänke (Art „Redstone“) verhalten sich wie Behälter.
+
+• **Ofen**: Mit einer Loot-Table vom Typ „Ofen“ füllt jeder Pool seinen Platz (Zutat, Brennstoff, Ergebnis), sonst kommt nur das erste Item in den Ergebnis-Platz.
+• **Lagerfeuer**: Bis zu 4 Items liegen auf dem Feuer. Brennt es, springen sie nach der Garzeit der Loot-Table heraus (rohes Essen gebraten); ist es aus, bleiben sie liegen.`,
 
     zuordnen: tr`So ordnest du Stellen ihren Kategorien zu:
 
@@ -202,7 +205,7 @@ Regale, Töpfe, Öfen, Braustände und Item-Rahmen werden immer sofort befüllt.
 • **Mehrfachauswahl**: filtern, Zeilen anhaken (oder „alle gefilterten wählen“), Kategorie wählen, „Zuordnen“.
 • **Einzeln**: direkt in der Zeile.
 
-Die Spalte „Plätze“ zeigt, wie viel hineinpasst (Regal 3, Bücherregal 6, Topf 1). Was nicht passt, fällt im Spiel weg – im Braustand kommt jedes Item in seinen Platz (Tränke, Zutat, Lohenstaub), der Rest fällt ebenso weg.`,
+Die Spalte „Plätze“ zeigt, wie viel hineinpasst (Regal 3, Bücherregal 6, Topf 1, Lagerfeuer 4). Was nicht passt, fällt im Spiel weg – im Braustand kommt jedes Item in seinen Platz (Tränke, Zutat, Lohenstaub), der Rest fällt ebenso weg.`,
 
     karte: tr`Die **Karte** zeigt alles, was zur Runde gehört: Loot-Stellen als Punkte in der Farbe ihrer Kategorie, Spawn-Gebiete als Flächen (gestrichelt der Auslöse-Bereich), Startplattformen als Fähnchen und die Weltgrenze als Rahmen.
 

@@ -14,8 +14,11 @@
  *   regal         3 Plätze                 /loot replace block … container.0 3
  *   buecherregal  6 Plätze (nur Bücher)    /loot replace block … container.0 6
  *   topf          1 Platz                  /loot replace block … container.0 1
- *   ofen          Ausgabeplatz             über einen unsichtbaren Helfer (/loot nimmt den Ausgabeplatz nicht an)
+ *   ofen          3 Plätze                 über einen unsichtbaren Helfer (/loot nimmt den Ausgabeplatz nicht an):
+ *                                          Loot-Table vom Typ Ofen Platz für Platz (<table>/zutat …), sonst nur das Ergebnis
  *   braustand     5 Plätze                 /loot insert – jedes Item kommt in den passenden Platz, der Rest fällt weg
+ *   lagerfeuer    4 Plätze                 über eine Truhenlore als Zwischenablage (Items → Lagerfeuer), Garzeit aus der Table;
+ *                                          brennt das Feuer, springt alles nach der Garzeit heraus (Essen gebraten)
  *   archaeologie  verdächtiger Sand/Kies   LootTable am Block
  *   rahmen        Item-Rahmen              /loot replace entity <uuid> contents
  *
@@ -31,6 +34,7 @@ const LOOT_ARTS = {
     topf: { label: tr('Topf'), icon: 'decorated_pot' },
     ofen: { label: tr('Ofen'), icon: 'furnace' },
     braustand: { label: tr('Braustand'), icon: 'brewing_stand' },
+    lagerfeuer: { label: tr('Lagerfeuer'), icon: 'campfire' },
     archaeologie: { label: tr('Archäologie'), icon: 'suspicious_sand' },
     rahmen: { label: tr('Rahmen'), icon: 'item_frame' },
     redstone: { label: tr('Redstone'), icon: 'dispenser' }
@@ -46,6 +50,7 @@ function artOfBlock(block) {
     if (b === 'decorated_pot') return 'topf';
     if (/^(furnace|blast_furnace|smoker)$/.test(b)) return 'ofen';
     if (b === 'brewing_stand') return 'braustand';
+    if (b === 'campfire' || b === 'soul_campfire') return 'lagerfeuer';
     if (/^(brushable_block|suspicious_sand|suspicious_gravel)$/.test(b)) return 'archaeologie';
     if (b in CONTAINER_SLOTS) return 'redstone';
     return 'behaelter';
@@ -56,7 +61,7 @@ const spotArtGuessed = s => !LOOT_ARTS[s.gruppe];
 function spotSlots(s) {
     if (isNum(s.plaetze) && N(s.plaetze) > 0) return N(s.plaetze);
     const art = spotArt(s);
-    return { regal: 3, buecherregal: 6, topf: 1, ofen: 1, braustand: 5, archaeologie: 1, rahmen: 1 }[art] || CONTAINER_SLOTS[strip(s.block)] || 27;
+    return { regal: 3, buecherregal: 6, topf: 1, ofen: 3, braustand: 5, lagerfeuer: 4, archaeologie: 1, rahmen: 1 }[art] || CONTAINER_SLOTS[strip(s.block)] || 27;
 }
 // Item zum Anzeigen: Die CSV nennt das Blockobjekt (shelf, brushable_block), nicht den Block
 const SPOT_BLOCK_ITEM = { shelf: 'oak_shelf', brushable_block: 'suspicious_sand' };
@@ -64,8 +69,14 @@ const spotItem = s => SPOT_BLOCK_ITEM[strip(s.block)] || strip(s.block);
 
 // „Passt zu“: für welche Loot-Stellen taugt eine Loot-Table (nach ihrem Typ)?
 const TABLE_FITS = {
-    chest: ['behaelter', 'redstone', 'topf', 'ofen', 'braustand', 'regal', 'rahmen'],
-    display: ['regal', 'buecherregal', 'rahmen', 'topf', 'braustand'],
+    chest: ['behaelter', 'redstone', 'topf', 'ofen', 'braustand', 'regal', 'rahmen', 'lagerfeuer'],
+    shelf: ['regal'],
+    bookshelf: ['buecherregal'],
+    frame: ['rahmen'],
+    pot: ['topf'],
+    furnace: ['ofen'],
+    brewing: ['braustand'],
+    campfire: ['lagerfeuer'],
     archaeology: ['archaeologie'],
     generic: Object.keys(LOOT_ARTS),
     entity: ['mob']
@@ -86,9 +97,15 @@ const spotsOf = k => (state.welt.lootStellen || []).filter(s => s.kategorie === 
 
 /* ---------- Befehle je Stelle ---------- */
 const posOf = s => `${s.x} ${s.y} ${s.z}`;
-function fillCmds(s, lid, k, helper) {
+// Loot-Table aus der eigenen Liste, falls die Kategorie eine nutzt (für Ofen-Plätze und Garzeit)
+const katTable = k => (k.lootTable.mode === 'library' ? tableById(k.lootTable.value) : null);
+const furnaceSlotsOf = t => (t && t.type === 'furnace' ? FURNACE_SLOTS.map(([slot], i) => [slot, i]).filter(([slot]) => t.pools.some(p => poolSlot(p) === slot)) : null);
+
+// hlp = { stand: Rüstungsständer (eine Hand als Zwischenablage), kiste: Truhenlore (4 Plätze) }
+function fillCmds(s, lid, k, hlp) {
     const at = `execute in ${s.dimension} run `;
     const p = posOf(s);
+    const t = katTable(k);
     switch (spotArt(s)) {
         case 'behaelter': case 'redstone':
             return k.befuellung === 'sofort'
@@ -98,8 +115,18 @@ function fillCmds(s, lid, k, helper) {
             return [`${at}loot replace block ${p} container.0 ${spotSlots(s)} loot ${lid}`];
         case 'braustand':
             return [`${at}data merge block ${p} {Items:[]}`, `${at}loot insert ${p} loot ${lid}`];
-        case 'ofen':
-            return [`loot replace entity ${helper} weapon.mainhand loot ${lid}`, `${at}item replace block ${p} container.2 from entity ${helper} weapon.mainhand`];
+        case 'ofen': {
+            // „… mainhand 1 …“ leert die Hand auch, wenn nichts gewürfelt wird (sonst bliebe das Item der vorigen Stelle)
+            const slots = furnaceSlotsOf(t);
+            if (!slots) return [`loot replace entity ${hlp.stand} weapon.mainhand 1 loot ${lid}`, `${at}item replace block ${p} container.2 from entity ${hlp.stand} weapon.mainhand`];
+            return slots.flatMap(([slot, i]) => [`loot replace entity ${hlp.stand} weapon.mainhand 1 loot ${lid}/${slot}`, `${at}item replace block ${p} container.${i} from entity ${hlp.stand} weapon.mainhand`]);
+        }
+        case 'lagerfeuer': {
+            const ticks = Math.max(1, Math.round(num(t && t.type === 'campfire' ? t.garzeit : 30, 30) * 20));
+            return [`loot replace entity ${hlp.kiste} container.0 4 loot ${lid}`,
+                `${at}data modify block ${p} Items set from entity ${hlp.kiste} Items`,
+                `${at}data merge block ${p} {CookingTimes:[I;0,0,0,0],CookingTotalTimes:[I;${ticks},${ticks},${ticks},${ticks}]}`];
+        }
         case 'archaeologie':
             return [`${at}data remove block ${p} item`, `${at}data merge block ${p} {LootTable:${q(lid)}}`];
         case 'rahmen':
@@ -109,14 +136,15 @@ function fillCmds(s, lid, k, helper) {
     }
     return [];
 }
-function clearCmds(s) {
+function clearCmds(s, k) {
     const at = `execute in ${s.dimension} run `;
     const p = posOf(s);
     switch (spotArt(s)) {
+        case 'lagerfeuer': return [`${at}data merge block ${p} {Items:[]}`];
         case 'behaelter': case 'redstone': return [`${at}data remove block ${p} LootTable`, `${at}data merge block ${p} {Items:[]}`];
         case 'regal': case 'buecherregal': case 'braustand': return [`${at}data merge block ${p} {Items:[]}`];
         case 'topf': return [`${at}data remove block ${p} item`];
-        case 'ofen': return [`${at}item replace block ${p} container.2 with minecraft:air`];
+        case 'ofen': return (furnaceSlotsOf(k && katTable(k)) || [['ergebnis', 2]]).map(([, i]) => `${at}item replace block ${p} container.${i} with minecraft:air`);
         case 'archaeologie': return [`${at}data remove block ${p} LootTable`, `${at}data remove block ${p} item`];
         case 'rahmen': return s.uuid ? [`item replace entity ${s.uuid} contents with minecraft:air`]
             : [`${at}execute positioned ${s.x + 0.5} ${s.y + 0.5} ${s.z + 0.5} run item replace entity @e[type=#${dpNamespace()}:rahmen,distance=..1,sort=nearest,limit=1] contents with minecraft:air`];
@@ -198,9 +226,10 @@ DATAPACK_PARTS.push(rt => {
         const lid = lootSourceId(k.lootTable);
         const P = `loot/kategorie/${k.id}`;
         const c = chunkCmds(spots, k.id);
-        const helper = `@e[type=minecraft:armor_stand,tag=${ns}_lh,limit=1]`;
-        const ovens = spots.filter(s => spotArt(s) === 'ofen');
-        const first = ovens[0];
+        // Helfer nur, wenn es Öfen bzw. Lagerfeuer gibt – beschworen an der ersten solchen Stelle (Chunk ist geladen)
+        const hlp = { stand: `@e[type=minecraft:armor_stand,tag=${ns}_lh,limit=1]`, kiste: `@e[type=minecraft:chest_minecart,tag=${ns}_lk,limit=1]` };
+        const first = spots.find(s => spotArt(s) === 'ofen');
+        const fire = spots.find(s => spotArt(s) === 'lagerfeuer');
         add(P, tr`Kategorie „${k.name}“ befüllen (${spots.length} Stellen)`, [
             c.add,
             // ab 26.x sind Chunks erst einige Ticks nach forceload geladen
@@ -208,12 +237,15 @@ DATAPACK_PARTS.push(rt => {
         ]);
         add(P + '/jetzt', tr`Kategorie „${k.name}“: Loot hineinlegen`, [
             first ? `execute in ${first.dimension} run summon minecraft:armor_stand ${first.x + 0.5} ${first.y} ${first.z + 0.5} {Tags:[${q(ns)},${q(ns + '_lh')}],Invisible:1b,Marker:1b,NoGravity:1b}` : null,
-            spots.map(s => fillCmds(s, lid, k, helper)),
-            first ? `kill ${helper}` : null,
+            fire ? `execute in ${fire.dimension} run summon minecraft:chest_minecart ${fire.x + 0.5} ${fire.y + 1} ${fire.z + 0.5} {Tags:[${q(ns)},${q(ns + '_lk')}],NoGravity:1b,Invulnerable:1b}` : null,
+            spots.map(s => fillCmds(s, lid, k, hlp)),
+            first ? `kill ${hlp.stand}` : null,
+            // leere Lore hinterlässt beim Entfernen nichts (auf dem Server geprüft)
+            fire ? [`data merge entity ${hlp.kiste} {Items:[]}`, `kill ${hlp.kiste}`] : null,
             c.remove
         ]);
         add(P + '/leeren', tr`Kategorie „${k.name}“ leeren`, [c.add, `schedule function ${fnId(P + '/leeren_jetzt')} 40t replace`]);
-        add(P + '/leeren_jetzt', tr`Kategorie „${k.name}“: Inhalt entfernen`, [spots.map(clearCmds), c.remove]);
+        add(P + '/leeren_jetzt', tr`Kategorie „${k.name}“: Inhalt entfernen`, [spots.map(s => clearCmds(s, k)), c.remove]);
         rt.hook.schedules.push(P + '/jetzt', P + '/leeren_jetzt');
         // Nachfüllen während der Runde
         const nf = k.nachfuellen;

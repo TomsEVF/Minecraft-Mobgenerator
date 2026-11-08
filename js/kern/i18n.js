@@ -4,7 +4,7 @@
  * Sprache (Deutsch / Englisch)
  *
  * Alle Texte stehen im Code auf Deutsch. tr() liefert auf Englisch die Übersetzung aus
- * js/i18n-en.js – fehlt eine, bleibt der deutsche Text stehen.
+ * js/sprache/en.js – fehlt eine, bleibt der deutsche Text stehen.
  *
  *   tr('Neue Loot-Table')             → "New loot table"
  *   tr`Pool ${n} hat keine Einträge.`  → Schlüssel "Pool {0} hat keine Einträge." → "Pool {0} has no entries."

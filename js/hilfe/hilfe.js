@@ -8,7 +8,7 @@
  *  - openGuide(): Schritt-für-Schritt-Anleitung
  *
  * Textformat: Absätze mit Leerzeile trennen, Zeilen mit „• “ werden zur Liste, **fett**.
- * Nutzt h() und icon() aus app.js (erst beim Aufruf, daher unabhängig von der Ladereihenfolge).
+ * Nutzt h() und icon() aus loot/loot.js (erst beim Aufruf, daher unabhängig von der Ladereihenfolge).
  */
 
 const HELP = {
@@ -422,12 +422,6 @@ function infoBtn(text, title) {
     }, '?');
 }
 
-// Überschrift + „?“ (für Stellen ohne field())
-function withInfo(labelEl, text, title) {
-    labelEl.append(infoBtn(text, title));
-    return labelEl;
-}
-
 // Kurzer Erklärtext in der Oberfläche (über „Erklärungen“ oben abschaltbar)
 function explain(...content) {
     return h('div', { class: 'explain' }, content);
@@ -533,7 +527,6 @@ GUIDE_STEPS.push(
         h('p', null, tr('Denk daran: Die Loot-Table muss als JSON im Datapack liegen, der Mob-Befehl verweist nur auf ihren Namen.'))
     ] }
 );
-const GUIDE_MOB_START = GUIDE_STEPS.length - 2;
 
 function openGuide(start = 0) {
     let i = start;

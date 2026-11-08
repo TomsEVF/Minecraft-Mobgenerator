@@ -5,7 +5,7 @@
  *
  * Alles, was eine PvP-Runde braucht, aber weder Loot noch Mob ist (Kit, Countdown,
  * Weltgrenze, Nachrichten …). Jeder Baustein wird einzeln gebaut und im Zusammenbau
- * in den Ablauf gezogen. Datenmodell und Datapack-Funktionen: dp-bausteine.js.
+ * in den Ablauf gezogen. Datenmodell und Datapack-Funktionen: datapack/bausteine.js.
  * ===================================================================== */
 
 const blkChanged = debounce(() => { saveState(); renderBlockOutput(); renderBlockList(); }, 150);

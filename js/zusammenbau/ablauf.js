@@ -3,7 +3,7 @@
 /* =====================================================================
  * Zusammenbau: Ablauf der Runde (Zeitleiste, Oberfläche)
  * Bausteine und Aktionen werden aus der Palette auf einen Zeitpunkt oder ein Ereignis
- * gezogen (oder angeklickt). Datenmodell und Funktionen: dp-ablauf.js.
+ * gezogen (oder angeklickt). Datenmodell und Funktionen: datapack/ablauf.js.
  * ===================================================================== */
 
 const fmtClock = s => { s = Math.max(0, Math.round(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };

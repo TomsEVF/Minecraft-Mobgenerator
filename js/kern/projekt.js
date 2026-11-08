@@ -11,7 +11,7 @@
  *   welt         Karte, Loot-Stellen, Kategorien, Spawn-Gebiete
  *   ablauf       Zeitleiste der Runde
  *
- * Alles liegt im selben Zustand `state` aus app.js und wird mit ihm im Browser gespeichert.
+ * Alles liegt im selben Zustand `state` aus loot/loot.js und wird mit ihm im Browser gespeichert.
  * Verweise laufen über IDs: Kategorie → Loot-Table (state.tables[].id), Welle → Mob (mobs[].id),
  * Ablauf → Baustein (bausteine[].id). Umbenennen bricht so nichts.
  *

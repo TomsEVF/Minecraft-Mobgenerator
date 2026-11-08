@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Übersetzungen (JSON: deutsch → englisch) in js/i18n-en-datapack.js einfügen bzw. ersetzen.
-Aufruf: python3 tools/i18n_merge.py neue.json [--leer-erlaubt]
+"""Übersetzungen (JSON: deutsch → englisch) in js/sprache/en-datapack.js einfügen bzw. ersetzen.
+Aufruf: python3 tools/sprache/i18n_merge.py neue.json [--leer-erlaubt]
 Leere Texte werden übersprungen (Ausgabe von i18n_missing.mjs), außer mit --leer-erlaubt."""
 import json, os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TARGET = os.path.join(HERE, '..', 'js', 'i18n-en-datapack.js')
-HEAD = ("'use strict';\n// Englische Übersetzungen für Datapack, Bausteine und Zusammenbau (Format wie js/i18n-en.js)\n"
-        "// Pflege: node tools/i18n_missing.mjs listet fehlende Texte, python3 tools/i18n_merge.py fügt sie ein.\n")
+TARGET = os.path.join(HERE, '..', '..', 'js', 'sprache', 'en-datapack.js')
+HEAD = ("'use strict';\n// Englische Übersetzungen für Datapack, Bausteine und Zusammenbau (Format wie js/sprache/en.js)\n"
+        "// Pflege: node tools/sprache/i18n_missing.mjs listet fehlende Texte, python3 tools/sprache/i18n_merge.py fügt sie ein.\n")
 
 src = open(TARGET, encoding='utf-8').read()
 m = re.search(r'Object\.assign\(window\.I18N_EN, (\{.*\})\);', src, re.S)

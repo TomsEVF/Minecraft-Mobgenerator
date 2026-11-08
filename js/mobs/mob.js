@@ -3,10 +3,10 @@
 /* =====================================================================
  * Mob-Generator
  *
- * Die Felder jedes Mobs kommen aus js/mobdata.js (generiert aus den offiziellen
+ * Die Felder jedes Mobs kommen aus js/daten/mobdata.js (generiert aus den offiziellen
  * NBT-Schemas, je Version). Die Oberfläche baut sich daraus automatisch auf –
  * gezeigt wird nur, was es in der gewählten Minecraft-Version wirklich gibt.
- * Nutzt Bausteine aus app.js (h, icon, field, openModal, openItemPicker …).
+ * Nutzt Bausteine aus loot/loot.js (h, icon, field, openModal, openItemPicker …).
  * ===================================================================== */
 const MD = window.MOB_DATA;
 const MOB_BY_ID = new Map(MD.mobs.map(m => [m.id, m]));
@@ -195,7 +195,6 @@ const FISH_PATTERNS = [
     [0, 0, tr('Kob')], [0, 1, tr('Sonnenstreifen')], [0, 2, tr('Schnüffler')], [0, 3, tr('Flitzer')], [0, 4, tr('Brinely')], [0, 5, tr('Gefleckt')],
     [1, 0, tr('Flopper')], [1, 1, tr('Streifen')], [1, 2, tr('Glitzer')], [1, 3, tr('Blockfisch')], [1, 4, tr('Betty')], [1, 5, tr('Tonfisch')]
 ];
-const DYES = ['white', 'orange', 'magenta', 'light_blue', 'yellow', 'lime', 'pink', 'gray', 'light_gray', 'cyan', 'purple', 'blue', 'brown', 'green', 'red', 'black'];
 const DYE_DE = [tr('Weiß'), tr('Orange'), tr('Magenta'), tr('Hellblau'), tr('Gelb'), tr('Hellgrün'), tr('Rosa'), tr('Grau'), tr('Hellgrau'), tr('Türkis'), tr('Violett'), tr('Blau'), tr('Braun'), tr('Grün'), tr('Rot'), tr('Schwarz')];
 
 // Bekannte Attribute: [min, max, Hinweis]
@@ -252,7 +251,7 @@ let mobCat = 'all';
 let mobSearch = '';
 const openMobSections = new Set(['look', 'spec']);
 
-/* Die Mobs liegen als Vorlagen im Projekt (state.mobs, siehe project.js). `mob` ist immer der Zustand
+/* Die Mobs liegen als Vorlagen im Projekt (state.mobs, siehe kern/projekt.js). `mob` ist immer der Zustand
  * der gerade geöffneten Vorlage – alle Funktionen hier arbeiten damit. */
 function loadMobState() {
     if (!state.mobs.length) {
@@ -310,7 +309,6 @@ function regOptions(reg, vi = versionIndex()) {
     if (!r) return null;
     return r.v.filter(([id]) => { const a = r.avail[id]; return !a || (a[0] <= vi && vi <= a[1]); });
 }
-const regLabel = (reg, id) => MD.regs[reg]?.v.find(x => x[0] === id)?.[1] || id;
 const shortAttr = id => String(id).replace(/^(generic|player|zombie|horse)\./, '');
 // Attribute, die dieser Mob wirklich hat (auf echten Servern abgefragt), in der gewählten Version
 function mobAttrOptions(m = curMob()) {
@@ -936,7 +934,7 @@ function renderMobEditor() {
         h('textarea', { rows: 3, spellcheck: 'false', placeholder: tr('Schlüssel:Wert,Schlüssel:Wert'), value: mob.extra,
             oninput: ev => { mob.extra = ev.target.value; mobChanged(); }, style: 'font-family:var(--mono);font-size:12.5px' })
     ), HELP_MOB.extra));
-    // 11. Im Datapack (Event-Mob, Varianten) – siehe mobtemplates.js
+    // 11. Im Datapack (Event-Mob, Varianten) – siehe mobs/vorlagen.js
     if (typeof datapackMobSection === 'function') sections.push(datapackMobSection());
 
     el.replaceChildren(...sections);
@@ -1482,7 +1480,7 @@ function mobWarnings(cmd) {
 
 /* ---------- Ansicht wechseln (Loot-Tables, Mobs, Bausteine, Zusammenbau) ---------- */
 const VIEWS = ['loot', 'mob', 'blocks', 'assembly'];
-// Wird beim Öffnen eines Bereichs aufgerufen (blocks.js und assembly.js tragen sich hier ein)
+// Wird beim Öffnen eines Bereichs aufgerufen (bausteine/bausteine.js und zusammenbau/zusammenbau.js tragen sich hier ein)
 const viewRenderers = { loot: () => { renderSettings(); refresh(); }, mob: () => renderMobView() };
 function showView(name) {
     if (!VIEWS.includes(name)) name = 'loot';

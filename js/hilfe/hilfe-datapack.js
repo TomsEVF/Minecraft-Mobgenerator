@@ -1,6 +1,6 @@
 'use strict';
 
-/* Erklärtexte („?“-Knöpfe) für Datapack, Bausteine und Zusammenbau – Format wie in help.js */
+/* Erklärtexte („?“-Knöpfe) für Datapack, Bausteine und Zusammenbau – Format wie in hilfe/hilfe.js */
 const HELP_DP = {
     settings: tr`Ein **Datapack** ist ein Ordner bzw. eine ZIP-Datei im Welt-Ordner deines Servers (world/datapacks/). Es kann Loot-Tables, Funktionen (Befehlslisten) und mehr enthalten – ganz ohne Mods oder Plugins.
 
@@ -165,16 +165,21 @@ Die Prüfung startet, wenn der Baustein im Ablauf aufgerufen wird.`,
 
 Fest eingebaut: **Runde beenden** (beendet die Runde, bei einer Serie folgt die nächste), **Loot befüllen**, **Loot leeren** und **Gebiet auslösen**.`,
 
-    lootStellen: tr`**Loot-Stellen** sind die Truhen, Fässer, Regale, Töpfe, Öfen, verdächtigen Sand-/Kiesblöcke und Item-Rahmen deiner Welt, die zum Rundenstart Beute bekommen sollen.
+    lootStellen: tr`**Loot-Stellen** sind die Truhen, Fässer, Regale, Töpfe, Öfen, Braustände, verdächtigen Sand-/Kiesblöcke und Item-Rahmen deiner Welt, die zum Rundenstart Beute bekommen sollen.
 
-1. Positionen als CSV importieren (aus dem Server-Panel oder dem mitgelieferten Skript)
+1. Positionen als CSV importieren (aus dem Server-Panel oder mit tools/lootscan.py)
 2. **Kategorien** anlegen, z. B. Burg, Mine, Mitte – jede mit einer Loot-Table
-3. Stellen den Kategorien zuordnen (einzeln, per Mehrfachauswahl oder ganze Gruppen)
+3. Stellen den Kategorien zuordnen (einzeln, per Mehrfachauswahl oder eine ganze Art)
 4. Im Ablauf „Loot befüllen“ an den Rundenstart setzen
 
 Stellen ohne Kategorie bleiben unberührt.`,
 
     csv: tr`Die CSV-Datei hat eine Kopfzeile mit den Spalten **dimension, x, y, z, block, gruppe, plaetze, inhalt_jetzt, name, uuid** (Trennzeichen ; oder ,). Nötig sind nur x, y und z.
+
+Du bekommst sie aus dem **Minecraft Server Panel** (Datapacks → Loot-Stellen als CSV) oder ohne Panel mit dem Skript aus dem Ordner tools/ des Generators:
+python3 lootscan.py /pfad/zur/welt --groesse 1000 > loot-stellen.csv
+
+Die Spalte **gruppe** sagt, wie eine Stelle befüllt wird (behaelter, regal, buecherregal, topf, ofen, braustand, archaeologie, rahmen, redstone). Fehlt sie, leitet der Generator das aus dem Block ab und zeigt einen Hinweis.
 
 Importierst du nach Umbauten erneut, gleicht der Generator über die Koordinaten ab: Bekannte Stellen behalten ihre Kategorie, neue werden als „neu“ und fehlende als „verschwunden“ markiert.`,
 
@@ -189,15 +194,15 @@ Jede Kategorie ist eine eigene Funktion – zum Nachfüllen per Knopf oder als B
     befuellung: tr`• **Wie Vanilla**: Die Truhe bekommt die Loot-Table und würfelt ihre Beute beim ersten Öffnen – zufällig über alle Plätze verteilt, wie bei Dungeon-Truhen.
 • **Sofort befüllen**: Die Beute liegt sofort in der Truhe, lückenlos ab dem ersten Platz. So kannst du den Inhalt direkt prüfen.
 
-Regale, Töpfe, Öfen und Item-Rahmen werden immer sofort befüllt.`,
+Regale, Töpfe, Öfen, Braustände und Item-Rahmen werden immer sofort befüllt. Spender, Werfer, Trichter und Werkzeugbänke (Art „Redstone“) verhalten sich wie Behälter.`,
 
     zuordnen: tr`So ordnest du Stellen ihren Kategorien zu:
 
-• **Ganze Gruppe**: z. B. alle Fässer → Mine. Das gilt auch für neue Stellen dieser Gruppe beim nächsten Import.
+• **Ganze Art**: z. B. alle Regale → Bibliothek. Das gilt auch für neue Stellen dieser Art beim nächsten Import.
 • **Mehrfachauswahl**: filtern, Zeilen anhaken (oder „alle gefilterten wählen“), Kategorie wählen, „Zuordnen“.
 • **Einzeln**: direkt in der Zeile.
 
-Die Spalte „Plätze“ zeigt, wie viel hineinpasst (Regal 3, Bücherregal 6, Topf 1). Was nicht passt, fällt im Spiel weg.`,
+Die Spalte „Plätze“ zeigt, wie viel hineinpasst (Regal 3, Bücherregal 6, Topf 1). Was nicht passt, fällt im Spiel weg – im Braustand kommt jedes Item in seinen Platz (Tränke, Zutat, Lohenstaub), der Rest fällt ebenso weg.`,
 
     karte: tr`Die **Karte** zeigt alles, was zur Runde gehört: Loot-Stellen als Punkte in der Farbe ihrer Kategorie, Spawn-Gebiete als Flächen (gestrichelt der Auslöse-Bereich), Startplattformen als Fähnchen und die Weltgrenze als Rahmen.
 
@@ -243,7 +248,7 @@ GUIDE_STEPS.push(
         h('p', null, tr('Im Zusammenbau entsteht die Runde. Er hat vier Teile:')),
         h('div', { class: 'g-steps' },
             guideBox('1', tr('Karte'), tr('Ein Bild deiner Welt, über zwei Punkte eingepasst. Zeigt Loot-Stellen, Gebiete, Plattformen und die Weltgrenze; Bereich aufziehen markiert Loot-Stellen.')),
-            guideBox('2', tr('Loot-Stellen'), tr('CSV aus dem Server-Panel oder Skript importieren, Kategorien (Burg, Mine …) mit Loot-Tables anlegen und zuordnen.')),
+            guideBox('2', tr('Loot-Stellen'), tr('CSV aus dem Server-Panel oder tools/lootscan.py importieren, Kategorien (Burg, Mine …) mit Loot-Tables anlegen und zuordnen.')),
             guideBox('3', tr('Spawn-Gebiete & Wellen'), tr('Wo Mobs erscheinen, wann es losgeht, welche Wellen kommen, was die Belohnung ist.')),
             guideBox('4', tr('Ablauf der Runde'), tr('Bausteine und Aktionen auf eine Zeitleiste ziehen: was beim Start, nach X Minuten oder bei einem Ereignis passiert.'))),
         h('p', null, tr('Links stellst du Name, Namespace und die Sprache der Ansagen ein. Rechts prüft der Generator alles – rote Einträge müssen weg, bevor das Datapack heruntergeladen werden kann.'))
@@ -251,11 +256,13 @@ GUIDE_STEPS.push(
     { key: 'server', title: tr('Auf den Server bringen'), icon: 'chest_minecart', body: () => [
         h('ol', null,
             h('li', null, tr('Im Zusammenbau '), h('b', null, tr('Datapack herunterladen (.zip)'))),
-            h('li', null, tr('Die ZIP-Datei unentpackt in '), h('code', null, 'world/datapacks/'), tr(' deines Servers legen')),
+            h('li', null, tr('Die ZIP-Datei unentpackt in '), h('code', null, 'world/datapacks/'), tr(' deines Servers legen – oder im Minecraft Server Panel unter Datapacks → Hochladen')),
             h('li', null, h('code', null, '/reload'), tr(' ausführen und mit '), h('code', null, '/datapack list'), tr(' prüfen')),
             h('li', null, tr('Runde starten: '), h('code', null, `/function ${dpNamespace()}:start`), tr(' – stoppen: '), h('code', null, `/function ${dpNamespace()}:stop`))),
         h('p', null, tr('Weitere Funktionen: '), h('code', null, `${dpNamespace()}:loot/befuellen`), ', ', h('code', null, `${dpNamespace()}:loot/leeren`), ', ',
-            h('code', null, `${dpNamespace()}:gebiete/<id>/ausloesen`), tr(' – im Server-Panel als Knöpfe, ohne Panel per Befehl oder Befehlsblock.')),
+            h('code', null, `${dpNamespace()}:gebiete/<id>/ausloesen`), tr(' – ohne Panel per Befehl oder Befehlsblock.')),
+        h('p', null, tr('Im Server-Panel erscheinen die wichtigsten davon als Knöpfe: Die ZIP enthält dafür eine Datei '), h('code', null, 'panel.json'),
+            tr(' (Runde starten und stoppen, Loot befüllen und leeren, jede Kategorie nachfüllen, jede Welle auslösen). Minecraft selbst ignoriert sie.')),
         h('p', { class: 'muted' }, tr('Ein Neustart des Servers mitten in der Runde ist kein Problem: Die Runde läuft danach weiter oder lässt sich sauber stoppen.'))
     ] }
 );

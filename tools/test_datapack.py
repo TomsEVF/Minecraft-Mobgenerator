@@ -175,6 +175,15 @@ def test_version(version, zip_path, project, java, port):
         errs = [l for l in log.splitlines() if re.search(r'(ERROR|WARN).*(Failed to load|Couldn\'t (load|parse)|Unknown|Parsing error|Failed to parse)', l)]
         rep.check(not errs, 'keine Ladefehler im Server-Log', '\n      '.join(errs[:10]))
 
+        # --- panel.json: Knöpfe fürs Server-Panel (docs/PANEL-SCHNITTSTELLE.md)
+        if 'panel.json' in files:
+            aktionen = json.loads(files['panel.json']).get('aktionen', [])
+            rep.check(0 < len(aktionen) <= 20, f'panel.json: {len(aktionen)} Knöpfe (höchstens 20)')
+            for a in aktionen:
+                ns, _, path = a.get('funktion', '').partition(':')
+                rep.check(a.get('name') and len(a['name']) <= 60 and f'data/{ns}/function/{path}.mcfunction' in files,
+                          f'panel.json: Knopf „{a.get("name")}“ ruft eine vorhandene Funktion', a.get('funktion', ''))
+
         # --- Loot-Tables würfelbar
         srv.cmd('forceload add -16 -16 15 15')
         time.sleep(3)   # ab 26.x wird ein Chunk erst einige Ticks nach forceload geladen
@@ -417,15 +426,27 @@ def scenario_bausteine(srv, rep, files, project):
                 rep.check('Unknown' in r or 'Unbekannt' in r, f'Team {t["id"]} nach stop entfernt', r)
 
 
-def spot_art(block):
-    b = block.replace('minecraft:', '')
+ARTS = {'behaelter', 'regal', 'buecherregal', 'topf', 'ofen', 'braustand', 'archaeologie', 'rahmen', 'redstone'}
+
+
+def spot_art(s):
+    """Art der Stelle: Spalte „gruppe“ der CSV, sonst aus dem Block (wie js/datapack/loot.js)."""
+    if s.get('gruppe') in ARTS:
+        return s['gruppe']
+    b = s['block'].replace('minecraft:', '')
     if b.endswith('item_frame'): return 'rahmen'
     if b == 'chiseled_bookshelf': return 'buecherregal'
-    if b.endswith('_shelf'): return 'regal'
+    if b == 'shelf' or b.endswith('_shelf'): return 'regal'
     if b == 'decorated_pot': return 'topf'
     if b in ('furnace', 'blast_furnace', 'smoker'): return 'ofen'
-    if b in ('suspicious_sand', 'suspicious_gravel'): return 'archaeologie'
+    if b == 'brewing_stand': return 'braustand'
+    if b in ('brushable_block', 'suspicious_sand', 'suspicious_gravel'): return 'archaeologie'
+    if b in ('dispenser', 'dropper', 'hopper', 'crafter'): return 'redstone'
     return 'behaelter'
+
+
+# Die CSV nennt das Blockobjekt; zum Setzen braucht es einen echten Block
+PLACE_AS = {'minecraft:shelf': 'minecraft:oak_shelf', 'minecraft:brushable_block': 'minecraft:suspicious_sand'}
 
 
 def uuid_ints(u):
@@ -436,11 +457,11 @@ def uuid_ints(u):
 
 def spot_has_loot(srv, s, kat):
     p = f'{s["x"]} {s["y"]} {s["z"]}'
-    art = spot_art(s['block'])
+    art = spot_art(s)
     if art == 'rahmen':
         r = srv.cmd(f'data get entity {s["uuid"]} Item')
         return 'id:' in r or 'id"' in r or '"id"' in r or 'has the following' in r, r
-    if art == 'behaelter' and kat.get('befuellung') != 'sofort':
+    if art in ('behaelter', 'redstone') and kat.get('befuellung') != 'sofort':
         r = srv.cmd(f'data get block {p} LootTable')
         return 'has the following' in r, r
     if art == 'archaeologie':
@@ -468,11 +489,11 @@ def scenario_loot(srv, rep, files, project):
     time.sleep(3)
     for s in spots:
         p = f'{s["x"]} {s["y"]} {s["z"]}'
-        if spot_art(s['block']) == 'rahmen':
+        if spot_art(s) == 'rahmen':
             srv.cmd(f'setblock {s["x"]} {s["y"] - 1} {s["z"]} minecraft:stone')
             srv.cmd(f'summon {s["block"]} {p} {{Facing:1b,UUID:[I;{uuid_ints(s["uuid"])}]}}')
         else:
-            r = srv.cmd(f'setblock {p} {s["block"]}')
+            r = srv.cmd(f'setblock {p} {PLACE_AS.get(s["block"], s["block"])}')
             if 'Unknown' in r or 'Unbekannt' in r:
                 print(f'    (übersprungen: {s["block"]} gibt es in dieser Version nicht)')
                 s['_skip'] = True
@@ -489,8 +510,8 @@ def scenario_loot(srv, rep, files, project):
     time.sleep(3)
     for s in spots:
         ok, r = spot_has_loot(srv, s, kats[s['kategorie']])
-        if spot_art(s['block']) == 'buecherregal':
-            ok = ok or 'Items: []' in r   # nur Bücher passen hinein – leer ist erlaubt, wenn die Table keine Bücher gewürfelt hat
+        if spot_art(s) in ('buecherregal', 'braustand'):
+            ok = ok or 'Items: []' in r   # nur Passendes kommt hinein – leer ist erlaubt, wenn die Table nichts davon gewürfelt hat
         rep.check(ok, f'Loot in {s["block"]} bei {s["x"]} {s["y"]} {s["z"]}', r[:200])
     srv.cmd(f'function {ns}:loot/leeren')
     time.sleep(4)

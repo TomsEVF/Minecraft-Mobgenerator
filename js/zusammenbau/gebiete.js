@@ -2,7 +2,7 @@
 
 /* =====================================================================
  * Zusammenbau: Spawn-Gebiete und Wellen (Oberfläche)
- * Datenmodell und Datapack-Funktionen stehen in dp-gebiete.js.
+ * Datenmodell und Datapack-Funktionen stehen in datapack/gebiete.js.
  * ===================================================================== */
 const gebOpen = new Set();
 const SOUNDS = ['entity.wither.spawn', 'entity.ender_dragon.growl', 'event.raid.horn', 'block.bell.use', 'entity.elder_guardian.curse',

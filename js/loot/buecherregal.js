@@ -7,7 +7,7 @@
  * Items aus dem Tag „bookshelf_books“ zu – der Baukasten bietet deshalb nur diese an.
  * Beim Setzen per /setblock müssen die Blockzustände slot_N_occupied mitgesetzt werden,
  * sonst sind die Bücher zwar drin, aber unsichtbar.
- * Nutzt Bausteine aus app.js und mob.js (h, icon, newItem, itemComponents, textComponent …).
+ * Nutzt Bausteine aus loot/loot.js und mobs/mob.js (h, icon, newItem, itemComponents, textComponent …).
  * ===================================================================== */
 const BOOKS_ALLOWED = ['book', 'writable_book', 'written_book', 'enchanted_book', 'knowledge_book'];
 const FACINGS = [['north', tr('Norden')], ['east', tr('Osten')], ['south', tr('Süden')], ['west', tr('Westen')]];

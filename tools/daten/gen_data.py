@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Erzeugt js/mcdata.js und js/mobdata.js aus den offiziellen Minecraft-Daten.
+"""Erzeugt js/daten/mcdata.js und js/daten/mobdata.js aus den offiziellen Minecraft-Daten.
 
 Quellen:
   - misode/mcmeta (Registries, Daten, Assets, Item-Komponenten pro Version)
   - SpyglassMC/vanilla-mcdoc (NBT-Schemas der Mobs mit Versionsangaben)
   - Mojang (deutsche Sprachdatei de_de)
 
-Neue Minecraft-Version? Einfach unten in VERSIONS ergänzen und `python3 tools/gen_data.py` ausführen.
+Neue Minecraft-Version? Einfach unten in VERSIONS ergänzen und `python3 tools/daten/gen_data.py` ausführen.
 Downloads werden im System-Temp-Ordner zwischengespeichert.
 """
 import json, os, re, sys, glob, subprocess, tarfile, tempfile
@@ -19,7 +19,7 @@ from mcdoc_flat import Flattener              # noqa: E402
 VERSIONS = ['1.21', '1.21.1', '1.21.2', '1.21.3', '1.21.4', '1.21.5', '1.21.6', '1.21.7', '1.21.8',
             '1.21.9', '1.21.10', '1.21.11', '26.1', '26.1.1', '26.1.2', '26.2', '26.3']
 LATEST = VERSIONS[-1]
-OUT = os.path.join(HERE, '..', 'js')
+OUT = os.path.join(HERE, '..', '..', 'js', 'daten')
 CACHE = os.path.join(tempfile.gettempdir(), 'mc-tools-cache')
 os.makedirs(CACHE, exist_ok=True)
 
@@ -550,8 +550,8 @@ for iid, (slot, allowed) in equip.items():
         for m in allowed:
             slots.setdefault(m, set()).add(slot)
 
-# Sichtbare Ausrüstung je Mob (aus dem Client ausgelesen: tools/read_render_layers.py)
-# und vorhandene Attribute mit Standardwerten (auf echten Servern abgefragt: tools/probe_attributes.py)
+# Sichtbare Ausrüstung je Mob (aus dem Client ausgelesen: read_render_layers.py)
+# und vorhandene Attribute mit Standardwerten (auf echten Servern abgefragt: probe_attributes.py)
 LAYER_SHORT = {'HumanoidArmorLayer': 'armor', 'CustomHeadLayer': 'head', 'ItemInHandLayer': 'hands', 'PlayerItemInHandLayer': 'hands',
                'CrossedArmsItemLayer': 'crossed', 'FoxHeldItemLayer': 'mouth', 'DolphinCarryingItemLayer': 'mouth',
                'PandaHoldsItemLayer': 'paws', 'WitchItemLayer': 'hand', 'WingsLayer': 'wings'}
@@ -572,7 +572,7 @@ mobdata = {
 
 def write(name, var, obj, comment):
     path = os.path.join(OUT, name)
-    txt = f'// {comment}\n// Automatisch erzeugt von tools/gen_data.py – nicht von Hand bearbeiten.\n' \
+    txt = f'// {comment}\n// Automatisch erzeugt von tools/daten/gen_data.py – nicht von Hand bearbeiten.\n' \
           f'window.{var} = ' + json.dumps(obj, ensure_ascii=False, separators=(',', ':')) + ';\n'
     with open(path, 'w', encoding='utf-8') as f:
         f.write(txt)

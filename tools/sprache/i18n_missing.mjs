@@ -1,16 +1,16 @@
 #!/usr/bin/env node
-// Listet deutsche Texte (tr('…') und tr`…`), für die es in js/i18n-en*.js keine Übersetzung gibt.
-// Aufruf: node tools/i18n_missing.mjs [datei.js …]   (ohne Angabe: alle js/*.js)
+// Listet deutsche Texte (tr('…') und tr`…`), für die es in js/sprache/*.js keine Übersetzung gibt.
+// Aufruf: node tools/sprache/i18n_missing.mjs [datei.js …]   (ohne Angabe: alle Skripte unter js/ außer sprache/ und daten/)
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
-const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'js');
+const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'js');
 const ctx = { window: {} };
 vm.createContext(ctx);
-for (const f of fs.readdirSync(dir).filter(f => /^i18n-en.*\.js$/.test(f)).sort((a, b) => a.length - b.length)) {
-    vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx);
+for (const f of ['en.js', 'en-datapack.js']) {
+    vm.runInContext(fs.readFileSync(path.join(dir, 'sprache', f), 'utf8'), ctx);
 }
 const dict = ctx.window.I18N_EN || {};
 
@@ -38,7 +38,8 @@ function readTemplate(src, i) {
     return [key, i];
 }
 
-const files = process.argv.slice(2).length ? process.argv.slice(2) : fs.readdirSync(dir).filter(f => f.endsWith('.js') && !f.startsWith('i18n') && !/data\.js$/.test(f)).map(f => path.join(dir, f));
+const files = process.argv.slice(2).length ? process.argv.slice(2)
+    : fs.readdirSync(dir, { recursive: true }).filter(f => f.endsWith('.js') && !/^(sprache|daten)\//.test(f) && f !== 'kern/i18n.js').map(f => path.join(dir, f));
 const missing = new Map();
 for (const f of files) {
     const src = fs.readFileSync(f, 'utf8');
@@ -52,7 +53,7 @@ for (const f of files) {
             while (i < src.length && src[i] !== "'") { if (src[i] === '\\') { s += src[i + 1] === 'n' ? '\n' : src[i + 1]; i += 2; continue; } s += src[i++]; }
             key = s; end = i;
         }
-        if (!(key in dict) && !missing.has(key)) missing.set(key, path.basename(f));
+        if (!(key in dict) && !missing.has(key)) missing.set(key, path.relative(dir, f));
     }
 }
 const out = {};

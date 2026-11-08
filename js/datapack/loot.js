@@ -5,15 +5,19 @@
  *
  * Eine Loot-Stelle ist ein Block (Truhe, Fass, Regal, Topf, Ofen, verdächtiger Sand …) oder ein
  * Item-Rahmen in der Welt. Jede Stelle gehört zu höchstens einer Kategorie (z. B. Burg, Mine);
- * die Kategorie bestimmt die Loot-Table. Wie befüllt wird, hängt am Block (auf echten Servern geprüft):
+ * die Kategorie bestimmt die Loot-Table. Wie befüllt wird, hängt an der Art der Stelle – das ist die Spalte
+ * „gruppe“ der CSV (siehe docs/PANEL-SCHNITTSTELLE.md); fehlt sie, wird die Art aus dem Block abgeleitet.
+ * Auf echten Servern geprüft:
  *
- *   Behälter      Truhe, Fass, Shulker …  wie Vanilla (LootTable, beim ersten Öffnen) oder sofort per /loot
- *   Regal         3 Plätze                 /loot replace block … container.0 3
- *   Bücherregal   6 Plätze (nur Bücher)     /loot replace block … container.0 6
- *   Topf          1 Platz                  /loot replace block … container.0 1
- *   Ofen          Ausgabeplatz              über einen unsichtbaren Helfer (/loot nimmt den Ausgabeplatz nicht an)
- *   Archäologie   verdächtiger Sand/Kies    LootTable am Block
- *   Rahmen        Item-Rahmen               /loot replace entity <uuid> contents
+ *   behaelter     Truhe, Fass, Shulker …   wie Vanilla (LootTable, beim ersten Öffnen) oder sofort per /loot
+ *   redstone      Spender, Werfer …        wie Behälter
+ *   regal         3 Plätze                 /loot replace block … container.0 3
+ *   buecherregal  6 Plätze (nur Bücher)    /loot replace block … container.0 6
+ *   topf          1 Platz                  /loot replace block … container.0 1
+ *   ofen          Ausgabeplatz             über einen unsichtbaren Helfer (/loot nimmt den Ausgabeplatz nicht an)
+ *   braustand     5 Plätze                 /loot insert – jedes Item kommt in den passenden Platz, der Rest fällt weg
+ *   archaeologie  verdächtiger Sand/Kies   LootTable am Block
+ *   rahmen        Item-Rahmen              /loot replace entity <uuid> contents
  *
  *   loot/befuellen, loot/leeren           alle Kategorien
  *   loot/kategorie/<id>                   eine Kategorie befüllen (auch zum Nachfüllen), …/leeren
@@ -26,31 +30,42 @@ const LOOT_ARTS = {
     buecherregal: { label: tr('Bücherregal'), icon: 'chiseled_bookshelf' },
     topf: { label: tr('Topf'), icon: 'decorated_pot' },
     ofen: { label: tr('Ofen'), icon: 'furnace' },
+    braustand: { label: tr('Braustand'), icon: 'brewing_stand' },
     archaeologie: { label: tr('Archäologie'), icon: 'suspicious_sand' },
-    rahmen: { label: tr('Rahmen'), icon: 'item_frame' }
+    rahmen: { label: tr('Rahmen'), icon: 'item_frame' },
+    redstone: { label: tr('Redstone'), icon: 'dispenser' }
 };
 const CONTAINER_SLOTS = { dispenser: 9, dropper: 9, crafter: 9, hopper: 5 };
 
-function spotArt(s) {
-    const b = strip(s.block);
+// Art aus dem Block (für CSV-Dateien ohne Spalte „gruppe“)
+function artOfBlock(block) {
+    const b = strip(block);
     if (/item_frame$/.test(b)) return 'rahmen';
     if (b === 'chiseled_bookshelf') return 'buecherregal';
-    if (/_shelf$/.test(b)) return 'regal';
+    if (b === 'shelf' || /_shelf$/.test(b)) return 'regal';
     if (b === 'decorated_pot') return 'topf';
     if (/^(furnace|blast_furnace|smoker)$/.test(b)) return 'ofen';
-    if (/^suspicious_(sand|gravel)$/.test(b)) return 'archaeologie';
+    if (b === 'brewing_stand') return 'braustand';
+    if (/^(brushable_block|suspicious_sand|suspicious_gravel)$/.test(b)) return 'archaeologie';
+    if (b in CONTAINER_SLOTS) return 'redstone';
     return 'behaelter';
 }
+const spotArt = s => (LOOT_ARTS[s.gruppe] ? s.gruppe : artOfBlock(s.block));
+// Stellen, deren Art nicht aus der Spalte „gruppe“ kommt
+const spotArtGuessed = s => !LOOT_ARTS[s.gruppe];
 function spotSlots(s) {
     if (isNum(s.plaetze) && N(s.plaetze) > 0) return N(s.plaetze);
     const art = spotArt(s);
-    return { regal: 3, buecherregal: 6, topf: 1, ofen: 1, rahmen: 1 }[art] || CONTAINER_SLOTS[strip(s.block)] || 27;
+    return { regal: 3, buecherregal: 6, topf: 1, ofen: 1, braustand: 5, archaeologie: 1, rahmen: 1 }[art] || CONTAINER_SLOTS[strip(s.block)] || 27;
 }
+// Item zum Anzeigen: Die CSV nennt das Blockobjekt (shelf, brushable_block), nicht den Block
+const SPOT_BLOCK_ITEM = { shelf: 'oak_shelf', brushable_block: 'suspicious_sand' };
+const spotItem = s => SPOT_BLOCK_ITEM[strip(s.block)] || strip(s.block);
 
 // „Passt zu“: für welche Loot-Stellen taugt eine Loot-Table (nach ihrem Typ)?
 const TABLE_FITS = {
-    chest: ['behaelter', 'topf', 'ofen', 'regal', 'rahmen'],
-    display: ['regal', 'buecherregal', 'rahmen', 'topf'],
+    chest: ['behaelter', 'redstone', 'topf', 'ofen', 'braustand', 'regal', 'rahmen'],
+    display: ['regal', 'buecherregal', 'rahmen', 'topf', 'braustand'],
     archaeology: ['archaeologie'],
     generic: Object.keys(LOOT_ARTS),
     entity: ['mob']
@@ -67,7 +82,6 @@ function tableFitsLabel(t) {
 function newKategorie(name = '') {
     return { id: '', name, farbe: '#d14b3d', lootTable: { mode: 'library', value: '' }, befuellung: 'vanilla', nachfuellen: { an: false, nach: 600, wiederholen: false } };
 }
-const kategorieById = id => (state.welt.kategorien || []).find(k => k.id === id);
 const spotsOf = k => (state.welt.lootStellen || []).filter(s => s.kategorie === k.id && s.status !== 'weg');
 
 /* ---------- Befehle je Stelle ---------- */
@@ -76,12 +90,14 @@ function fillCmds(s, lid, k, helper) {
     const at = `execute in ${s.dimension} run `;
     const p = posOf(s);
     switch (spotArt(s)) {
-        case 'behaelter':
+        case 'behaelter': case 'redstone':
             return k.befuellung === 'sofort'
                 ? [`${at}data remove block ${p} LootTable`, `${at}loot replace block ${p} container.0 ${spotSlots(s)} loot ${lid}`]
                 : [`${at}data merge block ${p} {Items:[],LootTable:${q(lid)}}`];
         case 'regal': case 'buecherregal': case 'topf':
             return [`${at}loot replace block ${p} container.0 ${spotSlots(s)} loot ${lid}`];
+        case 'braustand':
+            return [`${at}data merge block ${p} {Items:[]}`, `${at}loot insert ${p} loot ${lid}`];
         case 'ofen':
             return [`loot replace entity ${helper} weapon.mainhand loot ${lid}`, `${at}item replace block ${p} container.2 from entity ${helper} weapon.mainhand`];
         case 'archaeologie':
@@ -97,8 +113,8 @@ function clearCmds(s) {
     const at = `execute in ${s.dimension} run `;
     const p = posOf(s);
     switch (spotArt(s)) {
-        case 'behaelter': return [`${at}data remove block ${p} LootTable`, `${at}data merge block ${p} {Items:[]}`];
-        case 'regal': case 'buecherregal': return [`${at}data merge block ${p} {Items:[]}`];
+        case 'behaelter': case 'redstone': return [`${at}data remove block ${p} LootTable`, `${at}data merge block ${p} {Items:[]}`];
+        case 'regal': case 'buecherregal': case 'braustand': return [`${at}data merge block ${p} {Items:[]}`];
         case 'topf': return [`${at}data remove block ${p} item`];
         case 'ofen': return [`${at}item replace block ${p} container.2 with minecraft:air`];
         case 'archaeologie': return [`${at}data remove block ${p} LootTable`, `${at}data remove block ${p} item`];
@@ -152,8 +168,11 @@ function checkLoot(problems) {
     }
     const st = state.welt.lootStellen || [];
     const missing = new Map();
-    st.filter(s => s.kategorie && s.status !== 'weg').forEach(s => { const m = missingIn('items', s.block); if (m) missing.set(itemName(s.block), m); });
+    const aktiv = st.filter(s => s.kategorie && s.status !== 'weg');
+    aktiv.forEach(s => { const m = missingIn('items', spotItem(s)); if (m) missing.set(itemName(spotItem(s)), m); });
     missing.forEach((m, name) => problems.push(['warn', tr`„${name}“ gibt es ${m} – diese Loot-Stellen kann ${versionLabel()} nicht befüllen.`]));
+    const geraten = aktiv.filter(spotArtGuessed).length;
+    if (geraten) problems.push(['warn', tr`${geraten} Loot-Stellen haben keine bekannte Gruppe (Spalte „gruppe“ der CSV) – wie sie befüllt werden, ist aus dem Block abgeleitet.`]);
     const orphan = st.filter(s => s.kategorie && !ids.has(s.kategorie)).length;
     if (orphan) problems.push(['warn', tr`${orphan} Loot-Stellen gehören zu einer Kategorie, die es nicht mehr gibt – sie bleiben unberührt.`]);
     const weg = st.filter(s => s.status === 'weg' && s.kategorie).length;

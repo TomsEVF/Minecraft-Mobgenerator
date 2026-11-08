@@ -3,7 +3,7 @@
 /* =====================================================================
  * CSV lesen und Loot-Stellen abgleichen
  *
- * Erwartete Spalten (Server-Panel oder tools/lootscan.py):
+ * Erwartete Spalten (Server-Panel oder tools/lootscan.py, Format: docs/PANEL-SCHNITTSTELLE.md):
  *   dimension, x, y, z, block, gruppe, plaetze, inhalt_jetzt, name, uuid
  * Trennzeichen ; oder , (wird an der Kopfzeile erkannt), mit oder ohne BOM, Felder dürfen in "…" stehen.
  * ===================================================================== */
@@ -67,8 +67,9 @@ const Csv = (() => {
     // Schlüssel zum Abgleich: Ort (bei Item-Rahmen zusätzlich die UUID)
     const key = s => `${s.dimension}|${s.x}|${s.y}|${s.z}|${s.uuid || ''}`;
 
-    /** Neue Liste mit der alten abgleichen: Bekanntes behält seine Kategorie, Neues und Verschwundenes wird markiert. */
-    function merge(alt, neu, vorgabe = {}) {
+    /** Neue Liste mit der alten abgleichen: Bekanntes behält seine Kategorie, Neues und Verschwundenes wird markiert.
+     *  vorgabe(stelle) → Kategorie für neue Stellen (z. B. je Art) */
+    function merge(alt, neu, vorgabe = () => '') {
         const old = new Map(alt.map(s => [key(s), s]));
         const seen = new Set();
         const out = [];
@@ -78,7 +79,7 @@ const Csv = (() => {
             seen.add(k);
             const o = old.get(k);
             if (o) { out.push({ ...s, kategorie: o.kategorie, status: '' }); bekannt++; }
-            else { out.push({ ...s, kategorie: vorgabe[s.gruppe] || vorgabe['#' + s.block] || '', status: alt.length ? 'neu' : '' }); neuN++; }
+            else { out.push({ ...s, kategorie: vorgabe(s), status: alt.length ? 'neu' : '' }); neuN++; }
         }
         let weg = 0;
         for (const o of alt) if (!seen.has(key(o))) { out.push({ ...o, status: 'weg' }); weg++; }

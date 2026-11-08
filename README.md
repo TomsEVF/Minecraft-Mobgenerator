@@ -23,7 +23,7 @@ Zusammenbau) geht **ab 1.21.5**. Alles Erzeugte passt zur gewählten Version:
 - Loot-Tables werden im Format der Version geschrieben (Änderungen bei 1.21.4, 26.1, 26.2 und 26.3).
 - Mob-Befehle nutzen die Schreibweise der Version, z. B. `equipment:{…}` ab 1.21.5 statt `ArmorItems`/`HandItems`.
 - Datapack-Funktionen ebenso: Spielregeln heißen ab 1.21.11 anders (`spawn_mobs` statt `doMobSpawning`), `pvp` gibt es ab 1.21.9,
-  Zeiten bei der Weltgrenze sind ab 1.21.11 Ticks. Diese Unterschiede stehen an einer Stelle in `js/datapack.js` (`DP_VERSION`).
+  Zeiten bei der Weltgrenze sind ab 1.21.11 Ticks. Diese Unterschiede stehen an einer Stelle in `js/datapack/datapack.js` (`DP_VERSION`).
 - Die passende `pack.mcmeta` (inkl. `min_format`/`max_format` ab 1.21.9) kommt automatisch ins Datapack.
 
 ## So entsteht eine Runde
@@ -36,7 +36,7 @@ Zusammenbau) geht **ab 1.21.5**. Alles Erzeugte passt zur gewählten Version:
    - Spawn-Gebiete mit Wellen anlegen,
    - Bausteine und Aktionen auf die Zeitleiste ziehen,
    - rechts das Datapack prüfen und als ZIP herunterladen
-5. ZIP unentpackt in `world/datapacks/` legen, `/reload`, dann `/function <namespace>:start`
+5. ZIP unentpackt in `world/datapacks/` legen (oder im Minecraft Server Panel hochladen), `/reload`, dann `/function <namespace>:start`
 
 Alles steckt in **einer Projektdatei** (`<namespace>.datapack.json`). Alte `*.lootproject.json` und gespeicherte
 Mobs (`*.mob.json`) lassen sich weiter öffnen und werden beim Speichern umgewandelt.
@@ -46,6 +46,7 @@ Mobs (`*.mob.json`) lassen sich weiter öffnen und werden beim Speichern umgewan
 ```text
 pvp_event.zip
   pack.mcmeta
+  panel.json                               Knöpfe für das Minecraft Server Panel (Minecraft ignoriert sie)
   data/minecraft/tags/function/load.json   Scoreboards anlegen, laufende Runde nach Neustart fortsetzen
   data/<ns>/loot_table/…                   alle Loot-Tables des Projekts
   data/pvp_event/function/
@@ -72,9 +73,11 @@ pvp_event.zip
 - **Karte**: Bild der Welt (z. B. aus Xaero's World Map) über zwei Punkte einpassen; Loot-Stellen, Gebiete,
   Plattformen und Weltgrenze darauf; zoomen, verschieben, Bereich aufziehen markiert Loot-Stellen. Ohne Bild ein Koordinatengitter.
 - **Loot-Stellen**: CSV mit den Spalten `dimension, x, y, z, block, gruppe, plaetze, inhalt_jetzt, name, uuid`
-  (`;` oder `,`, mit oder ohne BOM). Erneuter Import gleicht über die Koordinaten ab. Kategorien mit Loot-Table,
-  Befüllung wie Vanilla (beim Öffnen) oder sofort, Nachfüllen nach Zeit. Befüllt werden Truhen, Fässer, Shulker,
-  Spender, Regale, gemeißelte Bücherregale, Töpfe, Öfen (Ausgabeplatz), verdächtiger Sand/Kies und Item-Rahmen.
+  (`;` oder `,`, mit oder ohne BOM). Die Spalte `gruppe` bestimmt, wie eine Stelle befüllt wird; fehlt sie, wird das
+  aus dem Block abgeleitet. Erneuter Import gleicht über die Koordinaten ab (bei Item-Rahmen zusätzlich über die UUID).
+  Kategorien mit Loot-Table, Befüllung wie Vanilla (beim Öffnen) oder sofort, Nachfüllen nach Zeit. Befüllt werden
+  Truhen, Fässer, Shulker, Kupfertruhen, Regale, gemeißelte Bücherregale, Töpfe, Öfen (Ausgabeplatz), Braustände
+  (jedes Item in seinen Platz), verdächtiger Sand/Kies, Item-Rahmen sowie Spender, Werfer, Trichter und Werkzeugbänke.
 - **Spawn-Gebiete**: feste Spawnpunkte oder Fläche (Rechteck/Kreis, zufällig auf der Oberfläche), Auslöse-Bereich mit
   Höhe; Auslöser betreten, Nähe, Zeitpunkt, Ereignis, Takt oder Knopf; Wellen mit Verzögerung, Abstand, Ansage und
   „nächste Welle“; Belohnung (Kategorie nachfüllen, gesperrte Truhe öffnen, Truhe setzen, Items); Grenzen
@@ -82,6 +85,18 @@ pvp_event.zip
 - **Ablauf**: Zeitleiste mit Drag & Drop – Einträge zu Zeitpunkten oder Ereignissen (Welle besiegt, Countdown fertig, Runde gewonnen).
 - **Prüfung vor dem Export**: fehlende Loot-Tables oder Mobs, Kategorien ohne Loot-Table, Gebiete ohne Spawnpunkte,
   Wellen ohne Mobs, unpassende Loot-Tables, natürliches Spawnen nicht aus … Fehler blockieren den Export, Hinweise nicht.
+
+## Minecraft Server Panel
+
+Der Generator arbeitet mit dem [Minecraft Server Panel](https://github.com/TomsEVF/minecraft-server-panel) zusammen,
+braucht es aber nicht. Die Schnittstelle steht in [`docs/PANEL-SCHNITTSTELLE.md`](docs/PANEL-SCHNITTSTELLE.md):
+
+- **CSV der Loot-Stellen**: aus dem Panel (Datapacks → Loot-Stellen als CSV) oder ohne Panel mit
+  `python3 tools/lootscan.py /pfad/zur/welt --groesse 1000 > loot-stellen.csv` (nur Python 3.9+, keine Pakete;
+  gleiche Logik wie im Panel – bei Änderungen beide anpassen).
+- **ZIP hochladen**: im Panel unter Datapacks → Hochladen. Die ZIP heißt wie der Namespace (`pvp_event.zip`).
+- **`panel.json`** in der ZIP: Knöpfe im Panel für Runde starten/stoppen, Loot befüllen/leeren, jede Kategorie
+  nachfüllen und jede Welle auslösen (höchstens 20). Schlüssel deutsch, Texte in der Sprache der Ansagen.
 
 ## Mobs
 
@@ -100,6 +115,7 @@ pvp_event.zip
   aus einer Loot-Table gewürfelt (als Befehlsfolge oder `.mcfunction`)
 - Verzauberungen nur bei Items, die im Spiel verzauberbar sind (nicht bei Pferde-/Wolfsrüstung, Sattel, Teppich …)
 - **Drops**: eigene Loot-Table aus dem Loot-Bereich verknüpfen, Drops eines anderen Mobs oder gar keine
+
 ## Loot-Tables
 
 - **Mehrere Loot-Tables pro Projekt** in der Liste „Meine Loot-Tables“ – neu anlegen, wechseln, duplizieren, löschen;
@@ -112,6 +128,7 @@ pvp_event.zip
 - Regale, Item-Rahmen und Deko-Töpfe per `/loot`-Befehl füllen
 - **Gemeißelte Bücherregale** selbst mit bis zu 6 Büchern bestücken (verzaubert, beschrieben mit Titel/Autor/Seiten …)
   und als Block setzen oder als fertig gefülltes Item geben – es sind nur Bücher wählbar, genau wie im Spiel
+
 ## Sprache: Deutsch / English
 
 Oben rechts (🌐) lässt sich die Oberfläche zwischen **Deutsch** und **English** umschalten. Die Wahl wird im Browser
@@ -121,14 +138,15 @@ Die erzeugten Befehle und JSON-Dateien sind in beiden Sprachen identisch. Was Sp
 Countdown, Siegermeldung), schreibt das Datapack in der Sprache aus den **Datapack-Einstellungen** – unabhängig von der
 Sprache der Oberfläche.
 
-Die englischen Texte stehen in `js/i18n-en.js` und `js/i18n-en-datapack.js` (deutscher Text → englische Übersetzung);
-fehlt eine Übersetzung, bleibt der deutsche Text stehen. `node tools/i18n_missing.mjs` listet fehlende Texte,
-`python3 tools/i18n_merge.py datei.json` trägt neue ein.
+Die englischen Texte stehen in `js/sprache/en.js` und `js/sprache/en-datapack.js` (deutscher Text → englische Übersetzung);
+fehlt eine Übersetzung, bleibt der deutsche Text stehen. `node tools/sprache/i18n_missing.mjs` listet fehlende Texte,
+`python3 tools/sprache/i18n_merge.py datei.json` trägt neue ein.
 
 ## Erklärungen
 
 Eine Schritt-für-Schritt-Anleitung (öffnet sich beim ersten Start), „?“-Knöpfe mit Beispielen an jeder Einstellung
 und kurze Erklärtexte, die sich oben mit „Erklärungen“ ausblenden lassen.
+
 ## Getestet mit echten Servern
 
 Die erzeugten Befehle, Loot-Tables und Datapacks werden automatisiert auf echten Minecraft-Servern geprüft
@@ -139,7 +157,7 @@ python3 tools/test_datapack.py pvp_event.zip pvp_event.datapack.json --version 2
 ```
 
 Das Skript lädt die offizielle `server.jar`, startet einen Server mit flacher Welt und prüft per RCON: Datapack aktiv
-und ohne Ladefehler, alle Loot-Tables würfelbar, jede Mob-Funktion, Loot-Stellen befüllen und leeren (auch in
+und ohne Ladefehler, `panel.json` gültig, alle Loot-Tables würfelbar, jede Mob-Funktion, Loot-Stellen befüllen und leeren (auch in
 entfernten Chunks), Spielregeln und Weltgrenze vor/nach der Runde, Countdown, Spawn-Gebiete mit allen Wellen und
 Belohnungen, und dass nach `stop` nichts übrig bleibt (keine Event-Mobs, keine Drops, keine geladenen Chunks).
 Was echte Spieler braucht (Team-Zuteilung, Kit, Plattformen, Tod/Respawn, Sieg) wird beim Laden auf Fehler geprüft,
@@ -147,38 +165,46 @@ aber nicht durchgespielt.
 
 ## Daten aktualisieren (neue Minecraft-Version)
 
-Alle Minecraft-Daten stecken in `js/mcdata.js` und `js/mobdata.js`. Sie werden erzeugt mit:
+Alle Minecraft-Daten stecken in `js/daten/mcdata.js` und `js/daten/mobdata.js`. Sie werden erzeugt mit:
 
 ```bash
-python3 tools/gen_data.py
+python3 tools/daten/gen_data.py
 ```
 
-Für eine neue Version diese in der Liste `VERSIONS` oben in `tools/gen_data.py` ergänzen. Das Skript lädt die Daten von
+Für eine neue Version diese in der Liste `VERSIONS` oben in `tools/daten/gen_data.py` ergänzen. Kommt eine Version mit
+neuem Datapack-Format dazu, auch die Tabelle `PACK_FORMATS` im Server-Panel nachziehen. Das Skript lädt die Daten von
 [misode/mcmeta](https://github.com/misode/mcmeta), die NBT-Schemas von SpyglassMC und die deutsche Sprachdatei von Mojang
 (Zwischenspeicher im System-Temp-Ordner) und braucht nur Python 3 und `curl`.
-## Dateien
+## Ordner und Dateien
 
-| Datei | Inhalt |
-|---|---|
-| `index.html` | Seitenstruktur mit vier Bereichen |
-| `css/style.css` | Design |
-| `js/app.js` | Loot-Tables, gemeinsame Bausteine (Item-Auswahl, Bilder, Versionen) |
-| `js/mob.js`, `js/mobtemplates.js` | Mob-Generator; Mob-Vorlagen, Varianten, Mob-Funktionen |
-| `js/export.js` | Loot-Table → JSON (alle Formate) |
-| `js/project.js` | Projektmodell, Format 2, Laden/Speichern, Umwandeln alter Dateien, „Verwendet in“ |
-| `js/datapack.js` | Datapack erzeugen: Laufzeit-Kern (start, takt, stop), Prüfung, Versionsunterschiede |
-| `js/dp-loot.js`, `js/dp-gebiete.js`, `js/dp-bausteine.js`, `js/dp-ablauf.js` | Datenmodell und Funktionen der Loot-Stellen, Gebiete, Bausteine und des Ablaufs |
-| `js/blocks.js` | Bereich Bausteine |
-| `js/assembly.js`, `js/asm-loot.js`, `js/asm-gebiete.js`, `js/asm-ablauf.js` | Bereich Zusammenbau |
-| `js/worldmap.js` | Karte: Bild, Einpassen, Zoomen, Auswahl per Bereich |
-| `js/csv.js`, `js/zip.js` | CSV lesen und abgleichen; ZIP schreiben (ohne Bibliothek) |
-| `js/help.js`, `js/help-datapack.js` | Erklärtexte, „?“-Popover, Anleitung |
-| `js/i18n*.js` | Sprache; englische Texte (`i18n-en.js`, `i18n-en-datapack.js`) |
-| `js/mcdata.js`, `js/mobdata.js` | Minecraft-Daten (generiert) |
-| `js/bookshelf.js` | Baukasten für gemeißelte Bücherregale |
-| `tools/test_datapack.py` | Datapacks auf echten Servern prüfen |
-| `tools/i18n_missing.mjs`, `tools/i18n_merge.py` | fehlende englische Texte finden und eintragen |
-| `tools/` (weitere) | Daten-Generator, mcdoc-Parser, Render-Ebenen, Attribut-Abfrage |
+```text
+index.html                 Seitenstruktur mit vier Bereichen
+css/style.css              Design
+js/
+  main.js                  startet alle Bereiche
+  kern/                    i18n.js (Sprache umschalten), projekt.js (Projektmodell, Format 2, Laden/Speichern,
+                           alte Dateien umwandeln), csv.js (CSV lesen und abgleichen), zip.js (ZIP ohne Bibliothek)
+  daten/                   mcdata.js, mobdata.js – Minecraft-Daten (erzeugt, nicht von Hand bearbeiten)
+  sprache/                 en.js, en-datapack.js – englische Texte
+  hilfe/                   hilfe.js, hilfe-datapack.js – Erklärtexte, „?“-Popover, Anleitung
+  loot/                    loot.js (Bereich Loot-Tables und gemeinsame Bausteine: Item-Auswahl, Bilder, Versionen),
+                           export.js (Loot-Table → JSON, alle Formate), buecherregal.js (Bücherregal-Baukasten)
+  mobs/                    mob.js (Bereich Mobs), vorlagen.js (Mob-Vorlagen, Varianten, Mob-Funktionen)
+  bausteine/               bausteine.js – Bereich Bausteine
+  zusammenbau/             zusammenbau.js (Bereich, Prüfung, Export), karte.js, loot.js, gebiete.js, ablauf.js
+  datapack/                datapack.js (Laufzeit-Kern start/takt/stop, Versionsunterschiede, panel.json),
+                           loot.js, gebiete.js, bausteine.js, ablauf.js – Datenmodell und Funktionen je Teil
+tools/
+  lootscan.py              Loot-Stellen einer Welt als CSV (ohne Panel)
+  test_datapack.py         Datapacks auf echten Servern prüfen
+  daten/                   gen_data.py (Minecraft-Daten erzeugen) mit mcdoc-Parser, Render-Ebenen und Attribut-Abfrage
+  sprache/                 i18n_missing.mjs, i18n_merge.py – fehlende englische Texte finden und eintragen
+docs/
+  PANEL-SCHNITTSTELLE.md   CSV, ZIP und panel.json im Zusammenspiel mit dem Server-Panel
+```
+
+Die Oberfläche eines Bereichs liegt in seinem Ordner (`loot/`, `mobs/`, `bausteine/`, `zusammenbau/`), was daraus
+im Datapack entsteht in `datapack/`. Die Skripte werden in `index.html` in fester Reihenfolge geladen.
 
 Bilder: gerenderte Icons von [mc.nerothe.com](https://mc.nerothe.com), sonst die offiziellen Texturen aus misode/mcmeta.
 

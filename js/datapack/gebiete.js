@@ -4,7 +4,7 @@
  * Spawn-Gebiete und Angriffswellen – Datenmodell und Datapack-Funktionen
  *
  * Jedes Gebiet beantwortet: wo (Punkte, Rechteck, Kreis), wann (Auslöser), welche und wie viele
- * (Wellen) und wann Schluss ist (Grenzen). Die Oberfläche steht in asm-gebiete.js.
+ * (Wellen) und wann Schluss ist (Grenzen). Die Oberfläche steht in zusammenbau/gebiete.js.
  *
  * Funktionen je Gebiet (P = gebiete/<id>):
  *   P/pruefen          im Takt: Spieler im Bereich, Mobs zählen, Auslöser, Wellen, Zurücksetzen

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fragt auf echten Minecraft-Servern ab, welche Attribute jeder Mob hat (und mit welchem Standardwert).
 
-Aufruf: python3 tools/probe_attributes.py <server-ordner>... > tools/mob_attributes.json
+Aufruf: python3 tools/daten/probe_attributes.py <server-ordner>... > tools/daten/mob_attributes.json
 Jeder <server-ordner> enthält eine server.jar; die Version wird aus dem Ordnernamen gelesen (z. B. srv-26.3).
 Für 26.x wird Java 25 gebraucht (Pfad über JAVA25=…), sonst Java 21 (JAVA21=…).
 
@@ -14,7 +14,7 @@ CACHE = os.path.join(tempfile.gettempdir(), 'mc-tools-cache')
 
 
 def load_js(name):
-    txt = open(os.path.join(HERE, '..', 'js', name), encoding='utf-8').read()
+    txt = open(os.path.join(HERE, '..', '..', 'js', 'daten', name), encoding='utf-8').read()
     return json.loads(txt[txt.index('= ') + 2:].rstrip().rstrip(';'))
 
 

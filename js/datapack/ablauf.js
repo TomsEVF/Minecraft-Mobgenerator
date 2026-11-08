@@ -9,7 +9,7 @@
  *
  *   ablauf/t_0600     alles, was 600 s nach Start passiert (t = 0 läuft direkt in intern/los)
  *   ablauf/e_<key>    alles, was bei einem Ereignis passiert
- * Die Oberfläche steht in asm-ablauf.js.
+ * Die Oberfläche steht in zusammenbau/ablauf.js.
  * ===================================================================== */
 
 const ABLAUF_AKTIONEN = [

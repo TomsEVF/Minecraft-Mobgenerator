@@ -10,7 +10,7 @@
  *  - Voreinstellung für Event-Mobs: kein Despawn, kein Aufheben von Items (abschaltbar)
  *  - Varianten (normal, stark, Boss …) ändern Name, Leben, Schaden, Größe, Ausrüstung und Drops
  *
- * Nutzt mob.js (mob, buildMobNbt, followUpCommands …) und project.js (state.mobs).
+ * Nutzt mobs/mob.js (mob, buildMobNbt, followUpCommands …) und kern/projekt.js (state.mobs).
  * ===================================================================== */
 
 /* ---------- Tags ---------- */
@@ -53,7 +53,7 @@ function applyVariant(base, v) {
 }
 
 
-// Funktionen aus mob.js mit einem anderen Mob-Zustand ausführen
+// Funktionen aus mobs/mob.js mit einem anderen Mob-Zustand ausführen
 function withMobState(m, fn) {
     const keep = mob;
     mob = m;

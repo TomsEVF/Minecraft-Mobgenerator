@@ -6,7 +6,7 @@
  * Jeder Baustein wird eine Funktion <ns>:bausteine/<id>, die der Ablauf zu einem Zeitpunkt aufruft
  * (bei der Weltgrenze je Phase eine eigene). Was ein Baustein während der ganzen Runde braucht
  * (Siegprüfung, Effekt-Zonen, Punkte), hängt er an den Takt – es wirkt aber erst, wenn der
- * Ablauf ihn aufgerufen hat. Die Oberfläche steht in blocks.js.
+ * Ablauf ihn aufgerufen hat. Die Oberfläche steht in bausteine/bausteine.js.
  * ===================================================================== */
 
 const BLOCK_TYPES = [

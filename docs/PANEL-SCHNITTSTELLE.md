@@ -1,0 +1,159 @@
+# Schnittstelle zum Minecraft Server Panel
+
+Was der Datapack-Generator liefern und lesen muss, damit er mit dem
+[Minecraft Server Panel](https://github.com/TomsEVF/minecraft-server-panel) zusammenspielt.
+Stand: Panel-Commit `7bde13a` (7. November 2026). Maßgeblich ist der Code im Panel:
+`app/lootscan.py` (CSV) und `app/datapacks.py` (ZIP und `panel.json`).
+
+Ohne Panel funktioniert alles genauso: Die CSV kommt dann aus `tools/lootscan.py`, die
+Funktionen ruft man per `/function` auf.
+
+---
+
+## 1. CSV der Loot-Stellen (Panel → Generator)
+
+Das Panel (Reiter **Datapacks → Loot-Stellen als CSV**) und `tools/lootscan.py` schreiben
+dieselbe Datei.
+
+**Format**
+
+- UTF-8 **mit BOM** (Zeichen `U+FEFF` am Anfang), damit Excel und Numbers Umlaute richtig zeigen
+- Trennzeichen `;`, Zeilenende `\n`, Kopfzeile immer vorhanden
+- Felder mit `;` oder `"` werden nach CSV-Regeln in `"` gesetzt (nur bei `name` denkbar)
+
+```
+dimension;x;y;z;block;gruppe;plaetze;inhalt_jetzt;name;uuid
+minecraft:overworld;3;64;5;minecraft:chest;behaelter;27;2;Schatz;
+minecraft:overworld;4;70;6;minecraft:shelf;regal;3;1;;
+minecraft:overworld;1;65;1;minecraft:item_frame;rahmen;1;1;;00000001-0000-0002-0000-000300000004
+```
+
+| Spalte | Inhalt |
+| --- | --- |
+| `dimension` | `minecraft:overworld`, `minecraft:the_nether`, `minecraft:the_end` (eigene Dimensionen als `namespace:pfad`) |
+| `x`, `y`, `z` | Blockkoordinaten, ganze Zahlen. Bei Item-Rahmen der Block, in dem der Rahmen hängt |
+| `block` | ID des **Blockobjekts** bzw. der Entity, nicht unbedingt des Blocks (siehe unten) |
+| `gruppe` | Art der Befüllung, siehe Tabelle |
+| `plaetze` | Anzahl der Plätze (`0` bei Archäologie) |
+| `inhalt_jetzt` | belegte Plätze beim Durchsuchen (Rahmen, Topf, Archäologie: 0 oder 1) |
+| `name` | eigener Name als einfacher Text (z. B. vom Amboss), sonst leer |
+| `uuid` | nur bei `rahmen`: UUID der Entity mit Bindestrichen, sonst leer |
+
+**Werte von `gruppe`**
+
+| `gruppe` | `block`-Werte | `plaetze` | Im Export standardmäßig |
+| --- | --- | --- | --- |
+| `behaelter` | `chest`, `trapped_chest`, `barrel`, alle `*_shulker_box` und `shulker_box`, alle `*copper_chest` (auch `waxed_…`) | 27 | ja |
+| `regal` | `shelf` (das Blockobjekt aller Holz-Regale heißt so; die Holzart steht nicht in der CSV) | 3 | ja |
+| `buecherregal` | `chiseled_bookshelf` | 6 | ja |
+| `topf` | `decorated_pot` | 1 | ja |
+| `ofen` | `furnace`, `blast_furnace`, `smoker` | 3 | ja |
+| `braustand` | `brewing_stand` | 5 | ja |
+| `archaeologie` | `brushable_block` (seltsamer Sand **und** Kies – das Blockobjekt unterscheidet sie nicht) | 0 | ja |
+| `rahmen` | `item_frame`, `glow_item_frame` (Entities, mit `uuid`) | 1 | ja |
+| `redstone` | `dispenser` (9), `dropper` (9), `hopper` (5), `crafter` (9) | je Block | **nein** (abwählbar, damit Redstone-Bauten nicht geleert werden) |
+
+Alle `block`-Werte mit `minecraft:` davor. Endertruhen, Schilder, Lesepulte, Plattenspieler
+und Lagerfeuer stehen nie in der CSV.
+
+**Was das Panel filtert**
+
+- In der Oberwelt nur Stellen innerhalb der Weltgrenze (beim Durchsuchen gelesen).
+- Nether und End nur, wenn angehakt; dort ohne Bereichsgrenze.
+- Welche Gruppen in die Datei kommen, wählt man beim Export.
+
+**Empfehlung für den Generator**
+
+- BOM entfernen, `;` und `,` als Trennzeichen akzeptieren (Excel speichert je nach Land anders).
+- Die Art der Befüllung aus `gruppe` nehmen; fehlt die Spalte oder ist der Wert unbekannt,
+  wie bisher aus `block` ableiten und einen Hinweis zeigen.
+- Abgleich bei erneutem Import über `dimension` + `x` + `y` + `z`; bei `rahmen` zusätzlich
+  über `uuid`, weil an einem Block mehrere Rahmen hängen können.
+- `uuid` direkt als Ziel verwenden: `loot replace entity 00000001-0000-0002-0000-000300000004 contents loot …`.
+
+---
+
+## 2. Datapack-ZIP (Generator → Panel)
+
+Das Panel (Reiter **Datapacks → Hochladen**) prüft jede ZIP, bevor es sie installiert.
+
+| Regel | Grenze |
+| --- | --- |
+| `pack.mcmeta` ganz oben in der ZIP | liegt alles in **einem** Unterordner, packt das Panel flach um |
+| Dateigröße | höchstens 20 MB, entpackt höchstens 100 MB |
+| Anzahl Dateien | höchstens 5000 |
+| Pfade | keine absoluten Pfade, kein `..`, keine `\` |
+| Inhalt | mindestens ein Ordner unter `data/` |
+| Format | `min_format`/`max_format` (ab 1.21.9) oder `pack_format` (+ `supported_formats`) |
+
+**Format-Prüfung:** Das Panel liest die Version des Servers und vergleicht sie mit dieser
+Tabelle (aus `js/daten/mcdata.js` übernommen):
+
+| Version | Format |
+| --- | --- |
+| 1.21.5 | 71 |
+| 1.21.6 | 80 |
+| 1.21.7, 1.21.8 | 81 |
+| 1.21.9, 1.21.10 | 88 |
+| 1.21.11 | 94.1 |
+| 26.1 – 26.1.2 | 101.1 |
+| 26.2 | 107.1 |
+| 26.3 | 121 |
+
+Passt das Format nicht, installiert das Panel nur, wenn „Trotzdem installieren“ angehakt ist.
+Kommt eine neue Version dazu, muss die Tabelle in `app/datapacks.py` (`PACK_FORMATS`)
+nachgezogen werden.
+
+**Dateiname:** Das Panel macht aus dem Upload-Namen einen sicheren Namen (nur `A–Z a–z 0–9 _ . + -`,
+Rest wird `_`) und speichert unter `<welt>/datapacks/<name>.zip`. Minecraft kennt das Pack dann
+als `file/<name>.zip`. Eine ZIP mit gleichem Namen ersetzt die alte. Vorschlag: der Generator
+nennt die ZIP nach dem Namespace, z. B. `pvp_event.zip`.
+
+**Nach dem Installieren:** `reload`, danach `datapack enable "file/<name>.zip"`, falls
+Minecraft das Pack nur als verfügbar meldet. Fehler und Warnungen aus dem Server-Log, die
+Loot-Tables, Funktionen oder Datapacks betreffen, zeigt das Panel oben auf der Seite an.
+
+---
+
+## 3. `panel.json` (Knöpfe im Panel)
+
+Liegt ganz oben in der ZIP, neben `pack.mcmeta`. Minecraft ignoriert sie.
+
+```json
+{
+  "aktionen": [
+    {"name": "Runde starten", "funktion": "pvp_event:start",
+     "beschreibung": "Befüllt alle Loot-Stellen und startet den Ablauf",
+     "bestaetigen": "Neue Runde starten? Laufende Runde wird beendet."},
+    {"name": "Runde stoppen", "funktion": "pvp_event:stop",
+     "bestaetigen": "Runde stoppen und alle Event-Mobs entfernen?", "gefaehrlich": true},
+    {"name": "Loot befüllen", "funktion": "pvp_event:loot/befuellen"},
+    {"name": "Loot leeren", "funktion": "pvp_event:loot/leeren",
+     "bestaetigen": "Alle Loot-Stellen leeren?", "gefaehrlich": true},
+    {"name": "Burg nachfüllen", "funktion": "pvp_event:loot/kategorie/burg"},
+    {"name": "Burg: Welle auslösen", "funktion": "pvp_event:gebiete/burg/ausloesen"}
+  ]
+}
+```
+
+| Schlüssel | Pflicht | Bedeutung | Grenze |
+| --- | --- | --- | --- |
+| `aktionen` | ja | Liste der Knöpfe in Anzeigereihenfolge | höchstens 20, der Rest wird ignoriert |
+| `name` | ja | Beschriftung | 60 Zeichen |
+| `funktion` | ja | `namespace:pfad` **ohne** `.mcfunction`; muss als Datei im Datapack liegen | sonst wird der Eintrag ignoriert und das Panel zeigt eine Warnung |
+| `beschreibung` | nein | grauer Text neben dem Knopf | 200 Zeichen |
+| `bestaetigen` | nein | Rückfrage vor dem Ausführen; ohne sie läuft die Funktion sofort | 200 Zeichen |
+| `gefaehrlich` | nein | `true` färbt den Knopf rot | |
+
+Englische Schlüssel (`actions`, `function`, `description`, `confirm`, `dangerous`) werden
+ebenfalls gelesen. Die englische Oberfläche des Generators kann also beide schreiben; das
+Panel zeigt die Texte so, wie sie in der Datei stehen. Ohne `panel.json` listet das Panel
+alle Funktionen des Datapacks zum Ausführen auf.
+
+**Empfohlener Inhalt** (in dieser Reihenfolge): Runde starten, Runde stoppen, Loot befüllen,
+Loot leeren, je Kategorie „nachfüllen“, je Gebiet „Welle auslösen“. Interne Funktionen
+(`intern/…`, `takt`) gehören nicht hinein.
+
+**So macht es der Generator:** genau diese Knöpfe in dieser Reihenfolge, Schlüssel immer
+deutsch, Texte in der Sprache, die in den Datapack-Einstellungen für die Ansagen gewählt ist.
+Gibt es mehr als 20 Knöpfe, zeigt die Prüfung vor dem Export eine Warnung.

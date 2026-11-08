@@ -5,7 +5,7 @@
  *
  * Links: Datapack-Einstellungen · Mitte: Loot-Stellen, Spawn-Gebiete, Ablauf (je ein Abschnitt,
  * siehe ASSEMBLY_SECTIONS) · Rechts: Prüfung vor dem Export, Dateien, Download als ZIP.
- * Nutzt Bausteine aus app.js (h, field, textInput …) und project.js / datapack.js.
+ * Nutzt Bausteine aus loot/loot.js (h, field, textInput …) und kern/projekt.js / datapack/datapack.js.
  * ===================================================================== */
 
 // Abschnitte der Mitte: { key, render() → Element } – weitere Teile tragen sich hier ein
@@ -100,7 +100,8 @@ function renderAsmOutput() {
                 h('li', null, tr('ZIP herunterladen (nicht entpacken)')),
                 h('li', null, tr('In den Ordner '), h('span', { class: 'mono' }, 'world/datapacks/'), tr(' deines Servers legen')),
                 h('li', null, tr('Im Spiel oder in der Konsole '), h('span', { class: 'mono' }, '/reload'), tr(' ausführen')),
-                h('li', null, tr('Mit '), h('span', { class: 'mono' }, '/datapack list'), tr(' prüfen, ob es aktiv ist')))));
+                h('li', null, tr('Mit '), h('span', { class: 'mono' }, '/datapack list'), tr(' prüfen, ob es aktiv ist'))),
+            h('p', { class: 'hint', style: 'margin:8px 0 0' }, tr('Mit dem Minecraft Server Panel: unter Datapacks → Hochladen. Die Knöpfe aus panel.json (Runde starten, Loot befüllen, Wellen auslösen …) erscheinen dann dort.'))));
 }
 
 function initAssembly() {

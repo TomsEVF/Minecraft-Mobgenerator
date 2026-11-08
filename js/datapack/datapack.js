@@ -41,10 +41,6 @@ const GAMERULES = {
     fallschaden: { alt: 'fallDamage', neu: 'fall_damage', label: tr('Fallschaden') }
 };
 
-function datapackFolder() {
-    return `data/${dpNamespace()}`;
-}
-
 function buildDatapack() {
     if (typeof syncMobEntry === 'function') syncMobEntry();
     const problems = [];
@@ -87,7 +83,10 @@ function buildDatapack() {
         hook: { objectives: [], load: [], vorbereiten: [], los: [], ablauf0: [], takt: [], nachzuegler: [], stop: [], schedules: [], forceload: [], rundenende: [], endgueltig: [] }
     };
     for (const part of DATAPACK_PARTS) part(rt);
-    if (datapackSupported()) writeRuntime(rt);
+    if (datapackSupported()) {
+        writeRuntime(rt);
+        writePanelJson(rt);
+    }
 
     return { files: [...files.entries()], problems };
 }
@@ -228,6 +227,45 @@ function forceloadCmds(dim, x1, z1, x2, z2) {
 
 const DIMENSIONS = [['minecraft:overworld', tr('Oberwelt')], ['minecraft:the_nether', tr('Nether')], ['minecraft:the_end', tr('Ende')]];
 const DIM_Y = { 'minecraft:overworld': [-64, 320], 'minecraft:the_nether': [0, 256], 'minecraft:the_end': [0, 256] };
+
+/* ---------- panel.json: Knöpfe im Minecraft Server Panel (Format: docs/PANEL-SCHNITTSTELLE.md) ----------
+ * Liegt neben pack.mcmeta, Minecraft ignoriert sie. Schlüssel immer deutsch, Texte in der Sprache der Ansagen. */
+const PANEL_MAX = 20;
+function writePanelJson(rt) {
+    const fns = new Set();
+    for (const path of rt.files.keys()) {
+        const m = path.match(/^data\/([^/]+)\/function\/(.+)\.mcfunction$/);
+        if (m) fns.add(`${m[1]}:${m[2]}`);
+    }
+    const aktionen = [];
+    const knopf = (name, path, extra = {}) => {
+        if (fns.has(fnId(path))) aktionen.push({ name: String(name).slice(0, 60), funktion: fnId(path), ...extra });
+    };
+    knopf(L('Runde starten', 'Start round'), 'start', {
+        beschreibung: L('Startet die Runde und ihren Ablauf', 'Starts the round and its timeline'),
+        bestaetigen: L('Neue Runde starten?', 'Start a new round?')
+    });
+    knopf(L('Runde stoppen', 'Stop round'), 'stop', {
+        bestaetigen: L('Runde stoppen und alle Event-Mobs entfernen?', 'Stop the round and remove all event mobs?'), gefaehrlich: true
+    });
+    knopf(L('Loot befüllen', 'Fill loot'), 'loot/befuellen', { beschreibung: L('Alle Loot-Kategorien befüllen', 'Fill all loot categories') });
+    knopf(L('Loot leeren', 'Clear loot'), 'loot/leeren', {
+        bestaetigen: L('Alle Loot-Stellen leeren?', 'Clear all loot spots?'), gefaehrlich: true
+    });
+    for (const k of state.welt.kategorien || []) {
+        knopf(L(`${k.name || k.id} nachfüllen`, `Refill ${k.name || k.id}`), `loot/kategorie/${k.id}`);
+    }
+    for (const g of state.welt.gebiete || []) {
+        knopf(L(`${g.name || g.id}: Welle auslösen`, `${g.name || g.id}: trigger wave`), `gebiete/${g.id}/ausloesen`, {
+            beschreibung: L('Startet das Gebiet oder, wenn es schon läuft, die nächste Welle', 'Starts the area or, if it is already running, the next wave')
+        });
+    }
+    if (aktionen.length > PANEL_MAX) {
+        rt.problems.push(['warn', tr`panel.json: Das Server-Panel zeigt höchstens ${PANEL_MAX} Knöpfe – ${aktionen.length - PANEL_MAX} Kategorien oder Gebiete bekommen keinen.`]);
+        aktionen.length = PANEL_MAX;
+    }
+    rt.add('panel.json', JSON.stringify({ aktionen }, null, 2) + '\n');
+}
 
 function datapackFileName() {
     return `${dpNamespace()}.zip`;

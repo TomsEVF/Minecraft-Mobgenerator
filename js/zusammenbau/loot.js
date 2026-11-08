@@ -2,27 +2,29 @@
 
 /* =====================================================================
  * Zusammenbau: Loot-Stellen und Kategorien (Oberfläche)
- * CSV lesen: csv.js · Datenmodell und Funktionen: dp-loot.js
+ * CSV lesen: kern/csv.js · Datenmodell und Funktionen: datapack/loot.js
  * ===================================================================== */
-const lootView = { filter: { text: '', art: '', gruppe: '', kategorie: '', status: '' }, sel: new Set(), shown: 200 };
+const lootView = { filter: { text: '', art: '', kategorie: '', status: '' }, sel: new Set(), shown: 200 };
 
 function importLootCsv(text, fileName = '') {
     const { stellen, fehler } = Csv.lootStellen(text);
     if (fehler) { toast(fehler); return; }
     const w = state.welt;
-    const r = Csv.merge(w.lootStellen, stellen, w.gruppenVorgabe || {});
+    const r = Csv.merge(w.lootStellen, stellen, s => (w.gruppenVorgabe || {})[spotArt(s)] || '');
     w.lootStellen = r.stellen;
     lootView.sel.clear();
     saveState();
     renderAsmMain();
     renderAsmOutput();
-    toast(w.lootStellen.length === r.neu && !r.weg
+    const geraten = stellen.filter(spotArtGuessed).length;
+    toast((w.lootStellen.length === r.neu && !r.weg
         ? tr`${r.neu} Loot-Stellen importiert${fileName ? ' (' + fileName + ')' : ''}`
-        : tr`Abgeglichen: ${r.bekannt} bekannt, ${r.neu} neu, ${r.weg} verschwunden`);
+        : tr`Abgeglichen: ${r.bekannt} bekannt, ${r.neu} neu, ${r.weg} verschwunden`)
+        + (geraten ? ' · ' + tr`bei ${geraten} fehlt die Gruppe – Art aus dem Block abgeleitet` : ''));
 }
 
 function spotLabel(s) {
-    return `${itemName(s.block)} · ${s.x} ${s.y} ${s.z}${s.dimension !== 'minecraft:overworld' ? ' · ' + strip(s.dimension) : ''}`;
+    return `${itemName(spotItem(s))} · ${s.x} ${s.y} ${s.z}${s.dimension !== 'minecraft:overworld' ? ' · ' + strip(s.dimension) : ''}`;
 }
 
 function filteredSpots() {
@@ -30,10 +32,9 @@ function filteredSpots() {
     const q2 = f.text.trim().toLowerCase();
     return state.welt.lootStellen.filter(s =>
         (!f.art || spotArt(s) === f.art) &&
-        (!f.gruppe || s.gruppe === f.gruppe) &&
         (!f.kategorie || (f.kategorie === '#ohne' ? !s.kategorie : s.kategorie === f.kategorie)) &&
         (!f.status || s.status === f.status || (f.status === 'ok' && !s.status)) &&
-        (!q2 || `${s.block} ${itemName(s.block)} ${s.name} ${s.gruppe} ${s.x} ${s.y} ${s.z}`.toLowerCase().includes(q2)));
+        (!q2 || `${s.block} ${itemName(spotItem(s))} ${s.name} ${LOOT_ARTS[spotArt(s)].label} ${s.x} ${s.y} ${s.z}`.toLowerCase().includes(q2)));
 }
 
 function renderLootSection() {
@@ -47,7 +48,7 @@ function renderLootSection() {
     w.lootStellen.forEach(s => { counts[spotArt(s)] = (counts[spotArt(s)] || 0) + 1; });
     const neu = w.lootStellen.filter(s => s.status === 'neu').length, weg = w.lootStellen.filter(s => s.status === 'weg').length;
     const body = h('div',
-        explain(tr('Die Positionen deiner Truhen, Fässer, Regale, Töpfe, Öfen, verdächtigen Blöcke und Item-Rahmen kommen als CSV aus dem Server-Panel oder dem mitgelieferten Skript. Ordne sie Kategorien zu – jede Kategorie hat eine Loot-Table.')),
+        explain(tr('Die Positionen deiner Truhen, Fässer, Regale, Töpfe, Öfen, Braustände, verdächtigen Blöcke und Item-Rahmen kommen als CSV aus dem Server-Panel oder aus tools/lootscan.py. Ordne sie Kategorien zu – jede Kategorie hat eine Loot-Table.')),
         h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;margin-bottom:12px' },
             h('button', { class: 'btn btn-small btn-accent', onclick: () => fileIn.click() }, w.lootStellen.length ? tr('CSV erneut importieren (abgleichen)') : tr('CSV importieren')), fileIn,
             infoBtn(HELP_DP.csv, tr('CSV-Import')),
@@ -132,7 +133,7 @@ function spotsTable() {
     const kats = w.kategorien;
     const katName = id => kats.find(k => k.id === id)?.name || '';
     const katColor = id => kats.find(k => k.id === id)?.farbe || 'transparent';
-    const gruppen = [...new Set(w.lootStellen.map(s => s.gruppe).filter(Boolean))].sort();
+    const arten = Object.keys(LOOT_ARTS).filter(a => w.lootStellen.some(s => spotArt(s) === a));
     const sel = lootView.sel;
     const assign = h('select', { style: 'width:auto' }, h('option', { value: '' }, tr('– Kategorie –')), h('option', { value: '#ohne' }, tr('(keine)')), kats.map(k => h('option', { value: k.id }, k.name)));
     const keyOf = s => Csv.key(s);
@@ -140,21 +141,20 @@ function spotsTable() {
     const refilter = debounce(() => { lootView.shown = 200; renderAsmMain(); }, 250);
     return h('div', { class: 'spots' },
         h('div', { class: 'section-label', style: 'margin-top:14px' }, tr('Zuordnen'), infoBtn(HELP_DP.zuordnen, tr('Zuordnen'))),
-        // Voreinstellung je Gruppe
-        gruppen.length ? h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;margin-bottom:10px' },
-            h('span', { class: 'hint' }, tr('Ganze Gruppe zuordnen:')),
-            gruppen.map(gr => h('label', { class: 'group-pick' }, h('span', null, gr, h('small', null, ` (${w.lootStellen.filter(s => s.gruppe === gr).length})`)),
+        // Voreinstellung je Art (gilt auch für neue Stellen beim nächsten Import)
+        arten.length ? h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;margin-bottom:10px' },
+            h('span', { class: 'hint' }, tr('Ganze Art zuordnen:')),
+            arten.map(gr => h('label', { class: 'group-pick' }, h('span', null, LOOT_ARTS[gr].label, h('small', null, ` (${w.lootStellen.filter(s => spotArt(s) === gr).length})`)),
                 h('select', { value: (w.gruppenVorgabe || {})[gr] || '', onchange: ev => {
                     w.gruppenVorgabe = w.gruppenVorgabe || {};
                     if (ev.target.value) w.gruppenVorgabe[gr] = ev.target.value; else delete w.gruppenVorgabe[gr];
-                    if (ev.target.value) w.lootStellen.forEach(s => { if (s.gruppe === gr) s.kategorie = ev.target.value; });
+                    if (ev.target.value) w.lootStellen.forEach(s => { if (spotArt(s) === gr) s.kategorie = ev.target.value; });
                     redraw();
                 } }, h('option', { value: '' }, tr('–')), kats.map(k => h('option', { value: k.id }, k.name)))))) : null,
         // Filter
         h('div', { class: 'row spot-filter', style: 'gap:6px;flex-wrap:wrap' },
             h('input', { type: 'text', placeholder: tr('Suchen (Block, Name, Koordinaten) …'), value: f.text, style: 'width:220px', oninput: ev => { f.text = ev.target.value; refilter(); } }),
             selectInput(f, 'art', [['', tr('Alle Arten')], ...Object.entries(LOOT_ARTS).map(([k, a]) => [k, a.label])], { ch: () => {}, after: () => { lootView.shown = 200; renderAsmMain(); }, style: 'width:auto' }),
-            gruppen.length ? selectInput(f, 'gruppe', [['', tr('Alle Gruppen')], ...gruppen.map(g => [g, g])], { ch: () => {}, after: () => renderAsmMain(), style: 'width:auto' }) : null,
             selectInput(f, 'kategorie', [['', tr('Alle Kategorien')], ['#ohne', tr('ohne Kategorie')], ...kats.map(k => [k.id, k.name])], { ch: () => {}, after: () => renderAsmMain(), style: 'width:auto' }),
             selectInput(f, 'status', [['', tr('Alle')], ['neu', tr('neu')], ['weg', tr('verschwunden')], ['ok', tr('unverändert')]], { ch: () => {}, after: () => renderAsmMain(), style: 'width:auto' })),
         // Auswahl zuordnen
@@ -172,13 +172,13 @@ function spotsTable() {
             } }, tr('Zuordnen'))),
         h('div', { class: 'spot-table' },
             h('table', { class: 'stats' },
-                h('thead', null, h('tr', null, h('th', null, ''), h('th', null, tr('Stelle')), h('th', null, tr('Gruppe')), h('th', { class: 'num' }, tr('Plätze')), h('th', null, tr('Kategorie')), h('th', null, ''))),
+                h('thead', null, h('tr', null, h('th', null, ''), h('th', null, tr('Stelle')), h('th', null, tr('Art')), h('th', { class: 'num' }, tr('Plätze')), h('th', null, tr('Kategorie')), h('th', null, ''))),
                 h('tbody', null, shown.map(s => {
                     const k = keyOf(s);
                     return h('tr', { class: s.status ? 'st-' + s.status : '' },
                         h('td', null, h('input', { type: 'checkbox', checked: sel.has(k), onchange: ev => { ev.target.checked ? sel.add(k) : sel.delete(k); } })),
-                        h('td', null, h('div', { class: 'item-cell' }, icon(s.block), h('span', null, spotLabel(s), s.name ? h('small', { class: 'muted' }, ` „${s.name}“`) : null))),
-                        h('td', null, s.gruppe || h('span', { class: 'muted' }, LOOT_ARTS[spotArt(s)].label)),
+                        h('td', null, h('div', { class: 'item-cell' }, icon(spotItem(s)), h('span', null, spotLabel(s), s.name ? h('small', { class: 'muted' }, ` „${s.name}“`) : null))),
+                        h('td', null, spotArtGuessed(s) ? h('span', { class: 'muted', title: tr('Ohne Gruppe in der CSV – aus dem Block abgeleitet') }, LOOT_ARTS[spotArt(s)].label + ' *') : LOOT_ARTS[spotArt(s)].label),
                         h('td', { class: 'num' }, spotSlots(s)),
                         h('td', null, h('select', { value: s.kategorie, class: 'kat-select', style: `border-left:4px solid ${katColor(s.kategorie)}`, onchange: ev => { s.kategorie = ev.target.value; redraw(); } },
                             h('option', { value: '' }, tr('– keine –')), kats.map(kk => h('option', { value: kk.id }, kk.name)),

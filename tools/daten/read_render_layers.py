@@ -1,6 +1,6 @@
 """Liest aus dem Minecraft-Client (ab 26.1 unverschleiert), welcher Mob welche Ausrüstung sichtbar zeichnet.
 
-Aufruf: python3 tools/read_render_layers.py <client.jar> tools/render_layers.json
+Aufruf: python3 tools/daten/read_render_layers.py <client.jar> tools/daten/render_layers.json
 Braucht ein JDK (javap). Ergebnis: Mob-ID → Liste der Render-Ebenen (Rüstung, Hände, Kopf, Körper …).
 """
 import json, re, subprocess, sys, functools

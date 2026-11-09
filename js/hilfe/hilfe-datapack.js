@@ -262,12 +262,10 @@ Regale, Töpfe, Öfen, Braustände, Lagerfeuer, Lesepulte, Item-Rahmen und Rüst
 • **Ofen**: Mit einer Loot-Table vom Typ „Ofen“ füllt jeder Pool seinen Platz (Zutat, Brennstoff, Ergebnis), sonst kommt nur das erste Item in den Ergebnis-Platz.
 • **Lagerfeuer**: Bis zu 4 Items liegen auf dem Feuer. Brennt es, springen sie nach der Garzeit der Loot-Table heraus (rohes Essen gebraten); ist es aus, bleiben sie liegen.`,
 
-    hoehe: tr`Die **Höhen-Ansicht** schneidet die Welt in einer Höhe auf:
+    hoehe: tr`Der **Höhen-Regler** neben der Karte schneidet die Welt in Schichten – oben die Oberfläche, darunter die Schichten aus dem Karten-Export des Panels (ohne Export Stufen zu je 32 Blöcken). Klicken, ziehen, Mausrad oder Bild auf/ab.
 
-• **Regler**: die Mitte des Bereichs (Y)
-• **Dicke**: wie viele Blöcke darüber und darunter mitgezählt werden
-
-Höhlen zeigen dann das Bild der Ebene, die am besten passt. Loot-Stellen, Spawnpunkte und Startplattformen erscheinen nur, wenn ihr Y im Bereich liegt; Spawn-Gebiete, wenn ihr Auslöse-Bereich hineinreicht. Klick in den Eigenschaften einer Höhle auf „Ansehen“, um genau eine Ebene einzustellen.`,
+• **nur in dieser Höhe** (⇕): Loot-Stellen, Spawnpunkte und Startplattformen erscheinen nur, wenn ihr Y in der Schicht liegt; Spawn-Gebiete, wenn ihr Auslöse-Bereich hineinreicht. An der Oberfläche siehst du alles.
+• **immer alle** (∞): Der Regler wechselt nur das Bild.`,
 
     ausblenden: tr`Manche Blöcke sind nur **Baumaterial** – z. B. Regale als Deko an der Wand. Blende sie aus, dann erscheinen sie weder auf der Karte noch in der Liste und werden **nie befüllt**.
 
@@ -298,9 +296,11 @@ Rechts stehen die Eigenschaften der Auswahl: Kategorie einer Loot-Stelle, Name u
 
 Loot-Stellen aus der CSV bleiben an ihrem Ort (so stehen sie in der Welt). Selbst gesetzte Stellen (eckig) lassen sich verschieben und löschen und bleiben beim nächsten CSV-Import erhalten.
 
-**Höhlen**: Aus dem Karten-Export des Panels kommen Höhlen mit Umriss, Höhe und einem Bild je Ebene. An der Oberfläche siehst du ihre Umrisse; in der **Höhen-Ansicht** wählst du mit dem Regler einen Y-Bereich – dann zeigt die Karte die passenden Höhlen-Ebenen und nur Loot-Stellen, Spawnpunkte, Plattformen und Gebiete in dieser Höhe. So planst du auch unter der Erde.
+**Nach Regel wählen**: z. B. alle Regale, die beim Scan leer waren, nur in der gewählten Höhe oder im sichtbaren Ausschnitt – dann rechts zuordnen oder ausblenden.
 
-**Kartenbild**: Lade ein Bild deiner Welt (z. B. aus Xaero’s World Map, Norden oben) und klick zwei Stellen an, deren Koordinaten du kennst – möglichst weit auseinander. Es gilt für die Oberwelt und wird verkleinert (höchstens etwa 2 MB) in die Projektdatei eingebettet. Ohne Bild zeigt die Karte ein Koordinatengitter.`
+**Höhe**: Der Regler neben der Karte geht Schicht für Schicht nach unten. Mit „nur in dieser Höhe“ zeigt die Karte nur, was in der Schicht liegt – so planst du auch Höhlen, Keller und Dungeons.
+
+**Karte laden**: Am besten den Karten-Export des Panels (ZIP mit Oberfläche und Schichten) – die Bilder tragen ihre Koordinaten und liegen sofort richtig. Ein anderes Bild (z. B. aus Xaero’s World Map, Norden oben) passt du über zwei Stellen mit bekannten Koordinaten ein. Bilder werden verkleinert (höchstens etwa 2 MB je Ebene) in die Projektdatei eingebettet. Ohne Bild zeigt die Karte ein Koordinatengitter.`
 };
 
 /* ---------- Anleitung: Überblick vorne, Datapack-Schritte hinten ---------- */

@@ -1,11 +1,17 @@
 'use strict';
 
 /* =====================================================================
- * Karte: Kartenbild
+ * Karte: Kartenbilder
  *
- * Ein Bild der Welt (z. B. Export aus Xaero's World Map) wird über zwei Punkte mit bekannten
- * Koordinaten eingepasst (gilt für die Oberwelt). Das Bild liegt in IndexedDB (zu groß für den
- * Browser-Speicher) und kommt beim Speichern in die Projektdatei. Der Planer steht in karte/karte.js.
+ * 1. Karten-Export des Panels (Reiter Export → Karte mit Ebenen, siehe docs/PANEL-SCHNITTSTELLE.md):
+ *    ZIP mit karte.json, 00_oberflaeche.png und gleich dicken Schichten NN_y<oben>_bis_y<unten>.png.
+ *    Jedes PNG trägt seine Koordinaten im iTXt-Block „minecraft-bounds“ – Einpassen entfällt, auch ein
+ *    einzelnes PNG aus der ZIP landet richtig.
+ *    state.welt.kartenExport = { <dimension>: { x1, z1, x2, z2, ppb, ebenen: [{ datei, name, ebene, y_oben, y_unten }] } }
+ *    (x2/z2 ausschließlich). Die Bilder liegen in IndexedDB („ebene:<dim>|<datei>“) und in der Projektdatei.
+ * 2. Ein anderes Bild ohne Koordinaten (z. B. aus Xaero's World Map) wird über zwei Punkte eingepasst
+ *    (Oberwelt, state.welt.karte, Bild in karteBild).
+ * Der Planer steht in karte/karte.js.
  * ===================================================================== */
 
 /* ---------- Bild speichern (IndexedDB) ---------- */
@@ -71,35 +77,159 @@ function mapFit(k) {
     return { x: x0, z: z0, w: k.w / ax, h: k.h / az, ax, az };
 }
 
-// Kartenbild wählen (Knopf auf der Karte und im Einstellungsfenster)
-function pickMapImage() {
-    const fileIn = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async ev => {
-        const f = ev.target.files[0];
-        fileIn.remove();
-        if (!f) return;
-        try {
-            const r = await shrinkImage(f);
-            karteBild = r.data;
-            await MapStore.set('karte', r.data);
-            const old = state.welt.karte;
-            // Wurde dasselbe Bild nur neu geladen (gleiche Größe), bleiben die Passpunkte
-            state.welt.karte = old && old.w === r.w && old.h === r.h ? { ...old, hatBild: true } : { w: r.w, h: r.h, punktA: null, punktB: null, hatBild: true };
-            mapUI.vb = null;
-            mapUI.fitStep = state.welt.karte.punktA && state.welt.karte.punktB ? 0 : 1;
-            mapUI.dim = 'minecraft:overworld';
-            saveState();
-            showView('map');
-            toast(r.scale < 1 ? tr`Kartenbild geladen (verkleinert auf ${r.w} × ${r.h} Pixel)` : tr('Kartenbild geladen'));
-        } catch {
-            toast(tr('Das Bild ließ sich nicht laden.'));
+// Bild ohne Koordinaten: als Oberwelt-Bild übernehmen und über zwei Punkte einpassen
+async function importLegacyImage(f) {
+    try {
+        const r = await shrinkImage(f);
+        karteBild = r.data;
+        await MapStore.set('karte', r.data);
+        const old = state.welt.karte;
+        // Wurde dasselbe Bild nur neu geladen (gleiche Größe), bleiben die Passpunkte
+        state.welt.karte = old && old.w === r.w && old.h === r.h ? { ...old, hatBild: true } : { w: r.w, h: r.h, punktA: null, punktB: null, hatBild: true };
+        mapUI.vb = null;
+        mapUI.fitStep = state.welt.karte.punktA && state.welt.karte.punktB ? 0 : 1;
+        mapUI.dim = 'minecraft:overworld';
+        mapUI.stufe = 0;
+        saveState();
+        showView('map');
+        toast(r.scale < 1 ? tr`Kartenbild geladen (verkleinert auf ${r.w} × ${r.h} Pixel)` : tr('Kartenbild geladen'));
+    } catch {
+        toast(tr('Das Bild ließ sich nicht laden.'));
+    }
+}
+
+/* ---------- Karten-Export des Panels ---------- */
+const ebenenBilder = new Map();   // „<dim>|<datei>“ → data:-URL
+const ebeneKey = (dim, datei) => `ebene:${dim}|${datei}`;
+
+// Koordinaten aus einem PNG lesen (iTXt oder tEXt mit Schlüssel „minecraft-bounds“), sonst null
+function pngBounds(bytes) {
+    if (bytes.length < 16 || bytes[0] !== 0x89 || bytes[1] !== 0x50) return null;
+    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const dec = new TextDecoder();
+    for (let p = 8; p + 12 <= bytes.length;) {
+        const len = dv.getUint32(p), type = dec.decode(bytes.subarray(p + 4, p + 8));
+        if (type === 'IDAT' || type === 'IEND') break;   // Textblöcke stehen beim Panel vor den Bilddaten
+        if (type === 'iTXt' || type === 'tEXt') {
+            const data = bytes.subarray(p + 8, p + 8 + len);
+            const z = data.indexOf(0);
+            if (dec.decode(data.subarray(0, z)) === 'minecraft-bounds') {
+                let text;
+                if (type === 'tEXt') text = data.subarray(z + 1);
+                else {
+                    // Schlüssel \0 Komprimiert Methode Sprache \0 Übersetzt \0 Text (Panel: unkomprimiert)
+                    let q = z + 3;
+                    q = data.indexOf(0, q) + 1;
+                    q = data.indexOf(0, q) + 1;
+                    if (data[z + 1]) return null;
+                    text = data.subarray(q);
+                }
+                try { return JSON.parse(dec.decode(text)); } catch { return null; }
+            }
         }
+        p += 12 + len;
+    }
+    return null;
+}
+
+const layerFromMeta = (datei, m) => ({
+    datei, ebene: m.ebene === 'schicht' ? 'schicht' : 'oberflaeche',
+    name: m.name || (m.ebene === 'schicht' ? `Y ${m.y_oben} … ${m.y_unten}` : tr('Oberfläche||Karte')),
+    ...(m.ebene === 'schicht' ? { y_oben: Math.max(+m.y_oben, +m.y_unten), y_unten: Math.min(+m.y_oben, +m.y_unten) } : {})
+});
+
+// Dateien wählen: ZIP des Exports, einzelne PNGs mit Koordinaten oder ein anderes Bild (wird eingepasst)
+function pickMapImage() {
+    const fileIn = h('input', { type: 'file', multiple: true, accept: 'image/*,.zip,application/zip', hidden: true, onchange: async ev => {
+        const files = [...ev.target.files];
+        fileIn.remove();
+        if (files.length) await importKarte(files);
     } });
     document.body.append(fileIn);
     fileIn.click();
 }
 
+async function importKarte(files) {
+    const items = [];
+    for (const f of files) {
+        if (/\.zip$/i.test(f.name)) {
+            try { for (const z of await Zip.read(f)) items.push({ name: z.name.split('/').pop(), bytes: z.bytes }); }
+            catch { toast(tr`${f.name} ließ sich nicht entpacken.`); return; }
+        } else items.push({ name: f.name, bytes: async () => new Uint8Array(await f.arrayBuffer()), file: f });
+    }
+    const json = items.find(i => /(^|\/)karte\.json$/i.test(i.name));
+    let info = null;
+    if (json) { try { info = JSON.parse(new TextDecoder().decode(await json.bytes())); } catch { info = null; } }
+    // Ebenen mit Koordinaten sammeln: aus karte.json oder aus den PNGs selbst
+    const found = [];   // { meta (Bereich), layer, bytes }
+    for (const it of items.filter(i => /\.png$/i.test(i.name))) {
+        const bytes = await it.bytes();
+        const meta = pngBounds(bytes) || (info && { ...info, ...(info.ebenen || []).find(e => e.datei === it.name) });
+        if (!meta || !Number.isFinite(+meta.x1) || !Number.isFinite(+meta.x2)) continue;
+        found.push({ meta, layer: layerFromMeta(it.name, meta), bytes });
+    }
+    if (!found.length) {
+        const img = items.find(i => i.file && /^image\//.test(i.file.type));
+        if (img) return importLegacyImage(img.file);
+        toast(tr('Keine Kartenbilder gefunden – wähle die ZIP aus dem Karten-Export oder Bilder daraus.'));
+        return;
+    }
+    const exp = state.welt.kartenExport || (state.welt.kartenExport = {});
+    let n = 0;
+    for (const f of found) {
+        const m = f.meta, dim = m.dimension || 'minecraft:overworld';
+        const area = { x1: +m.x1, z1: +m.z1, x2: +m.x2, z2: +m.z2, ppb: +m.pixel_pro_block || 1 };
+        const cur = exp[dim];
+        // anderer Bereich oder neue ZIP mit karte.json: Ebenen dieser Dimension ersetzen
+        if (!cur || cur.x1 !== area.x1 || cur.z1 !== area.z1 || cur.x2 !== area.x2 || cur.z2 !== area.z2 || (info && !cur._neu)) {
+            exp[dim] = { ...area, ebenen: [], _neu: true };
+        }
+        const r = await shrinkImage(new Blob([f.bytes], { type: 'image/png' }));
+        ebenenBilder.set(`${dim}|${f.layer.datei}`, r.data);
+        await MapStore.set(ebeneKey(dim, f.layer.datei), r.data);
+        exp[dim].ebenen = [...exp[dim].ebenen.filter(e => e.datei !== f.layer.datei), f.layer];
+        n++;
+    }
+    for (const d of Object.values(exp)) {
+        delete d._neu;
+        d.ebenen.sort((a, b) => (a.ebene === 'oberflaeche' ? -1 : b.ebene === 'oberflaeche' ? 1 : b.y_oben - a.y_oben));
+    }
+    saveState();
+    mapUI.dim = found[0].meta.dimension || 'minecraft:overworld';
+    mapUI.stufe = 0;
+    mapUI.vb = null;
+    mapUI.fitStep = 0;
+    showView('map');
+    toast(tr`Karte geladen: ${n} Ebenen, X ${found[0].meta.x1} … ${found[0].meta.x2}, Z ${found[0].meta.z1} … ${found[0].meta.z2}`);
+}
+
+// Projektdatei: Bilder einbetten bzw. beim Laden in IndexedDB ablegen
+function kartenExportForFile() {
+    const out = {};
+    for (const [dim, d] of Object.entries(state.welt.kartenExport || {})) {
+        out[dim] = { ...d, ebenen: d.ebenen.map(e => ({ ...e, bild: ebenenBilder.get(`${dim}|${e.datei}`) || undefined })) };
+    }
+    return out;
+}
+function kartenExportFromFile(src) {
+    const out = {};
+    for (const [dim, d] of Object.entries(src && typeof src === 'object' && !Array.isArray(src) ? src : {})) {
+        if (!d || !Number.isFinite(+d.x1) || !Array.isArray(d.ebenen)) continue;
+        out[dim] = { x1: +d.x1, z1: +d.z1, x2: +d.x2, z2: +d.z2, ppb: +d.ppb || 1, ebenen: d.ebenen.map(e => {
+            const { bild, ...rest } = e;
+            if (bild) { ebenenBilder.set(`${dim}|${e.datei}`, bild); MapStore.set(ebeneKey(dim, e.datei), bild); }
+            return rest;
+        }) };
+    }
+    return out;
+}
+
 /* ---------- Laden ---------- */
 async function initWorldMap() {
     karteBild = await MapStore.get('karte');
-    if (karteBild && currentView() === 'map') renderMapView();
+    for (const [dim, d] of Object.entries(state.welt.kartenExport || {})) for (const e of d.ebenen) {
+        const key = `${dim}|${e.datei}`;
+        if (!ebenenBilder.has(key)) { const url = await MapStore.get(ebeneKey(dim, e.datei)); if (url) ebenenBilder.set(key, url); }
+    }
+    if (currentView() === 'map') renderMapView();
 }

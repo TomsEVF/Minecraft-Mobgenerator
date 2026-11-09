@@ -8,7 +8,6 @@ initAssembly();  // zusammenbau/zusammenbau.js
 initEvents();    // ereignisse/ereignisse.js – Spawn-Gebiete, Wellen, Raids
 initMapView();   // karte/karte.js – Planer
 initWorldMap();  // karte/bild.js – Kartenbild aus IndexedDB
-loadHoehlenBilder(); // karte/hoehlen.js – Höhlenbilder aus IndexedDB
 initSettings();  // kern/einstellungen.js – Einstellungsfenster
 $('#tab-icon-blocks').append(icon('command_block', { eager: true }));
 $('#tab-icon-assembly').append(icon('crafting_table', { eager: true }));

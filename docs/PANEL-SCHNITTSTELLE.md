@@ -2,8 +2,8 @@
 
 Was der Datapack-Generator liefern und lesen muss, damit er mit dem
 [Minecraft Server Panel](https://github.com/TomsEVF/minecraft-server-panel) zusammenspielt.
-Stand: Panel-Commit `7bde13a` (7. November 2026). Maßgeblich ist der Code im Panel:
-`app/lootscan.py` (CSV) und `app/datapacks.py` (ZIP und `panel.json`).
+Stand: 8. November 2026 (Panel-Reiter **Export**). Maßgeblich ist der Code im Panel:
+`app/lootscan.py` (CSV), `app/worldmap.py` (Kartenbild) und `app/datapacks.py` (ZIP und `panel.json`).
 
 Ohne Panel funktioniert alles genauso: Die CSV kommt dann aus `tools/lootscan.py`, die
 Funktionen ruft man per `/function` auf.
@@ -12,7 +12,7 @@ Funktionen ruft man per `/function` auf.
 
 ## 1. CSV der Loot-Stellen (Panel → Generator)
 
-Das Panel (Reiter **Datapacks → Loot-Stellen als CSV**) und `tools/lootscan.py` schreiben
+Das Panel (Reiter **Export → Loot-Stellen als CSV**) und `tools/lootscan.py` schreiben
 dieselbe Datei.
 
 **Format**
@@ -23,11 +23,17 @@ dieselbe Datei.
 
 ```
 dimension;x;y;z;block;gruppe;plaetze;inhalt_jetzt;name;uuid;facing
-minecraft:overworld;3;64;5;minecraft:chest;behaelter;27;2;Schatz;;west
-minecraft:overworld;4;70;6;minecraft:shelf;regal;3;1;;;north
+minecraft:overworld;3;64;5;minecraft:chest;behaelter;27;2;Schatz;;north
+minecraft:overworld;4;70;6;minecraft:shelf;regal;3;1;;;east
+minecraft:overworld;5;64;8;minecraft:chiseled_bookshelf;buecherregal;6;0;;;west
+minecraft:overworld;9;64;2;minecraft:campfire;lagerfeuer;4;0;;;south
+minecraft:overworld;10;64;2;minecraft:armor_stand;ruestungsstaender;6;2;;00000005-0000-0006-0000-000700000008;west
 minecraft:overworld;1;65;1;minecraft:item_frame;rahmen;1;1;;00000001-0000-0002-0000-000300000004;south
-minecraft:overworld;7;64;2;minecraft:armor_stand;ruestungsstaender;6;0;;0000000a-0000-000b-0000-000c0000000d;south
 ```
+
+**Neu seit dem ersten Stand:** Spalte `facing` (immer die letzte), Gruppen `lagerfeuer`,
+`lesepult`, `plattenspieler`, `ruestungsstaender`, `fahrzeug`. Spalten über den Namen in der
+Kopfzeile lesen, nicht über die Position.
 
 | Spalte | Inhalt |
 | --- | --- |
@@ -39,7 +45,7 @@ minecraft:overworld;7;64;2;minecraft:armor_stand;ruestungsstaender;6;0;;0000000a
 | `inhalt_jetzt` | belegte Plätze beim Durchsuchen (Rahmen, Topf, Archäologie: 0 oder 1) |
 | `name` | eigener Name als einfacher Text (z. B. vom Amboss), sonst leer |
 | `uuid` | nur bei Entities (`rahmen`, `ruestungsstaender`, `fahrzeug`): UUID mit Bindestrichen, sonst leer |
-| `facing` | Blickrichtung: Blockzustand `facing` (`north`, `south`, `east`, `west`, `up`, `down`), bei Item-Rahmen ihre Ausrichtung, bei Rüstungsständern aus der Drehung; leer, wenn es keine gibt (z. B. Braustand, Truhenlore). Seit 9. November 2026; ältere Dateien ohne die Spalte gehen weiter |
+| `facing` | Blickrichtung, siehe unten; leer, wenn der Block keine hat |
 
 **Werte von `gruppe`**
 
@@ -51,18 +57,33 @@ minecraft:overworld;7;64;2;minecraft:armor_stand;ruestungsstaender;6;0;;0000000a
 | `topf` | `decorated_pot` | 1 | ja |
 | `ofen` | `furnace`, `blast_furnace`, `smoker` | 3 | ja |
 | `braustand` | `brewing_stand` | 5 | ja |
-| `lagerfeuer` | `campfire` (Blockobjekt von Lagerfeuer **und** Seelenlagerfeuer) | 4 | ja |
+| `lagerfeuer` | `campfire`, `soul_campfire` | 4 | ja |
+| `lesepult` | `lectern` (nimmt nur Bücher) | 1 | ja |
+| `plattenspieler` | `jukebox` (nimmt nur Schallplatten) | 1 | ja |
 | `archaeologie` | `brushable_block` (seltsamer Sand **und** Kies – das Blockobjekt unterscheidet sie nicht) | 0 | ja |
 | `rahmen` | `item_frame`, `glow_item_frame` (Entities, mit `uuid`) | 1 | ja |
-| `lesepult` | `lectern` (`inhalt_jetzt` 1, wenn ein Buch daraufliegt) | 1 | ja |
-| `ruestungsstaender` | `armor_stand` (Entity, mit `uuid`; `inhalt_jetzt` = belegte Ausrüstungsplätze) | 6 | ja |
-| `fahrzeug` | `chest_minecart` (Entity, mit `uuid`) | 27 | ja |
+| `ruestungsstaender` | `armor_stand` (Entity, mit `uuid`; Plätze: Kopf, Brust, Beine, Füße, Haupt- und Zweithand) | 6 | ja |
+| `fahrzeug` | `chest_minecart` (27), `hopper_minecart` (5), alle `*_chest_boat` und `bamboo_chest_raft` (27) – Entities, mit `uuid` | je Fahrzeug | ja |
 | `redstone` | `dispenser` (9), `dropper` (9), `hopper` (5), `crafter` (9) | je Block | **nein** (abwählbar, damit Redstone-Bauten nicht geleert werden) |
 
-Alle `block`-Werte mit `minecraft:` davor. Endertruhen, Schilder und Plattenspieler stehen nie in der CSV.
+Alle `block`-Werte mit `minecraft:` davor. Endertruhen (gehören den Spielern) und Schilder
+stehen nie in der CSV.
 
-> **Stand 9. November 2026:** Panel und `tools/lootscan.py` liefern beide die Gruppen `lagerfeuer`,
-> `lesepult`, `ruestungsstaender`, `fahrzeug` und die Spalte `facing`.
+**Werte von `facing`**
+
+| Woher | Werte | Gilt für |
+| --- | --- | --- |
+| Blockzustand `facing` | `north`, `south`, `east`, `west`, bei manchen auch `up`, `down` | Truhen, Kupfertruhen, Fass, Shulkerkiste, Regal, gemeißeltes Bücherregal, Deko-Topf, Öfen, Lagerfeuer, Lesepult, Spender, Werfer, Trichter |
+| Blockzustand `orientation` | zwei Teile, z. B. `up_east` = zeigt nach oben, Oberseite nach Osten | Werkzeugbank (`crafter`) |
+| Entity `Facing` | die Richtung, in die das Bild zeigt (weg von der Wand) | Item-Rahmen |
+| Entity `Rotation` (gerundet) | `north`, `south`, `east`, `west` | Rüstungsständer |
+| leer | – | Braustand, Plattenspieler, seltsamer Sand/Kies, Loren, Boote |
+
+Beim gemeißelten Bücherregal sind die 6 Plätze von der Vorderseite (`facing`) aus gezählt:
+oben links bis unten rechts.
+
+Ab Minecraft 26.x steht ein Block im Standardzustand nur als Name in der Palette des Chunks –
+`facing` ist dann der Standardwert des Blocks (meist `north`, Shulkerkiste `up`, Trichter `down`).
 
 **Was das Panel filtert**
 
@@ -75,15 +96,76 @@ Alle `block`-Werte mit `minecraft:` davor. Endertruhen, Schilder und Plattenspie
 - BOM entfernen, `;` und `,` als Trennzeichen akzeptieren (Excel speichert je nach Land anders).
 - Die Art der Befüllung aus `gruppe` nehmen; fehlt die Spalte oder ist der Wert unbekannt,
   wie bisher aus `block` ableiten und einen Hinweis zeigen.
-- Abgleich bei erneutem Import über `dimension` + `x` + `y` + `z`; bei Entities zusätzlich
+- Abgleich bei erneutem Import über `dimension` + `x` + `y` + `z`; bei `rahmen` zusätzlich
   über `uuid`, weil an einem Block mehrere Rahmen hängen können.
-- `facing` nutzt der Generator für Lesepulte (der Blockzustand `has_book` muss beim Befüllen mit) und
-  zeigt es auf der Karte; fehlt es, prüft das Datapack alle vier Richtungen.
-- `uuid` direkt als Ziel verwenden: `loot replace entity 00000001-0000-0002-0000-000300000004 contents loot …`.
+- `uuid` direkt als Ziel verwenden: `loot replace entity 00000001-0000-0002-0000-000300000004 contents loot …`
+  (Rahmen) bzw. `armor.head`, `weapon.mainhand` … (Rüstungsständer) und `container.0` … (Loren, Boote).
+- Loren und Boote können sich bewegen: Ihre Koordinaten gelten zum Zeitpunkt der Suche, die
+  `uuid` bleibt.
+
+**So macht es der Generator:** Art aus `gruppe`, sonst aus `block` (mit Hinweis). `facing`
+erscheint auf der Karte als Pfeil; Lesepulte brauchen es zum Befüllen (der Blockzustand
+`has_book` muss mit), fehlt es, prüft das Datapack alle vier Richtungen.
 
 ---
 
-## 2. Datapack-ZIP (Generator → Panel)
+## 2. Karte mit Ebenen (Panel → Generator)
+
+Reiter **Export → Karte mit Ebenen**. Ergebnis ist eine ZIP
+`karte_<welt>_<dimension>_<JJJJ-MM-TT_hhmmss>.zip` mit einem PNG pro Ebene (8 Bit RGB, Norden
+oben, 1/2/4/8 Pixel pro Block). Alle Bilder einer ZIP sind gleich groß und deckungsgleich.
+
+| Datei | Inhalt |
+| --- | --- |
+| `00_oberflaeche.png` | Oberfläche (fehlt, wenn nicht gewählt – z. B. im Nether) |
+| `NN_y<oben>_bis_y<unten>.png` | je Schicht ein Bild, von oben nach unten nummeriert, z. B. `01_y127_bis_y96.png` |
+| `karte.json` | Bereich, Maßstab und Liste der Ebenen |
+
+`karte.json`:
+
+```json
+{"dimension": "minecraft:overworld", "x1": -500, "z1": -500, "x2": 500, "z2": 500,
+ "pixel_pro_block": 4, "norden": "oben",
+ "ebenen": [
+   {"datei": "00_oberflaeche.png", "name": "Oberfläche", "ebene": "oberflaeche"},
+   {"datei": "01_y127_bis_y96.png", "name": "Y 127 bis 96", "ebene": "schicht", "y_oben": 127, "y_unten": 96}
+ ],
+ "chunks": 4096, "fehlend": 0, "fehler": 0, "erstellt": 1762700000.0}
+```
+
+Eine Schicht zeigt den Boden offener Räume zwischen `y_oben` und `y_unten` (einschließlich):
+Höhlen, Keller, Dungeons, Räume in Gebäuden. Massiver Fels ist dunkelgrau (58, 54, 52), kein
+Boden in der Schicht fast schwarz (14, 14, 20), nicht erkundete Chunks (24, 24, 28).
+
+**Koordinaten in jedem Bild:** iTXt-Block mit dem Schlüssel `minecraft-bounds`, Inhalt JSON:
+
+```json
+{"dimension": "minecraft:overworld", "x1": -500, "z1": -500, "x2": 500, "z2": 500,
+ "pixel_pro_block": 4, "norden": "oben", "ebene": "oberflaeche"}
+```
+
+Bei Schichten `"ebene": "schicht", "y_oben": 127, "y_unten": 96`. Ein Bild lässt sich also
+auch einzeln (aus der ZIP genommen) richtig platzieren.
+`x1`/`z1` = linke obere Bildecke, `x2`/`z2` = rechte untere (Blockkanten, ausschließlich).
+Pixel (px, py) zeigt den Block `x = x1 + floor(px / pixel_pro_block)`,
+`z = z1 + floor(py / pixel_pro_block)`.
+
+**Empfehlung für den Generator:** die ZIP annehmen, `karte.json` lesen und die Ebenen als umschaltbare Hintergründe anbieten (Spawn-Bereich in Höhe Y → passende Schicht vorwählen). Beim Hochladen eines einzelnen PNG die Chunks durchgehen (8 Byte
+Signatur, dann Länge/Typ/Daten/CRC); bei `iTXt` mit Schlüssel `minecraft-bounds` die beiden
+Ecken direkt übernehmen und das Einpassen über zwei Punkte überspringen. Aufbau eines
+iTXt-Blocks: `Schlüssel \0 Komprimiert(1 Byte) Methode(1 Byte) Sprache \0 Übersetzt \0 Text`
+– das Panel schreibt unkomprimiert, Sprache und Übersetzung leer.
+
+**So macht es der Generator:** Karte laden nimmt die ZIP (oder einzelne PNGs daraus) und
+liest die Koordinaten aus `minecraft-bounds`, sonst aus `karte.json`. Je Dimension gibt es
+einen Export; neben der Karte steht ein langer Höhen-Regler (oben Oberfläche, darunter die
+Schichten). Wahlweise zeigt die Karte Loot-Stellen und Bereiche nur in der gewählten Schicht.
+Die Bilder werden auf höchstens etwa 2 MB je Ebene verkleinert und in die Projektdatei
+eingebettet. Ein Bild ohne `minecraft-bounds` wird wie bisher über zwei Punkte eingepasst.
+
+---
+
+## 3. Datapack-ZIP (Generator → Panel)
 
 Das Panel (Reiter **Datapacks → Hochladen**) prüft jede ZIP, bevor es sie installiert.
 
@@ -125,7 +207,7 @@ Loot-Tables, Funktionen oder Datapacks betreffen, zeigt das Panel oben auf der S
 
 ---
 
-## 3. `panel.json` (Knöpfe im Panel)
+## 4. `panel.json` (Knöpfe im Panel)
 
 Liegt ganz oben in der ZIP, neben `pack.mcmeta`. Minecraft ignoriert sie.
 

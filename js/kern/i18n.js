@@ -32,7 +32,9 @@ function tr(s, ...vals) {
         return text.replace(/\{(\d+)\}/g, (_, i) => String(vals[+i] ?? ''));
     }
     if (typeof s !== 'string') return s;
-    return has(dict, s) ? dict[s] : s;
+    // „Text||Kontext“: gleicher deutscher Text, aber eigener Schlüssel für die Übersetzung
+    // (z. B. „Oberfläche“ der Welt gegenüber „Oberfläche“ der Bedienung)
+    return has(dict, s) ? dict[s] : s.replace(/\|\|.*$/, '');
 }
 // auch leere Übersetzungen ("") zählen – z. B. wenn ein deutsches Satzende im Englischen wegfällt
 const has = (dict, key) => !!dict && Object.prototype.hasOwnProperty.call(dict, key);

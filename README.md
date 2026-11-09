@@ -97,10 +97,11 @@ Ein eigener Bereich zum grafischen Planen, mit Werkzeugen wie in einem Zeichenpr
 - **Punkte**: Loot-Stellen (bleiben beim CSV-Import erhalten), Spawnpunkte und Startplattformen setzen
 - **Eigenschaften** der Auswahl rechts: Kategorie zuordnen, ausblenden, Ecken, Team …; mehrere Loot-Stellen auf einmal
 - Ebenen ein/aus, Dimension, Legende der Kategorien, Rückgängig/Wiederholen und Tastenkürzel
-- Kartenbild (z. B. aus Xaero's World Map) über zwei Punkte einpassen; ohne Bild ein Koordinatengitter
-- **Höhlen** aus dem Karten-Export des Panels (`…_hoehlen.csv` mit den Höhlenbildern oder der ganze Export als ZIP):
-  Umrisse an der Oberfläche, **Höhen-Ansicht** mit Y-Regler zeigt die passende Ebene als Bild und nur Loot-Stellen,
-  Spawnpunkte, Plattformen und Gebiete in dieser Höhe; Bilder werden in die Projektdatei eingebettet
+- Andere Kartenbilder (z. B. aus Xaero's World Map) über zwei Punkte einpassen; ohne Bild ein Koordinatengitter
+- **Karten-Export des Panels** (ZIP mit Oberfläche und Schichten): Bilder liegen dank ihrer Koordinaten sofort richtig;
+  ein **langer Höhen-Regler** neben der Karte geht Schicht für Schicht nach unten, Loot-Stellen und Bereiche wahlweise nur
+  in dieser Höhe oder immer alle
+- **Auswahl nach Regel**: z. B. alle Regale, die beim Scan leer waren, nur in einer Höhe oder im sichtbaren Ausschnitt
 
 Notizen, Zonen und Wege werden im Projekt gespeichert, kommen aber nicht ins Datapack.
 
@@ -238,7 +239,7 @@ js/
   bausteine/               bausteine.js – Bereich Bausteine
   ereignisse/              ereignisse.js (Bereich: Gebiete, Wellen, Zeitleiste), werkzeuge.js (Vorlagen, Wellen-Generator)
   karte/                   karte.js (Planer: Werkzeuge, Ebenen, Auswahl, Eigenschaften), bild.js (Kartenbild, Einpassen),
-                           hoehlen.js (Höhlen-Import aus dem Karten-Export, Höhenebenen)
+                           Karten-Export des Panels mit Schichten
   zusammenbau/             zusammenbau.js (Bereich, Prüfung, Export), spiel.js, loot.js, ablauf.js
   datapack/                datapack.js (Laufzeit-Kern start/takt/stop, Versionsunterschiede, panel.json),
                            loot.js, gebiete.js, bausteine.js, ablauf.js, spiel.js – Datenmodell und Funktionen je Teil

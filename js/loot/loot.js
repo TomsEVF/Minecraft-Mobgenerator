@@ -358,6 +358,30 @@ function icon(id, opts = {}) {
     return wrap;
 }
 
+// URL des Item-Bilds für SVG (Karte): dieselben Quellen wie icon(), einmal je Item ausprobiert.
+// Gibt die URL zurück oder null, solange sie noch gesucht wird (dann ruft es fertig() auf).
+const iconUrls = new Map();   // id → URL | '' (keine) | Promise
+function iconUrl(id, fertig) {
+    id = strip(id);
+    if (ICON_SVG[id]) return 'data:image/svg+xml,' + encodeURIComponent(ICON_SVG[id]);
+    const v = iconUrls.get(id);
+    if (typeof v === 'string') return v || null;
+    if (v) { v.then(fertig); return null; }
+    const info = ITEMS.get(id);
+    const p = (async () => {
+        for (let i = iconIdx[id] ?? 0; i < ICON_SOURCES.length; i++) {
+            const url = ICON_SOURCES[i](id, info?.tex);
+            if (!url) continue;
+            const ok = await new Promise(res => { const im = new Image(); im.onload = () => res(true); im.onerror = () => res(false); im.src = url; });
+            if (ok) { if (iconIdx[id] !== i) { iconIdx[id] = i; saveIconIdx(); } iconUrls.set(id, url); return; }
+        }
+        iconUrls.set(id, '');
+    })();
+    iconUrls.set(id, p);
+    p.then(fertig);
+    return null;
+}
+
 function specialIcon(txt) {
     return h('span', { class: 'mc-icon special' }, txt);
 }

@@ -102,6 +102,8 @@ Ein eigener Bereich zum grafischen Planen, mit Werkzeugen wie in einem Zeichenpr
   ein **langer Höhen-Regler** neben der Karte geht Schicht für Schicht nach unten, Loot-Stellen und Bereiche wahlweise nur
   in dieser Höhe oder immer alle. Mit den Höhenkarten des Exports ist in jeder Schicht hell, was unter freiem Himmel
   liegt, und dunkel, was unter Blöcken liegt (Räume in Häusern, Höhlen, Fels)
+- **Loot-Stellen nach Art**: weit herausgezoomt eine Form je Art, nah das Bild des Blocks; Farbe = Kategorie,
+  Legende der Arten in der Seitenleiste
 - **Auswahl nach Regel**: z. B. alle Regale, die beim Scan leer waren, nur in einer Höhe oder im sichtbaren Ausschnitt
 
 Notizen, Zonen und Wege werden im Projekt gespeichert, kommen aber nicht ins Datapack.

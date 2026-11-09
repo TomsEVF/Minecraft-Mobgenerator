@@ -50,6 +50,42 @@ const facingLabel = f => {
     const [a, b] = String(f).split('_');
     return (FACING_LABEL[a] || a) + (b ? ` (${tr('Oberseite')} ${FACING_LABEL[b] || b})` : '');
 };
+/* Loot-Stellen: Nah herangezoomt das Bild des Blocks mit Ring in der Kategoriefarbe, weit weg ein Punkt mit
+ * eigener Form je Art. Selbst gesetzte Stellen haben einen gestrichelten Rand. */
+const SPOT_FORM = {
+    behaelter: 'kreis', regal: 'quadrat', buecherregal: 'fuenfeck', topf: 'raute', ofen: 'dreieck', braustand: 'sechseck',
+    lagerfeuer: 'stern', archaeologie: 'dreieck_unten', rahmen: 'kreuz', redstone: 'achteck', lesepult: 'breit',
+    plattenspieler: 'ring', ruestungsstaender: 'hoch', fahrzeug: 'kapsel'
+};
+const ICON_ZOOM = 0.45;   // ab hier (Welt-Einheiten je Bildschirm-Pixel) Block-Bilder statt Punkte
+function formPath(form, x, z, r) {
+    const poly = (n, rot = -Math.PI / 2, rad = i => r) => 'M' + Array.from({ length: n }, (_, i) => {
+        const a = rot + i * 2 * Math.PI / n;
+        return `${x + Math.cos(a) * rad(i)} ${z + Math.sin(a) * rad(i)}`;
+    }).join(' L') + ' Z';
+    const rect = (w, h) => `M${x - w} ${z - h} H${x + w} V${z + h} H${x - w} Z`;
+    const circ = rr => `M${x - rr} ${z} a${rr} ${rr} 0 1 0 ${2 * rr} 0 a${rr} ${rr} 0 1 0 ${-2 * rr} 0`;
+    switch (form) {
+        case 'quadrat': return rect(r * 0.88, r * 0.88);
+        case 'fuenfeck': return poly(5, -Math.PI / 2, () => r * 1.1);
+        case 'raute': return poly(4, -Math.PI / 2, () => r * 1.2);
+        case 'dreieck': return poly(3, -Math.PI / 2, () => r * 1.3);
+        case 'dreieck_unten': return poly(3, Math.PI / 2, () => r * 1.3);
+        case 'sechseck': return poly(6, 0, () => r * 1.08);
+        case 'achteck': return poly(8, Math.PI / 8, () => r * 1.05);
+        case 'stern': return poly(10, -Math.PI / 2, i => (i % 2 ? r * 0.55 : r * 1.35));
+        case 'kreuz': { const a = r * 0.38, b = r * 1.1; return `M${x - a} ${z - b} H${x + a} V${z - a} H${x + b} V${z + a} H${x + a} V${z + b} H${x - a} V${z + a} H${x - b} V${z - a} H${x - a} Z`; }
+        case 'breit': return rect(r * 1.25, r * 0.6);
+        case 'hoch': return rect(r * 0.6, r * 1.25);
+        case 'kapsel': return `M${x - r * 1.2} ${z} a${r * 0.65} ${r * 0.65} 0 0 1 ${r * 0.65} ${-r * 0.65} H${x + r * 0.55} a${r * 0.65} ${r * 0.65} 0 0 1 0 ${r * 1.3} H${x - r * 0.55} a${r * 0.65} ${r * 0.65} 0 0 1 ${-r * 0.65} ${-r * 0.65} Z`;
+        case 'ring': return circ(r * 1.05) + ' ' + circ(r * 0.45);
+        default: return circ(r);
+    }
+}
+// kleines Formsymbol für die Legende
+const formSymbol = (art, farbe = 'currentColor') => svg('svg', { class: 'form-sym', viewBox: '-10 -10 20 20', width: 16, height: 16 },
+    svg('path', { d: formPath(SPOT_FORM[art] || 'kreis', 0, 0, 6.5), fill: farbe, 'fill-rule': 'evenodd' }));
+
 const AREA_COLORS = ['#d14b3d', '#3d8bd1', '#5fbf4a', '#d1a43d', '#9b59b6', '#16a085'];
 
 const mapUI = {
@@ -179,6 +215,25 @@ function renderMapActions() {
         h('button', { class: 'btn', title: tr('Alles zeigen'), onclick: () => { mapUI.vb = null; drawMap(); } }, '⤢ ' + tr('Alles zeigen')));
 }
 
+// Legende der Arten: Form (weit weg) und Block-Bild (nah) – nur Arten, die es in dieser Dimension gibt
+function artLegend() {
+    const n = new Map();
+    for (const s of state.welt.lootStellen || []) {
+        if ((s.dimension || 'minecraft:overworld') !== mapUI.dim || (spotHidden(s) && !mapUI.zeigeAus)) continue;
+        const a = spotArt(s);
+        if (!n.has(a)) n.set(a, { anzahl: 0, item: spotItem(s) });
+        n.get(a).anzahl++;
+    }
+    if (!n.size) return null;
+    return h('div', null,
+        h('div', { class: 'section-label', style: 'margin-top:14px' }, tr('Legende – Arten')),
+        h('div', { class: 'map-legend' }, [...n].map(([a, x]) => h('div', { class: 'legend-row' },
+            formSymbol(a), icon(x.item, { cls: 'legend-icon' }),
+            h('span', { class: 'legend-name' }, LOOT_ARTS[a]?.label || a), h('span', { class: 'muted' }, x.anzahl),
+            h('button', { class: 'link-btn', title: tr('Alle Stellen dieser Art auswählen'), onclick: () => selectSpots(s => spotArt(s) === a) }, tr('wählen'))))),
+        h('div', { class: 'hint' }, tr('Weit herausgezoomt zeigt die Karte die Form, nah das Bild des Blocks. Die Farbe ist die Kategorie, ein gestrichelter Rand heißt: selbst gesetzt.')));
+}
+
 // Links: Dimension, Ebenen, Legende, Kartenbild
 function renderMapSide() {
     const el = $('#map-side');
@@ -212,6 +267,7 @@ function renderMapSide() {
                 h('span', { class: 'color-dot', style: 'background:#888' }), h('span', { class: 'legend-name' }, tr('ohne Kategorie')), h('span', { class: 'muted' }, ohne),
                 ohne ? h('button', { class: 'link-btn', onclick: () => selectSpots(s => !s.kategorie || !w.kategorien.some(k => k.id === s.kategorie)) }, tr('wählen')) : null),
             !w.kategorien.length ? h('div', { class: 'hint' }, tr('Kategorien legst du im Zusammenbau unter „Loot-Stellen“ an.')) : null),
+        artLegend(),
 
         h('div', { class: 'section-label', style: 'margin-top:14px' }, tr('Kartenbild')),
         mapImageBox(fit));
@@ -675,7 +731,8 @@ function overlayLayers(u) {
     // Loot-Stellen
     if (L.loot) {
         const kat = new Map(w.kategorien.map(k => [k.id, k]));
-        const rr = Math.max(2.5 * u, 0.5);
+        const bilder = u < ICON_ZOOM;
+        const rr = bilder ? 13 * u : Math.max(5 * u, 0.6);
         const lg = svg('g', { class: 'map-loot' });
         // Blickrichtung (Spalte facing) als kleiner Pfeil – erst, wenn ein Block groß genug zu sehen ist
         const DIR = { north: [0, -1], south: [0, 1], east: [1, 0], west: [-1, 0] };
@@ -684,15 +741,23 @@ function overlayLayers(u) {
             const k = kat.get(s.kategorie);
             const r = 'l' + SEP + Csv.key(s);
             const on = isSel(r);
-            lg.append(svg(s.manuell ? 'rect' : 'circle', {
-                ...(s.manuell ? { x: s.x + 0.5 - (on ? 1.6 : 1) * rr, y: s.z + 0.5 - (on ? 1.6 : 1) * rr, width: 2 * (on ? 1.6 : 1) * rr, height: 2 * (on ? 1.6 : 1) * rr }
-                    : { cx: s.x + 0.5, cy: s.z + 0.5, r: on ? rr * 1.6 : rr }),
-                class: (k ? '' : 'none ') + (on ? 'sel ' : '') + (s.status === 'weg' ? 'weg ' : '') + (spotHidden(s) ? 'aus' : ''),
-                fill: k ? k.farbe : '#888', 'data-ref': r
-            }, svg('title', null, `${spotLabel(s)}${k ? ' – ' + k.name : ''}${spotHidden(s) ? ' · ' + tr('ausgeblendet') : ''}`)));
+            const farbe = k ? k.farbe : '#888';
+            const cls = 'spot' + (k ? '' : ' none') + (on ? ' sel' : '') + (s.status === 'weg' ? ' weg' : '') + (spotHidden(s) ? ' aus' : '') + (s.manuell ? ' manuell' : '');
+            const titel = svg('title', null, `${spotLabel(s)}${k ? ' – ' + k.name : ''}${spotHidden(s) ? ' · ' + tr('ausgeblendet') : ''}`);
+            const cx = s.x + 0.5, cz = s.z + 0.5;
+            const url = bilder ? iconUrl(spotItem(s), drawMapSoon) : null;
+            if (url) {
+                // Block-Bild in einer Scheibe, Ring in der Kategoriefarbe
+                lg.append(svg('g', { class: cls + ' bild', 'data-ref': r },
+                    svg('circle', { cx, cy: cz, r: rr * (on ? 1.15 : 1), class: 'ring', stroke: farbe }),
+                    svg('image', { href: url, x: cx - rr * 0.68, y: cz - rr * 0.68, width: rr * 1.36, height: rr * 1.36, style: 'image-rendering:pixelated' }),
+                    titel));
+            } else {
+                lg.append(svg('path', { d: formPath(SPOT_FORM[spotArt(s)] || "kreis", cx, cz, on ? rr * 1.35 : rr), 'fill-rule': 'evenodd', class: cls, fill: farbe, 'data-ref': r }, titel));
+            }
             const d = arrows && s.facing && DIR[s.facing.split('_')[0]];   // Werkzeugbank: erster Teil von „orientation“
             if (d) {
-                const cx = s.x + 0.5, cz = s.z + 0.5, L = rr * 2.4, w = rr * 0.9;
+                const L = bilder ? rr * 1.6 : rr * 2.4, w = bilder ? rr * 0.45 : rr * 0.9;
                 const tx = cx + d[0] * L, tz = cz + d[1] * L;
                 lg.append(svg('path', { class: 'map-facing', d: `M${tx} ${tz} L${cx + d[0] * rr - d[1] * w} ${cz + d[1] * rr + d[0] * w} L${cx + d[0] * rr + d[1] * w} ${cz + d[1] * rr - d[0] * w} Z`, fill: k ? k.farbe : '#888' }));
             }

@@ -299,7 +299,9 @@ Die Spalte „Plätze“ zeigt, wie viel hineinpasst (Regal 3, Bücherregal 6, T
 
 Rechts stehen die Eigenschaften der Auswahl: Kategorie einer Loot-Stelle, Name und Ecken eines Gebiets, Team einer Plattform … Bei mehreren Loot-Stellen ordnest du alle auf einmal einer Kategorie zu oder blendest sie aus.
 
-Loot-Stellen aus der CSV bleiben an ihrem Ort (so stehen sie in der Welt). Selbst gesetzte Stellen (eckig) lassen sich verschieben und löschen und bleiben beim nächsten CSV-Import erhalten.
+**Aussehen der Loot-Stellen**: Die Farbe ist die Kategorie. Weit herausgezoomt hat jede Art ihre eigene Form (Kreis = Behälter, Quadrat = Regal, Dreieck = Ofen …), nah herangezoomt erscheint das Bild des Blocks. Die Legende links zeigt alle Arten auf der Karte.
+
+Loot-Stellen aus der CSV bleiben an ihrem Ort (so stehen sie in der Welt). Selbst gesetzte Stellen (gestrichelter Rand) lassen sich verschieben und löschen und bleiben beim nächsten CSV-Import erhalten.
 
 **Nach Regel wählen**: z. B. alle Regale, die beim Scan leer waren, nur in der gewählten Höhe oder im sichtbaren Ausschnitt – dann rechts zuordnen oder ausblenden.
 

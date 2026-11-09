@@ -163,7 +163,10 @@ iTXt-Blocks: `Schlüssel \0 Komprimiert(1 Byte) Methode(1 Byte) Sprache \0 Über
 **So macht es der Generator:** Karte laden nimmt die ZIP (oder einzelne PNGs daraus) und
 liest die Koordinaten aus `minecraft-bounds`, sonst aus `karte.json`. Je Dimension gibt es
 einen Export; neben der Karte steht ein langer Höhen-Regler (oben Oberfläche, darunter die
-Schichten). Wahlweise zeigt die Karte Loot-Stellen und Bereiche nur in der gewählten Schicht.
+Schichten). In einer Schicht werden die Pixel „kein Boden“ (14, 14, 20) durchsichtig, darunter
+liegt die etwas abgedunkelte Oberfläche – über der Erde sieht man also den Boden und nur die
+offenen Räume der Schicht, darunter Fels und Höhlen. Wahlweise zeigt die Karte Loot-Stellen und
+Bereiche nur in der gewählten Schicht.
 Die Bilder werden auf höchstens etwa 2 MB je Ebene verkleinert und in die Projektdatei
 eingebettet. Ein Bild ohne `minecraft-bounds` wird wie bisher über zwei Punkte eingepasst.
 

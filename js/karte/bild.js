@@ -100,6 +100,40 @@ async function importLegacyImage(f) {
 
 /* ---------- Karten-Export des Panels ---------- */
 const ebenenBilder = new Map();   // „<dim>|<datei>“ → data:-URL
+
+/* Schicht über der Oberfläche: Pixel „kein Boden in der Schicht“ (14, 14, 20, siehe docs/PANEL-SCHNITTSTELLE.md)
+ * werden durchsichtig – dort sieht man die Oberfläche darunter. Fels (grau) und offene Räume (Höhlen, Keller,
+ * Gebäude) bleiben. Einmal je Bild berechnet (Toleranz wegen der verlustbehafteten Verkleinerung), als Blob-URL gemerkt. */
+const KEIN_BODEN = [14, 14, 20];
+const schichtFrei = new Map();   // „<dim>|<datei>“ → { src, url }
+function schichtDurchsichtig(dim, datei, src, fertig) {
+    const key = `${dim}|${datei}`;
+    const alt = schichtFrei.get(key);
+    if (alt && alt.src === src) return alt.url;   // null, solange es noch rechnet
+    if (alt?.url) URL.revokeObjectURL(alt.url);
+    const eintrag = { src, url: null };
+    schichtFrei.set(key, eintrag);
+    const img = new Image();
+    img.onload = () => {
+        const c = document.createElement('canvas');
+        c.width = img.naturalWidth; c.height = img.naturalHeight;
+        const g = c.getContext('2d');
+        g.drawImage(img, 0, 0);
+        const d = g.getImageData(0, 0, c.width, c.height);
+        const p = d.data, [r0, g0, b0] = KEIN_BODEN;
+        for (let i = 0; i < p.length; i += 4) {
+            if (Math.abs(p[i] - r0) <= 6 && Math.abs(p[i + 1] - g0) <= 6 && Math.abs(p[i + 2] - b0) <= 6) p[i + 3] = 0;
+        }
+        g.putImageData(d, 0, 0);
+        c.toBlob(b => {
+            if (schichtFrei.get(key) !== eintrag || !b) return;
+            eintrag.url = URL.createObjectURL(b);
+            fertig();
+        }, 'image/png');
+    };
+    img.src = src;
+    return null;
+}
 const ebeneKey = (dim, datei) => `ebene:${dim}|${datei}`;
 
 // Koordinaten aus einem PNG lesen (iTXt oder tEXt mit Schlüssel „minecraft-bounds“), sonst null

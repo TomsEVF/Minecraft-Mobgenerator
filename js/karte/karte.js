@@ -543,9 +543,19 @@ function drawMap() {
         // Bild der Höhen-Stufe aus dem Export, sonst das eingepasste Oberwelt-Bild (nur an der Oberfläche)
         const st = aktStufe();
         const expBild = exp && st.datei ? ebenenBilder.get(`${mapUI.dim}|${st.datei}`) : null;
+        // Schicht: darunter die (leicht abgedunkelte) Oberfläche – sie scheint überall durch, wo die Schicht keinen Boden hat
+        const oben = exp && st.ebene === 'schicht' ? exp.ebenen.find(e => e.ebene === 'oberflaeche') : null;
+        const obenBild = oben ? ebenenBilder.get(`${mapUI.dim}|${oben.datei}`) : null;
+        const expImg = href => svg('image', { href, x: exp.x1, y: exp.z1, width: exp.x2 - exp.x1, height: exp.z2 - exp.z1, preserveAspectRatio: 'none', opacity: mapUI.bildDeckkraft / 100, style: 'image-rendering:pixelated' });
         let hatBild = false;
-        if (L.bild && expBild) {
-            root.append(svg('image', { href: expBild, x: exp.x1, y: exp.z1, width: exp.x2 - exp.x1, height: exp.z2 - exp.z1, preserveAspectRatio: 'none', opacity: mapUI.bildDeckkraft / 100, style: 'image-rendering:pixelated' }));
+        if (L.bild && expBild && obenBild) {
+            root.append(expImg(obenBild),
+                svg('rect', { x: exp.x1, y: exp.z1, width: exp.x2 - exp.x1, height: exp.z2 - exp.z1, class: 'map-abdunkeln', opacity: 0.35 * mapUI.bildDeckkraft / 100 }));
+            const frei = schichtDurchsichtig(mapUI.dim, st.datei, expBild, drawMapSoon);
+            if (frei) root.append(expImg(frei));
+            hatBild = true;
+        } else if (L.bild && expBild) {
+            root.append(expImg(expBild));
             hatBild = true;
         } else if (L.bild && !exp && fit && karteBild && mapUI.dim === 'minecraft:overworld' && st.ebene === 'oberflaeche') {
             root.append(svg('image', { href: karteBild, x: fit.x, y: fit.z, width: fit.w, height: fit.h, preserveAspectRatio: 'none', opacity: mapUI.bildDeckkraft / 100, style: 'image-rendering:pixelated' }));

@@ -17,6 +17,7 @@
  *   kills       Belohnung für Kills, Kopfgeld auf den besten Spieler (Fortschritte)  spiel/kill, spiel/kopfgeld
  *   ortung      Leuchten in Abständen oder Kompass auf den nächsten Gegner             spiel/ortung, spiel/kompass…
  *   verboten    Items, die in der Runde entfernt werden
+ *   lobby       Lobby ohne Runde: Lobby-Punkt, Kit wählen und „bereit“ per /trigger, Start wenn alle bereit sind   lobby/…
  *
  * Früher waren Spielmodus/Teams, Rundenmodus, Kit, Spielregeln und Siegbedingung Bausteine im Ablauf –
  * alte Projekte werden beim Laden umgestellt (migrateSpiel).
@@ -42,10 +43,12 @@ function newSpiel() {
         anzeige: { seitenleiste: '', liste: '', bossbarZeit: true },
         kills: { an: false, heilen: true, items: [], effekte: [], kopfgeld: false, kopfgeldAb: 3, kopfgeldLeuchten: true, kopfgeldItems: [] },
         ortung: { art: '', ab: 10, alle: 60, dauer: 5 },
-        verboten: { items: [] }
+        verboten: { items: [] },
+        lobby: { an: false, punkt: null, min: 2, countdown: 10 }
     };
 }
-const newSpielKit = () => { const { id, typ, name, ...k } = newBlock('kit'); return k; };
+// titel: Name des Kits in der Lobby (z. B. „Krieger“), zweisprachig
+const newSpielKit = () => { const { id, typ, name, ...k } = newBlock('kit'); return { ...k, titel: { de: '', en: '' } }; };
 
 function hydrateSpiel(src) {
     const out = withDefaults(newSpiel(), src || {});
@@ -149,6 +152,13 @@ function checkSpiel(problems) {
     if (K.an) [...K.items, ...K.kopfgeldItems].forEach(x => { if (!availIn('items', x.item.id)) err(tr('Kills'), tr`„${itemName(x.item.id)}“ gibt es ${missingIn('items', x.item.id)}.`); });
     if (sp.ortung.art === 'kompass' && !availIn('items', 'compass')) err(tr('Ortung'), tr('Kompass fehlt.'));
     sp.verboten.items.forEach(id => { if (!ITEMS.has(strip(id))) warn(tr('Verbotene Items'), tr`„${id}“ ist kein bekanntes Item.`); });
+    if (sp.lobby.an) {
+        if (!sp.lobby.punkt) err(tr('Lobby'), tr('Der Lobby-Punkt fehlt – setze ihn in den Spiel-Einstellungen oder auf der Karte.'));
+        if (!(num(sp.lobby.min, 0) >= 1)) err(tr('Lobby'), tr('Gib an, ab wie vielen Spielern gestartet wird.'));
+        const w = sp.kits.filter(k => k.waehlbar);
+        if (w.length === 1) warn(tr('Lobby'), tr('Nur ein Kit ist wählbar – es gibt nichts auszuwählen.'));
+        if (w.some(k => k.fuer)) warn(tr('Lobby'), tr('Ein wählbares Kit gilt nur für ein Team – Spieler anderer Teams, die es wählen, bekommen es nicht.'));
+    }
 }
 
 /* ---------- Datapack ---------- */
@@ -167,7 +177,14 @@ DATAPACK_PARTS.push(rt => {
     sp.kits.forEach((k, i) => { SPIEL_WRITERS.kit(rt, k, add, i + 1); rt.hook.los.push(call(`kit_${i + 1}`)); });
     if (sp.sieg.an) { SPIEL_WRITERS.sieg(rt, sp.sieg, add); rt.hook.los.push(call('sieg/start')); }
     for (const key of ['schutzzeit', 'zeitlimit', 'anzeige', 'kills', 'ortung', 'verboten']) SPIEL_WRITERS[key](rt, sp[key], add);
+    if (sp.lobby.an) SPIEL_WRITERS.lobby(rt, sp.lobby);
 });
+
+// Kits, die Spieler in der Lobby wählen ([kit, Nummer]) – nur mit eingeschalteter Lobby
+const lobbyKits = () => (state.spiel.lobby?.an ? state.spiel.kits.map((k, i) => [k, i + 1]).filter(([k]) => k.waehlbar) : []);
+const kitName = (k, n) => pick(k.titel) || L(`Kit ${n}`, `Kit ${n}`);
+// Bedingung „hat dieses Kit gewählt“ vor einem Befehl (leer, wenn das Kit nicht wählbar ist)
+const kitWahlIf = (k, n) => (k.waehlbar && state.spiel.lobby?.an ? `if score @s ${dpObj('kit')} matches ${n} ` : '');
 
 const SPIEL_WRITERS = {
     /* ---------- Spielmodus und Teams ---------- */
@@ -267,7 +284,7 @@ const SPIEL_WRITERS = {
             b.effekte.filter(e => e.id).map(e => effectCmd('@s', e))
         ];
         add(`kit_${n}/geben`, tr`Kit ${n} an einen Spieler geben (@s)`, geben);
-        add(`kit_${n}`, tr`Kit ${n} an alle geben`, [`execute as ${targetSel(b.fuer)} run ${fnIdCall(`spiel/kit_${n}/geben`)}`]);
+        add(`kit_${n}`, tr`Kit ${n} an alle geben`, [`execute as ${targetSel(b.fuer)} ${kitWahlIf(b, n)}run ${fnIdCall(`spiel/kit_${n}/geben`)}`]);
     },
 
     /* ---------- Spielregeln, Schwierigkeit, Hunger ---------- */
@@ -689,6 +706,105 @@ const SPIEL_WRITERS = {
         rt.hook.stop.push(`clear @a minecraft:compass[minecraft:custom_data~{${ns}_kompass:1b}]`);
     },
 
+    /* ---------- Lobby ----------
+     * Offen, solange keine Runde läuft (nach dem Laden und nach dem endgültigen Rundenende, nicht zwischen Runden einer
+     * Serie). Spieler kommen an den Lobby-Punkt (Abenteuermodus, kein Schaden, kein Hunger), wählen per Klick im Chat
+     * (/trigger) ein Kit und melden sich bereit. Sind alle bereit und mindestens „min“ da, läuft ein Countdown; wer
+     * dann „nicht bereit“ wählt oder geht, bricht ihn ab. Beim Rundenstart (auch per Knopf) schließt die Lobby. */
+    lobby(rt, lb) {
+        const ns = dpNamespace();
+        const add = (path, what, lines) => rt.add(fnPath(`lobby/${path}`), fnHeader(tr`Lobby: ${what}`) + fnBody(lines));
+        const call = path => `function ${fnId('lobby/' + path)}`;
+        const BE = dpObj('bereit'), KW = dpObj('kitwahl'), KIT = dpObj('kit');
+        const IN = `${ns}_lobby`, OK = `${ns}_bereit`;
+        const kits = lobbyKits();
+        const p = lb.punkt || { dim: 'minecraft:overworld', x: 0, y: 64, z: 0 };
+        const min = Math.max(1, Math.round(num(lb.min, 2)));
+        const cd = Math.max(1, Math.round(num(lb.countdown, 10)));
+        const cdTakte = Math.round(cd * 20 / TAKT);
+        const click = (label, color, cmd, hover) => `{text:${JSON.stringify(label)},color:${JSON.stringify(color)},bold:true,click_event:{action:"run_command",command:${JSON.stringify(cmd)}},hover_event:{action:"show_text",value:${textComp(hover, 'gray')}}}`;
+        rt.hook.objectives.push(`scoreboard objectives add ${BE} trigger`, `scoreboard objectives add ${KW} trigger`, `scoreboard objectives add ${KIT} dummy`,
+            `scoreboard players set ${sc('zwei')} 2`);
+        add('oeffnen', tr('Lobby öffnen'), [
+            `scoreboard players set ${sc('lobby')} 1`,
+            `scoreboard players set ${sc('lobby_cd')} -1`,
+            `tag @a remove ${IN}`, `tag @a remove ${OK}`,
+            `schedule function ${fnId('lobby/takt')} ${TAKT}t replace`
+        ]);
+        add('betreten', tr('Ein Spieler kommt in die Lobby'), [
+            `tag @s add ${IN}`, `tag @s remove ${OK}`,
+            `execute in ${p.dim || 'minecraft:overworld'} run tp @s ${Math.floor(num(p.x, 0)) + 0.5} ${Math.round(num(p.y, 64))} ${Math.floor(num(p.z, 0)) + 0.5}`,
+            'gamemode adventure @s',
+            'effect give @s minecraft:resistance infinite 4 true',
+            'effect give @s minecraft:saturation infinite 0 true',
+            call('menue')
+        ]);
+        add('menue', tr('Auswahl im Chat zeigen'), [
+            `tellraw @s [${chatPrefix()},${textComp(L('Willkommen in der Lobby! ', 'Welcome to the lobby! '), 'yellow')},${click(L('[Bereit]', '[Ready]'), 'green', `/trigger ${BE}`, L('Klicken: bereit / nicht mehr bereit', 'Click: ready / not ready'))}]`,
+            kits.length ? `tellraw @s [${textComp(L('Kit wählen: ', 'Choose a kit: '), 'gray')}${kits.map(([k, n]) => `,${click(`[${kitName(k, n)}]`, 'aqua', `/trigger ${KW} set ${n}`, L('Dieses Kit nehmen', 'Take this kit'))},${textComp(' ')}`).join('')}]` : null,
+            tellAll(L(`Die Runde startet, sobald alle bereit sind (mindestens ${min} Spieler).`, `The round starts once everyone is ready (at least ${min} players).`), 'gray', '@s')
+        ]);
+        add('bereit', tr('Bereit umschalten'), [
+            `scoreboard players set @s ${BE} 0`,
+            `execute if entity @s[tag=${OK}] run return run ${call('nicht_bereit')}`,
+            `tag @s add ${OK}`,
+            `tellraw @a [${chatPrefix()},{selector:"@s",color:"green"},${textComp(L(' ist bereit.', ' is ready.'), 'gray')}]`
+        ]);
+        add('nicht_bereit', tr('Nicht mehr bereit'), [
+            `tag @s remove ${OK}`,
+            `tellraw @a [${chatPrefix()},{selector:"@s",color:"yellow"},${textComp(L(' ist nicht mehr bereit.', ' is not ready anymore.'), 'gray')}]`
+        ]);
+        add('kit', tr('Kit wählen'), [
+            kits.map(([k, n]) => [`execute if score @s ${KW} matches ${n} run scoreboard players set @s ${KIT} ${n}`,
+                `execute if score @s ${KW} matches ${n} run tellraw @s [${chatPrefix()},${textComp(L('Dein Kit: ', 'Your kit: '), 'gray')},${textComp(kitName(k, n), 'aqua', ',bold:true')}]`]),
+            `scoreboard players set @s ${KW} 0`
+        ]);
+        add('takt', tr('Prüfschleife der Lobby'), [
+            `execute unless score ${sc('lobby')} matches 1 run return 0`,
+            `execute if score ${sc('laeuft')} matches 1.. run return 0`,
+            `execute as @a[tag=!${IN}] run ${call('betreten')}`,
+            `scoreboard players enable @a[tag=${IN}] ${BE}`,
+            kits.length ? `scoreboard players enable @a[tag=${IN}] ${KW}` : null,
+            `execute as @a[tag=${IN},scores={${BE}=1..}] run ${call('bereit')}`,
+            kits.length ? `execute as @a[tag=${IN},scores={${KW}=1..}] run ${call('kit')}` : null,
+            `execute store result score ${sc('lobby_n')} if entity @a[tag=${IN}]`,
+            `execute store result score ${sc('bereit_n')} if entity @a[tag=${IN},tag=${OK}]`,
+            `title @a[tag=${IN}] actionbar [${textComp(L('Bereit: ', 'Ready: '), 'gray')},{score:{name:"#bereit_n",objective:"${dpObj()}"},color:"green"},${textComp(' / ', 'gray')},{score:{name:"#lobby_n",objective:"${dpObj()}"},color:"white"},${textComp(L(` · mindestens ${min}`, ` · at least ${min}`), 'gray')}]`,
+            // alle bereit und genug da: Countdown, sonst abbrechen
+            `execute if score ${sc('lobby_n')} matches ${min}.. if score ${sc('bereit_n')} = ${sc('lobby_n')} run return run ${call('countdown')}`,
+            `execute if score ${sc('lobby_cd')} matches 0.. run ${tellAll(L('Countdown abgebrochen – nicht alle sind bereit.', 'Countdown cancelled – not everyone is ready.'), 'red', `@a[tag=${IN}]`)}`,
+            `scoreboard players set ${sc('lobby_cd')} -1`,
+            `schedule function ${fnId('lobby/takt')} ${TAKT}t replace`
+        ]);
+        add('countdown', tr('Alle bereit: Countdown bis zum Start'), [
+            `execute if score ${sc('lobby_cd')} matches ..-1 run scoreboard players set ${sc('lobby_cd')} ${cdTakte}`,
+            `scoreboard players remove ${sc('lobby_cd')} 1`,
+            `scoreboard players operation ${sc('lobby_s')} = ${sc('lobby_cd')}`,
+            `scoreboard players operation ${sc('lobby_s')} /= ${sc('zwei')}`,
+            `scoreboard players add ${sc('lobby_s')} 1`,
+            `execute if score ${sc('lobby_cd')} matches 0.. run title @a[tag=${IN}] title [{score:{name:"#lobby_s",objective:"${dpObj()}"},color:"gold",bold:true}]`,
+            `execute if score ${sc('lobby_cd')} matches 0.. run title @a[tag=${IN}] subtitle ${textComp(L('Alle bereit – gleich geht es los', 'Everyone ready – starting soon'), 'yellow')}`,
+            `execute if score ${sc('lobby_cd')} matches ..0 run return run function ${fnId('start')}`,
+            `schedule function ${fnId('lobby/takt')} ${TAKT}t replace`
+        ]);
+        add('schliessen', tr('Lobby schließen (Rundenstart)'), [
+            `scoreboard players set ${sc('lobby')} 0`,
+            `schedule clear ${fnId('lobby/takt')}`,
+            `gamemode survival @a[tag=${IN}]`,
+            `effect clear @a[tag=${IN}] minecraft:resistance`,
+            `effect clear @a[tag=${IN}] minecraft:saturation`,
+            `tag @a remove ${IN}`, `tag @a remove ${OK}`,
+            `scoreboard players reset @a ${BE}`, `scoreboard players reset @a ${KW}`,
+            // wer kein (gültiges) Kit gewählt hat, bekommt das erste wählbare
+            kits.length ? [kits.map(([, n]) => `tag @a[scores={${KIT}=${n}}] add ${ns}_kitok`),
+                `scoreboard players set @a[tag=!${ns}_kitok] ${KIT} ${kits[0][1]}`, `tag @a remove ${ns}_kitok`] : null
+        ]);
+        rt.hook.vorbereiten.unshift(call('schliessen'));
+        if (kits.length) rt.hook.nachzuegler.unshift(`execute unless score @s ${KIT} matches 1.. run scoreboard players set @s ${KIT} ${kits[0][1]}`);
+        rt.hook.load.push(`execute unless score ${sc('laeuft')} matches 1.. run ${call('oeffnen')}`);
+        rt.hook.endgueltig.push(call('oeffnen'));
+    },
+
     /* ---------- Verbotene Items ---------- */
     verboten(rt, v) {
         const ids = [...new Set(v.items.map(strip).filter(id => ITEMS.has(id) && availIn('items', id)))];
@@ -703,8 +819,9 @@ const fnIdCall = path => `function ${fnId(path)}`;
 // Kits geben (mit Team-Bedingung), z. B. nach dem Respawn
 function kitCalls(filter) {
     return state.spiel.kits.map((k, i) => [k, i + 1]).filter(([k]) => filter(k)).map(([k, n]) => {
-        if (!k.fuer) return fnIdCall(`spiel/kit_${n}/geben`);
+        const wahl = kitWahlIf(k, n);
+        if (!k.fuer) return wahl ? `execute ${wahl}run ${fnIdCall(`spiel/kit_${n}/geben`)}` : fnIdCall(`spiel/kit_${n}/geben`);
         const found = allTeams().find(x => x.t.id === k.fuer);
-        return found ? `execute if entity @s[team=${teamId(found.b, found.t)}] run ${fnIdCall(`spiel/kit_${n}/geben`)}` : null;
+        return found ? `execute if entity @s[team=${teamId(found.b, found.t)}] ${wahl}run ${fnIdCall(`spiel/kit_${n}/geben`)}` : null;
     });
 }

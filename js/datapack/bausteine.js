@@ -33,7 +33,7 @@ function newTeam(i) {
 const BLOCK_DEFAULTS = {
     modus: () => ({ modus: 'teams', teams: [newTeam(0), newTeam(1)], maxGroesse: '', freundbeschuss: false, aufteilung: 'zufall' }),
     runde: () => ({ modus: 'serie', anzahl: 3, pause: 30, punkte: { sieg: 3, kill: 1, ueberleben: 1 } }),
-    kit: () => ({ fuer: '', leeren: true, items: [], effekte: [], beiRespawn: false }),
+    kit: () => ({ fuer: '', leeren: true, items: [], effekte: [], beiRespawn: false, waehlbar: false }),
     plattformen: () => ({ dimension: 'minecraft:overworld', punkte: [], verteilung: 'zufall' }),
     countdown: () => ({ sekunden: 10, anzeige: 'titel', ton: true, festhalten: true, text: { de: '', en: '' }, endtext: { de: 'Los!', en: 'Go!' } }),
     weltgrenze: () => ({ dim: 'minecraft:overworld', mitte: { x: 0, z: 0 }, start: 500, schaden: 0.2, puffer: 5, warnBloecke: 5, warnSekunden: 15, phasen: [{ warten: 300, groesse: 100, dauer: 300 }], nachher: 'start' }),

@@ -115,8 +115,11 @@ Notizen, Zonen und Wege werden im Projekt gespeichert, kommen aber nicht ins Dat
   Kollision, Präfix), Rundenmodus (Serie mit Punkten), Startausrüstung je Team, Spielregeln mit Schwierigkeit und Hunger,
   Leben/Respawn/Sieg mit Schutz nach dem Respawn, Schutzzeit (PvP später), Zeitlimit mit Sudden Death, Sieger nach
   Kills oder Unentschieden, Anzeige (Seitenleiste, Spielerliste, Restzeit-Bossbar), Belohnung für Kills mit Kopfgeld,
-  Ortung (Leuchten oder Gegner-Kompass), verbotene Items. Alte Projekte, in denen das noch Bausteine waren, werden beim
-  Laden umgestellt.
+  Ortung (Leuchten oder Gegner-Kompass), verbotene Items, Umgang mit Spielern, die offline gehen (scheiden nach X
+  Sekunden aus oder Platz bleibt frei). **Lobby**: solange keine Runde läuft, kommen alle an den Lobby-Punkt, wählen
+  per Klick im Chat ein Kit und melden sich bereit; sind alle bereit (mindestens X), startet die Runde nach einem
+  Countdown. Alte Projekte, in denen das noch Bausteine waren, werden beim Laden umgestellt.
+- **Projekt**: neues Projekt, als Kopie mit eigenem Namespace speichern; Hinweis, wenn der Browser-Speicher voll ist.
 - **Loot-Stellen**: CSV mit den Spalten `dimension, x, y, z, block, gruppe, plaetze, inhalt_jetzt, name, uuid, facing`
   (`;` oder `,`, mit oder ohne BOM). Die Spalte `gruppe` bestimmt, wie eine Stelle befüllt wird; fehlt sie, wird das
   aus dem Block abgeleitet. Erneuter Import gleicht über die Koordinaten ab (bei Item-Rahmen zusätzlich über die UUID).

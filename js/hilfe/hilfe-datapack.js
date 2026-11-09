@@ -265,6 +265,15 @@ Regale, Töpfe, Öfen, Braustände, Lagerfeuer, Lesepulte, Plattenspieler, Item-
 • **Ofen**: Mit einer Loot-Table vom Typ „Ofen“ füllt jeder Pool seinen Platz (Zutat, Brennstoff, Ergebnis), sonst kommt nur das erste Item in den Ergebnis-Platz.
 • **Lagerfeuer**: Bis zu 4 Items liegen auf dem Feuer. Brennt es, springen sie nach der Garzeit der Loot-Table heraus (rohes Essen gebraten); ist es aus, bleiben sie liegen.`,
 
+    lobby: tr`Die **Lobby** ist offen, solange keine Runde läuft – nach dem Laden des Datapacks und nach dem Ende einer Runde (bei einer Serie erst nach der letzten).
+
+• Jeder Spieler kommt an den **Lobby-Punkt**, im Abenteuermodus, ohne Schaden und ohne Hunger.
+• Im Chat klickt er auf **[Bereit]** (nochmal klicken = nicht mehr bereit) und wählt, falls es wählbare Kits gibt, sein **Kit**. Das geht über /trigger – Spieler brauchen dafür keine Rechte.
+• Sind **alle** in der Lobby bereit und mindestens so viele da wie eingestellt, läuft der **Countdown**. Meldet sich jemand ab oder kommt ein neuer Spieler dazu, bricht er ab.
+• Danach startet die Runde wie mit dem Knopf „Runde starten“. Der Knopf funktioniert weiterhin und schließt die Lobby ebenso.
+
+Wählbare Kits: Bei „Startausrüstung“ den Haken „in der Lobby wählbar“ setzen und einen Namen geben (z. B. Krieger, Bogenschütze). Jeder bekommt nur das gewählte – ohne Wahl das erste – auch nach dem Respawn. Kits ohne den Haken bekommen alle wie bisher.`,
+
     offline: tr`Was passiert, wenn jemand während der Runde das Spiel verlässt?
 
 • **scheidet aus nach … Sekunden**: Bis dahin zählt der Spieler noch als im Spiel – bei einem kurzen Verbindungsabbruch kommt er einfach zurück. Ist er länger weg, scheidet er aus; die Siegprüfung zählt ihn nicht mehr. Kommt er danach wieder, schaut er zu.

@@ -392,7 +392,7 @@ function toolOptions() {
             if (mapUI.punktAls === 'spawn' && !gebiete.some(g => g.id === mapUI.punktZiel)) mapUI.punktZiel = gebiete[0]?.id || '';
             if (mapUI.punktAls === 'plattform' && !plats.some(b => b.id === mapUI.punktZiel)) mapUI.punktZiel = plats[0]?.id || '';
             return [h('span', { class: 'hint' }, tr('Setzen als')),
-                seg(mapUI, 'punktAls', [['loot', tr('Loot-Stelle')], ['spawn', tr('Spawnpunkt')], ['plattform', tr('Startplattform')]], { ch: () => {}, after }),
+                seg(mapUI, 'punktAls', [['loot', tr('Loot-Stelle')], ['spawn', tr('Spawnpunkt')], ['plattform', tr('Startplattform')], ...(state.spiel?.lobby?.an ? [['lobby', tr('Lobby')]] : [])], { ch: () => {}, after }),
                 mapUI.punktAls === 'loot' ? [
                     selectInput(mapUI, 'lootArt', Object.entries(LOOT_ARTS).map(([k, a]) => [k, a.label]), { ch: saveMapPrefs, style: 'width:auto' }),
                     selectInput(mapUI, 'lootKat', [['', tr('– keine Kategorie –')], ...state.welt.kategorien.map(k => [k.id, k.name])], { ch: () => {}, style: 'width:auto' })
@@ -718,6 +718,16 @@ function overlayLayers(u) {
         grp.append(svg('title', null, `${g.name || g.id} – ${gebietSummary(g)}`));
         out.push(grp);
     });
+
+    // Lobby-Punkt (Spiel-Einstellungen)
+    const lp = state.spiel?.lobby?.an && state.spiel.lobby.punkt;
+    if (L.plattformen && lp && (lp.dim || 'minecraft:overworld') === mapUI.dim && inY(lp.y)) {
+        const x = N(lp.x) + 0.5, z = N(lp.z) + 0.5;
+        out.push(svg('g', { class: 'map-lobby' },
+            svg('path', { d: formPath('stern', x, z, 7 * u) }),
+            label(x, z - 11 * u, tr('Lobby')),
+            svg('title', null, tr`Lobby-Punkt (${lp.x} ${lp.y} ${lp.z})`)));
+    }
 
     // Startplattformen
     if (L.plattformen) mapPlatforms().forEach(b => b.punkte.forEach((p, i) => {
@@ -1074,6 +1084,12 @@ async function toolClick(p) {
         return;
     }
     if (mapUI.tool !== 'punkt') return;
+    if (mapUI.punktAls === 'lobby') {
+        state.spiel.lobby.punkt = { dim: mapUI.dim, ...pt };
+        saveState(); drawMap();
+        toast(tr`Lobby-Punkt bei ${pt.x} ${pt.y} ${pt.z} gesetzt`);
+        return;
+    }
     if (mapUI.punktAls === 'loot') {
         const key = Csv.key({ dimension: mapUI.dim, ...pt, uuid: '' });
         if (spotByKey(key)) { toast(tr('Dort gibt es schon eine Loot-Stelle.')); return; }

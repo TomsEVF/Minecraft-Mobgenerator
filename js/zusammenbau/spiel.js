@@ -32,6 +32,19 @@ function itemList(list, redraw, title) {
         h('button', { class: 'btn btn-small', onclick: () => openItemPicker({ title, onPick: id => { list.push({ slot: 'auto', item: newItem(id) }); redraw(); } }) }, tr('+ Item')));
 }
 
+// Lobby-Punkt: Dimension und X Y Z (leer = noch nicht gesetzt)
+function lobbyPunktRow(lb, ch, redraw) {
+    if (!lb.punkt) return h('div', { class: 'row', style: 'gap:8px' },
+        h('span', { class: 'hint' }, tr('noch nicht gesetzt')),
+        h('button', { class: 'btn btn-small', onclick: () => { lb.punkt = { dim: 'minecraft:overworld', x: 0, y: 64, z: 0 }; ch(); redraw(); } }, tr('Koordinaten eingeben')),
+        h('button', { class: 'btn btn-small', onclick: () => { Object.assign(mapUI, { tool: 'punkt', punktAls: 'lobby' }); showView('map'); } }, tr('Auf der Karte setzen …')));
+    const p = lb.punkt;
+    return h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;align-items:center' },
+        selectInput(p, 'dim', DIMENSIONS, { ch, style: 'width:auto' }),
+        h('span', { class: 'range-input' }, ...['x', 'y', 'z'].flatMap(k => [h('span', null, k.toUpperCase()), numInput(p, k, { step: 1, width: 80, ch })])),
+        h('button', { class: 'btn btn-small btn-ghost', onclick: () => { Object.assign(mapUI, { tool: 'punkt', punktAls: 'lobby', dim: p.dim }); showView('map'); } }, tr('Auf der Karte …')));
+}
+
 function renderSpielSection() {
     const sp = state.spiel;
     if (!sp) return null;
@@ -61,11 +74,16 @@ function renderSpielSection() {
 
             spielBox('kit', tr('Startausrüstung (Kit)'), an(sp.kits.length > 0, sp.kits.length ? tr`${sp.kits.length} Kits` : tr('keins')), HELP_DP.b_kit, [
                 sp.kits.map((k, i) => h('div', { class: 'welle-card' },
-                    h('div', { class: 'welle-head' }, h('b', null, tr`Kit ${i + 1}`), h('span', { class: 'hint' }, k.fuer ? tr`für Team ${k.fuer}` : tr('für alle')), h('span', { class: 'spacer' }),
+                    h('div', { class: 'welle-head' }, h('b', null, pick(k.titel) || tr`Kit ${i + 1}`), h('span', { class: 'hint' }, k.fuer ? tr`für Team ${k.fuer}` : tr('für alle')),
+                        sp.lobby.an && k.waehlbar ? h('span', { class: 'badge gold' }, tr('wählbar')) : null, h('span', { class: 'spacer' }),
                         h('button', { class: 'icon-btn', title: tr('Duplizieren'), onclick: () => { sp.kits.splice(i + 1, 0, clone(k)); redraw(); } }, '⧉'),
                         h('button', { class: 'icon-btn', title: tr('Entfernen'), onclick: () => { sp.kits.splice(i, 1); redraw(); } }, '🗑')),
+                    h('div', { class: 'row', style: 'flex-wrap:wrap;gap:14px;align-items:flex-end' },
+                        field(tr('Name'), bilingual(k.titel, { ch, de: tr('z. B. Krieger'), en: 'e.g. Warrior' })),
+                        sp.lobby.an ? h('div', { class: 'field' }, checkInput(k, 'waehlbar', tr('in der Lobby wählbar'), { ch, after: redraw })) : null),
                     BLOCK_EDITORS.kit(k, redraw))),
-                h('button', { class: 'btn btn-small', onclick: () => { sp.kits.push(newSpielKit()); spielOpen.add('kit'); redraw(); } }, tr('+ Kit'))
+                h('button', { class: 'btn btn-small', onclick: () => { sp.kits.push(newSpielKit()); spielOpen.add('kit'); redraw(); } }, tr('+ Kit')),
+                sp.lobby.an && sp.kits.some(k => k.waehlbar) ? h('div', { class: 'hint' }, tr('Von den wählbaren Kits bekommt jeder Spieler nur das, das er in der Lobby gewählt hat (ohne Wahl das erste). Kits ohne den Haken bekommen alle.')) : null
             ]),
 
             spielBox('regeln', tr('Spielregeln & Schwierigkeit'), an(G.an), HELP_DP.b_regeln, [
@@ -153,6 +171,19 @@ function renderSpielSection() {
                     ] : h('div', { class: 'hint', style: 'align-self:center' }, tr('Der Kompass liegt in Schnellleisten-Platz 9 und zeigt immer auf den nächsten Gegner.'))) : null
             ]),
 
+            spielBox('lobby', tr('Lobby'), an(sp.lobby.an, sp.lobby.an ? tr`ab ${sp.lobby.min} Spielern` : null), HELP_DP.lobby, [
+                checkInput(sp.lobby, 'an', tr('Lobby, solange keine Runde läuft'), { ch, after: redraw }),
+                sp.lobby.an ? [
+                    field(tr('Lobby-Punkt'), lobbyPunktRow(sp.lobby, ch, redraw), tr('Dorthin kommen die Spieler, im Abenteuermodus ohne Schaden und Hunger. Auf der Karte setzt du ihn mit dem Punkt-Werkzeug.')),
+                    h('div', { class: 'row', style: 'flex-wrap:wrap;gap:14px' },
+                        field(tr('Start ab'), h('div', { class: 'range-input' }, numInput(sp.lobby, 'min', { min: 1, step: 1, width: 70, ch }), h('span', null, tr('Spielern, wenn alle bereit sind')))),
+                        field(tr('Countdown'), h('div', { class: 'range-input' }, numInput(sp.lobby, 'countdown', { min: 1, step: 1, width: 70, ch }), h('span', null, tr('Sekunden'))))),
+                    h('div', { class: 'hint' }, sp.kits.some(k => k.waehlbar)
+                        ? tr`Im Chat klicken die Spieler auf „Bereit“ und wählen ein Kit (${sp.kits.filter(k => k.waehlbar).length} wählbar).`
+                        : tr('Im Chat klicken die Spieler auf „Bereit“. Kits zum Auswählen markierst du oben unter „Startausrüstung“.'))
+                ] : h('div', { class: 'hint' }, tr('Ohne Lobby startet die Runde über den Panel-Knopf oder /function … :start.'))
+            ]),
+
             spielBox('verboten', tr('Verbotene Items'), an(sp.verboten.items.length > 0, sp.verboten.items.length ? tr`${sp.verboten.items.length} Items` : tr('keine')), HELP_DP.verboten, [
                 h('div', { class: 'chips' }, sp.verboten.items.map((id, i) => h('span', { class: 'chip' }, icon(id), itemName(id),
                     h('button', { class: 'chip-x', title: tr('Entfernen'), onclick: () => { sp.verboten.items.splice(i, 1); redraw(); } }, '×')))),
@@ -166,8 +197,8 @@ function renderSpielSection() {
                         .map(([id, l]) => h('button', { class: 'btn btn-small btn-ghost', onclick: () => { sp.verboten.items.push(id); redraw(); } }, '+ ' + l))),
                 h('div', { class: 'hint' }, tr('Werden Spielern während der Runde abgenommen und liegen gelassene gelöscht.'))
             ]));
-        const on = [M.modus === 'teams', sp.runde.modus === 'serie', sp.kits.length, G.an, S.an, sp.schutzzeit.an, Z.an, A.seitenleiste || A.liste, K.an, O.art, sp.verboten.items.length].filter(Boolean).length;
-        return asmSection('spiel', tr('Spiel-Einstellungen'), tr`${on} von 11 aktiv`, body, HELP_DP.spiel);
+        const on = [M.modus === 'teams', sp.runde.modus === 'serie', sp.kits.length, G.an, S.an, sp.schutzzeit.an, Z.an, A.seitenleiste || A.liste, K.an, O.art, sp.verboten.items.length, sp.lobby.an].filter(Boolean).length;
+        return asmSection('spiel', tr('Spiel-Einstellungen'), tr`${on} von 12 aktiv`, body, HELP_DP.spiel);
     } finally {
         blockCh = prev;
     }

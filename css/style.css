@@ -1450,3 +1450,4 @@ kbd { font: 11px var(--mono); padding: 1px 6px; border: 1px solid var(--line-2);
 .save-warning { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 900; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
     max-width: min(760px, calc(100vw - 32px)); padding: 12px 16px; border-radius: var(--radius); background: var(--panel); border: 2px solid var(--danger); box-shadow: var(--shadow); }
 .save-warning b { color: var(--danger); }
+.map-lobby path { fill: #f2c14e; stroke: #000; stroke-width: 1px; vector-effect: non-scaling-stroke; }

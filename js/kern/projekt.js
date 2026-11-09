@@ -28,7 +28,7 @@ function newDatapackSettings() {
 }
 
 function newWelt() {
-    return { karte: null, lootStellen: [], kategorien: [], gruppenVorgabe: {}, ausblenden: { arten: [], leer: [] }, gebiete: [], planung: [], maxMobs: 60 };
+    return { karte: null, lootStellen: [], kategorien: [], gruppenVorgabe: {}, ausblenden: { arten: [], leer: [] }, gebiete: [], planung: [], hoehlen: [], maxMobs: 60 };
 }
 
 function newMobEntry(mobState, name = '') {
@@ -85,6 +85,8 @@ function hydrateProject(target, src = {}) {
     // Planungs-Elemente der Karte (Notizen, Zonen, Wege) – nur im Projekt, nicht im Datapack
     target.welt.planung = (Array.isArray(target.welt.planung) ? target.welt.planung : []).filter(n => n && ['notiz', 'zone', 'weg'].includes(n.typ))
         .map(n => ({ ...n, id: n.id || uid(), dim: n.dim || 'minecraft:overworld', punkte: n.typ === 'weg' ? (n.punkte || []) : undefined }));
+    // Höhlen aus dem Karten-Export (Bilder eingebettet nur in der Projektdatei, sonst in IndexedDB)
+    target.welt.hoehlen = typeof hoehlenFromFile === 'function' ? hoehlenFromFile(target.welt.hoehlen) : [];
     if (!target.welt.gruppenVorgabe || typeof target.welt.gruppenVorgabe !== 'object' || Array.isArray(target.welt.gruppenVorgabe)) target.welt.gruppenVorgabe = {};
     const ab = target.welt.ausblenden;
     target.welt.ausblenden = { arten: Array.isArray(ab?.arten) ? ab.arten : [], leer: Array.isArray(ab?.leer) ? ab.leer : [] };
@@ -116,7 +118,8 @@ function projectJson() {
         spiel: state.spiel,
         bausteine: state.bausteine,
         // das Kartenbild liegt nicht im Browser-Speicher, sondern in IndexedDB – in die Datei kommt es eingebettet
-        welt: { ...state.welt, karte: state.welt.karte ? { ...state.welt.karte, bild: (typeof karteBild !== 'undefined' && karteBild) || undefined } : null },
+        welt: { ...state.welt, karte: state.welt.karte ? { ...state.welt.karte, bild: (typeof karteBild !== 'undefined' && karteBild) || undefined } : null,
+            hoehlen: typeof hoehlenForFile === 'function' ? hoehlenForFile() : state.welt.hoehlen },
         ablauf: state.ablauf
     };
 }

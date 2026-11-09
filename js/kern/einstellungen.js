@@ -77,6 +77,8 @@ function openSettings(section = 'projekt') {
                 tr('Aus dem Minecraft Server Panel oder aus tools/lootscan.py. Danach geht es im Zusammenbau weiter.')),
             row(tr('Kartenbild'), h('button', { class: 'btn', onclick: () => { m.close(); pickMapImage(); } }, karteBild ? tr('Anderes Bild …') : tr('Kartenbild laden …')),
                 tr('Ein Bild deiner Welt, z. B. ein Export aus Xaero’s World Map. Eingepasst wird es danach auf der Karte.')),
+            row(tr('Höhlen (Karten-Export)'), h('button', { class: 'btn', onclick: () => { m.close(); pickHoehlen(); } }, (state.welt.hoehlen || []).length ? tr('Neu importieren …') : tr('Höhlen importieren …')),
+                tr('Die …_hoehlen.csv zusammen mit den Höhlenbildern auswählen – oder den ganzen Export als ZIP.')),
             row(tr('Mob-Vorlage'), borrow('#mob-load'), tr('Ein gespeicherter Mob (.mob.json) wird als neue Vorlage hinzugefügt.')),
             borrow('#mob-file')),
         sec('oberflaeche', tr('Oberfläche'),

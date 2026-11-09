@@ -15,7 +15,10 @@
  * (Notizen, Zonen, Wege) liegen in state.welt.planung und kommen nicht ins Datapack.
  *
  * Auswahl als „Refs“: l~<Csv.key> Loot-Stelle · g~<id> Gebiet · sp~<id>~<i> Spawnpunkt ·
- * p~<baustein>~<i> Startplattform · w~<baustein> Weltgrenze · n~<id> Planungs-Element
+ * p~<baustein>~<i> Startplattform · w~<baustein> Weltgrenze · n~<id> Planungs-Element · h~<nr> Höhle
+ *
+ * Höhen-Ansicht: mit einem Y-Bereich zeigt die Karte die passenden Höhlen-Ebenen (karte/hoehlen.js) und nur
+ * Loot-Stellen, Spawnpunkte, Plattformen und Gebiete in dieser Höhe.
  * ===================================================================== */
 
 const MAP_TOOLS = [
@@ -29,7 +32,7 @@ const MAP_TOOLS = [
     ['messen', '📏', tr('Messen'), 'M']
 ];
 const MAP_LAYERS = [
-    ['bild', tr('Kartenbild')], ['gitter', tr('Gitter')], ['loot', tr('Loot-Stellen')], ['gebiete', tr('Spawn-Gebiete')],
+    ['bild', tr('Kartenbild')], ['gitter', tr('Gitter')], ['hoehlen', tr('Höhlen')], ['loot', tr('Loot-Stellen')], ['gebiete', tr('Spawn-Gebiete')],
     ['ausloeser', tr('Auslöse-Bereiche')], ['plattformen', tr('Startplattformen')], ['grenze', tr('Weltgrenze')],
     ['planung', tr('Planung (Notizen, Zonen, Wege)')], ['namen', tr('Beschriftungen')]
 ];
@@ -46,9 +49,10 @@ const mapUI = {
     tool: 'auswahl', form: 'rechteck', als: 'gebiet', punktAls: 'loot', punktZiel: '', lootArt: 'behaelter', lootKat: '', y: 64,
     layers: Object.fromEntries(MAP_LAYERS.map(([k]) => [k, true])), bildDeckkraft: 100, zeigeAus: false,
     dim: 'minecraft:overworld', sel: new Set(), vb: null, fitStep: 0, fitPx: null,
+    hoehe: { an: false, mitte: 64, dicke: 30 },
     undo: [], redo: [], weg: null, mess: null, space: false, spotIdx: null
 };
-const MAP_PREF_KEYS = ['tool', 'form', 'als', 'punktAls', 'lootArt', 'y', 'layers', 'bildDeckkraft', 'dim'];
+const MAP_PREF_KEYS = ['tool', 'form', 'als', 'punktAls', 'lootArt', 'y', 'layers', 'bildDeckkraft', 'dim', 'hoehe'];
 try {
     const p = JSON.parse(localStorage.getItem('tools.karte') || '{}');
     MAP_PREF_KEYS.forEach(k => { if (p[k] !== undefined) mapUI[k] = k === 'layers' ? { ...mapUI.layers, ...p[k] } : p[k]; });
@@ -78,6 +82,7 @@ function resolveRef(ref) {
         case 'p': { const bl = blockById(a); return bl && bl.punkte?.[+b] ? { t, obj: bl, i: +b } : null; }
         case 'w': { const bl = blockById(a); return bl ? { t, obj: bl } : null; }
         case 'n': { const n = (state.welt.planung || []).find(x => x.id === a); return n ? { t, obj: n } : null; }
+        case 'h': { const hh = mapHoehlen(true).find(x => String(x.nr) === a); return hh ? { t, obj: hh } : null; }
     }
     return null;
 }
@@ -85,6 +90,7 @@ function refOf(it) {
     switch (it.t) {
         case 'l': return 'l' + SEP + Csv.key(it.obj);
         case 'g': case 'w': case 'n': return it.t + SEP + it.obj.id;
+        case 'h': return 'h' + SEP + it.obj.nr;
         default: return it.t + SEP + it.obj.id + SEP + it.i;
     }
 }
@@ -99,6 +105,7 @@ function anchorOf(it) {
         case 'sp': case 'p': { const p = o.punkte[it.i]; return isNum(p.x) && isNum(p.z) ? { x: N(p.x) + 0.5, z: N(p.z) + 0.5 } : null; }
         case 'w': return { x: N(o.mitte.x), z: N(o.mitte.z) };
         case 'n': return planCenter(o);
+        case 'h': return { x: (o.x1 + o.x2 + 1) / 2, z: (o.z1 + o.z2 + 1) / 2 };
     }
     return null;
 }
@@ -109,8 +116,8 @@ function planCenter(n) {
     return { x: (N(n.x1) + N(n.x2) + 1) / 2, z: (N(n.z1) + N(n.z2) + 1) / 2 };
 }
 // Was lässt sich ziehen? CSV-Stellen nicht (sie stehen so in der Welt), selbst gesetzte schon
-const movable = it => it.t !== 'l' || !!it.obj.manuell;
-const deletable = it => it.t !== 'w';
+const movable = it => it.t !== 'h' && (it.t !== 'l' || !!it.obj.manuell);
+const deletable = it => it.t !== 'w' && it.t !== 'h';
 
 /* ---------- Ändern mit Rückgängig ---------- */
 function mapSnapshot() {
@@ -181,6 +188,7 @@ function renderMapSide() {
     el.replaceChildren(
         h('h2', null, tr('Ansicht'), infoBtn(HELP_DP.karte, tr('Karte'))),
         field(tr('Dimension'), selectInput(mapUI, 'dim', DIMENSIONS, { ch: () => {}, after: () => { mapUI.vb = null; mapUI.sel.clear(); saveMapPrefs(); renderMapView(); } })),
+        heightControls(),
         h('div', { class: 'section-label' }, tr('Ebenen')),
         h('div', { class: 'map-layers' }, MAP_LAYERS.map(([k, l]) => checkInput(mapUI.layers, k, l, { ch: () => {}, after: () => { saveMapPrefs(); drawMap(); } }))),
         mapUI.layers.bild && karteBild ? h('label', { class: 'map-range' }, tr('Deckkraft Bild'),
@@ -197,6 +205,7 @@ function renderMapSide() {
                 ohne ? h('button', { class: 'link-btn', onclick: () => selectSpots(s => !s.kategorie || !w.kategorien.some(k => k.id === s.kategorie)) }, tr('wählen')) : null),
             !w.kategorien.length ? h('div', { class: 'hint' }, tr('Kategorien legst du im Zusammenbau unter „Loot-Stellen“ an.')) : null),
 
+        caveList(),
         h('div', { class: 'section-label', style: 'margin-top:14px' }, tr('Kartenbild')),
         h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap' },
             h('button', { class: 'btn btn-small', onclick: pickMapImage }, karteBild ? tr('Anderes Bild …') : tr('Kartenbild laden …')),
@@ -207,6 +216,58 @@ function renderMapSide() {
             } }, tr('Bild entfernen')) : null),
         h('div', { class: 'hint', style: 'margin-top:6px' }, karteBild ? (fit ? tr('Eingepasst – gilt für die Oberwelt.') : tr('Noch nicht eingepasst.'))
             : tr('Ohne Bild zeigt die Karte ein Koordinatengitter. Ein Bild (z. B. aus Xaero’s World Map) lädst du hier oder in den Einstellungen.')));
+}
+
+// Höhen-Ansicht: Oberfläche oder ein Y-Bereich (Mitte per Regler, Dicke als Zahl)
+function heightControls() {
+    const hv = mapUI.hoehe;
+    const label = h('b', { class: 'hoehe-wert' });
+    const upd = () => { const r = yRange(); label.textContent = r ? `Y ${r[0]} … ${r[1]}` : ''; };
+    const [ymin, ymax] = DIM_Y[mapUI.dim] || [-64, 320];
+    const box = h('div', { class: 'hoehe-box' },
+        seg(hv, 'an', [[false, tr('Oberfläche')], [true, tr('Höhen-Ansicht')]], { ch: () => {}, after: () => { saveMapPrefs(); renderMapView(); } }),
+        hv.an ? [
+            h('div', { class: 'row', style: 'justify-content:space-between;margin-top:6px' }, label, infoBtn(HELP_DP.hoehe, tr('Höhen-Ansicht'))),
+            h('input', { type: 'range', min: ymin, max: ymax, step: 1, value: num(hv.mitte, 64), class: 'hoehe-regler', title: tr('Mitte des Höhenbereichs'),
+                oninput: ev => { hv.mitte = +ev.target.value; upd(); drawMapSoon(); saveMapPrefs(); } }),
+            h('div', { class: 'range-input' }, h('span', null, tr('Dicke')),
+                numInput(hv, 'dicke', { min: 1, max: 384, step: 1, width: 70, ch: () => { upd(); drawMapSoon(); saveMapPrefs(); } }), h('span', null, tr('Blöcke'))),
+            h('div', { class: 'hint' }, tr('Gezeigt werden Höhlen-Ebenen, Loot-Stellen, Spawnpunkte, Plattformen und Gebiete in dieser Höhe.'))
+        ] : null);
+    upd();
+    return box;
+}
+
+// Liste der Höhlen: ein-/ausblenden, hinspringen
+function caveList() {
+    const all = mapHoehlen(true);
+    const imported = (state.welt.hoehlen || []).length;
+    return h('div', null,
+        h('div', { class: 'section-label', style: 'margin-top:14px' }, tr('Höhlen'), all.length ? h('span', { class: 'badge', style: 'margin-left:6px' }, all.length) : null),
+        h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap' },
+            h('button', { class: 'btn btn-small', onclick: pickHoehlen }, imported ? tr('Neu importieren …') : tr('Höhlen importieren …')),
+            all.length ? h('button', { class: 'btn btn-small btn-ghost', onclick: () => { const an = all.some(x => x.aus); all.forEach(x => { x.aus = !an; }); mapCommit(true); } },
+                all.some(x => x.aus) ? tr('Alle zeigen') : tr('Alle ausblenden')) : null),
+        !imported ? h('div', { class: 'hint', style: 'margin-top:6px' }, tr('Aus dem Karten-Export des Panels: die …_hoehlen.csv zusammen mit den Höhlenbildern auswählen – oder den ganzen Export als ZIP.')) : null,
+        all.length ? h('details', { class: 'box cave-list' },
+            h('summary', null, tr`Liste (${all.filter(x => !x.aus).length} sichtbar)`),
+            all.slice().sort((a, b) => a.nr - b.nr).map(hh => h('div', { class: 'legend-row' },
+                h('input', { type: 'checkbox', checked: !hh.aus || undefined, title: tr('Zeigen'), onchange: ev => { hh.aus = !ev.target.checked; mapCommit(); } }),
+                h('span', { class: 'legend-name' }, tr`Höhle ${hh.nr}`, h('small', { class: 'muted' }, ` Y ${hh.y1}…${hh.y2}`)),
+                h('span', { class: 'muted' }, hh.ebenen.length ? `${hh.ebenen.length}🖼` : ''),
+                h('button', { class: 'link-btn', title: tr('Auf der Karte zeigen'), onclick: () => zoomToCave(hh) }, '⌖')))) : null);
+}
+
+function zoomToCave(hh, ebene) {
+    hh.aus = false;
+    if (ebene) Object.assign(mapUI.hoehe, { an: true, mitte: Math.round((ebene.y1 + ebene.y2) / 2), dicke: ebene.y2 - ebene.y1 + 1 });
+    const pad = Math.max(8, (hh.x2 - hh.x1 + hh.z2 - hh.z1) * 0.15);
+    mapUI.vb = { x: hh.x1 - pad, z: hh.z1 - pad, w: hh.x2 - hh.x1 + 1 + 2 * pad, h: hh.z2 - hh.z1 + 1 + 2 * pad };
+    mapUI.sel = new Set(['h' + SEP + hh.nr]);
+    mapUI.layers.hoehlen = true;
+    saveMapPrefs();
+    saveState();
+    renderMapView();
 }
 
 // Mitte: Werkzeuge, Optionen, Karte
@@ -316,8 +377,25 @@ function fitBar() {
 
 /* ---------- Was liegt in dieser Dimension? ---------- */
 const inDim = d => (d || 'minecraft:overworld') === mapUI.dim;
-const mapSpots = () => state.welt.lootStellen.filter(s => inDim(s.dimension) && (mapUI.zeigeAus || !spotHidden(s)));
-const mapGebiete = () => state.welt.gebiete.filter(g => inDim(g.dimension));
+// Höhen-Ansicht: [y1, y2] oder null (Oberfläche)
+function yRange() {
+    const hv = mapUI.hoehe;
+    if (!hv.an) return null;
+    const half = Math.max(1, Math.round(num(hv.dicke, 30))) / 2;
+    return [Math.floor(num(hv.mitte, 64) - half), Math.ceil(num(hv.mitte, 64) + half) - 1];
+}
+const inY = y => { const r = yRange(); return !r || !isNum(y) || (N(y) >= r[0] && N(y) <= r[1]); };
+const mapSpots = () => state.welt.lootStellen.filter(s => inDim(s.dimension) && (mapUI.zeigeAus || !spotHidden(s)) && inY(s.y));
+// Gebiete: in der Höhen-Ansicht nur, wenn ihr Auslöse-Bereich (bzw. ihre Spawnpunkte) in die Höhe reichen
+const gebietInY = g => {
+    const r = yRange();
+    if (!r) return true;
+    if (g.art === 'punkte') return g.punkte.some(p => inY(p.y));
+    const tb = triggerBox(g);
+    return !tb || yOverlap(tb.y1, tb.y2, r[0], r[1]);
+};
+const mapGebiete = () => state.welt.gebiete.filter(g => inDim(g.dimension) && gebietInY(g));
+const mapHoehlen = (alle = false) => (state.welt.hoehlen || []).filter(hh => inDim(hh.dim) && (alle || (!hh.aus && (!yRange() || yOverlap(hh.y1, hh.y2, ...yRange())))));
 const mapPlans = () => (state.welt.planung || []).filter(n => inDim(n.dim));
 const mapPlatforms = () => state.bausteine.filter(b => b.typ === 'plattformen' && inDim(b.dimension));
 const mapBorders = () => (mapUI.dim === 'minecraft:overworld' ? state.bausteine.filter(b => b.typ === 'weltgrenze') : []);
@@ -337,6 +415,7 @@ function mapContentBounds() {
     mapSpots().forEach(s => pts.push([s.x, s.z]));
     mapGebiete().forEach(g => { const b = triggerBox(g) || spawnBox(g); if (b) pts.push([b.x1, b.z1], [b.x2, b.z2]); });
     mapPlatforms().forEach(b => b.punkte.forEach(p => isNum(p.x) && pts.push([N(p.x), N(p.z)])));
+    if (mapUI.layers.hoehlen) mapHoehlen().forEach(hh => pts.push([hh.x1, hh.z1], [hh.x2 + 1, hh.z2 + 1]));
     mapBorders().forEach(b => { if (isNum(b.start)) pts.push([N(b.mitte.x) - N(b.start) / 2, N(b.mitte.z) - N(b.start) / 2], [N(b.mitte.x) + N(b.start) / 2, N(b.mitte.z) + N(b.start) / 2]); });
     mapPlans().forEach(n => { const c = planCenter(n); if (c) pts.push([c.x, c.z]); });
     const fit = mapFit(state.welt.karte);
@@ -432,6 +511,23 @@ function overlayLayers(u) {
             svg('title', null, tr`Weltgrenze „${b.name}“: ${s} Blöcke`)));
     });
 
+    // Höhlen: an der Oberfläche als Umriss, in der Höhen-Ansicht das Bild der passenden Ebene
+    if (L.hoehlen) {
+        const r = yRange();
+        mapHoehlen().forEach(hh => {
+            const ref = 'h' + SEP + hh.nr;
+            const e = r ? bestEbene(hh, r[0], r[1]) : null;
+            const bild = e && hoehlenBilder.get(e.datei);
+            const box = { x: hh.x1, y: hh.z1, width: hh.x2 - hh.x1 + 1, height: hh.z2 - hh.z1 + 1 };
+            out.push(svg('g', { class: 'map-cave' + (isSel(ref) ? ' sel' : '') + (r ? ' tief' : ''), 'data-ref': ref },
+                bild ? svg('image', { href: bild, ...box, preserveAspectRatio: 'none', style: 'image-rendering:pixelated' }) : null,
+                svg('rect', { ...box, class: 'cave-box' }),
+                L.namen ? svg('text', { x: hh.x1 + 2 * u, y: hh.z1 + 11 * u, 'font-size': 10 * u, class: 'map-label cave-label' },
+                    tr`Höhle ${hh.nr}` + (e ? ` · Y ${e.y1}…${e.y2}` : ` · Y ${hh.y1}…${hh.y2}`)) : null,
+                svg('title', null, tr`Höhle ${hh.nr}: Y ${hh.y1} … ${hh.y2}, ${hh.ebenen.length} Ebenen`)));
+        });
+    }
+
     // Planung: Zonen und Wege (unter allem anderen)
     if (L.planung) mapPlans().filter(n => n.typ !== 'notiz').forEach(n => {
         const r = 'n' + SEP + n.id;
@@ -463,7 +559,7 @@ function overlayLayers(u) {
             const b = spawnBox(g);
             if (b) grp.append(svg('rect', { x: b.x1 - 1, y: b.z1 - 1, width: b.x2 - b.x1 + 3, height: b.z2 - b.z1 + 3, class: 'spawn hull', 'data-ref': r }));
             g.punkte.forEach((p, i) => {
-                if (!isNum(p.x) || !isNum(p.z)) return;
+                if (!isNum(p.x) || !isNum(p.z) || !inY(p.y)) return;
                 const pr = 'sp' + SEP + g.id + SEP + i;
                 grp.append(svg('rect', { x: N(p.x) + 0.5 - 3.5 * u, y: N(p.z) + 0.5 - 3.5 * u, width: 7 * u, height: 7 * u, class: 'spawn-pt' + (isSel(pr) ? ' sel' : ''), 'data-ref': pr },
                     svg('title', null, tr`Spawnpunkt ${i + 1} von „${g.name}“ (${p.x} ${p.y} ${p.z})`)));
@@ -477,7 +573,7 @@ function overlayLayers(u) {
 
     // Startplattformen
     if (L.plattformen) mapPlatforms().forEach(b => b.punkte.forEach((p, i) => {
-        if (!isNum(p.x) || !isNum(p.z)) return;
+        if (!isNum(p.x) || !isNum(p.z) || !inY(p.y)) return;
         const x = N(p.x) + 0.5, z = N(p.z) + 0.5;
         const r = 'p' + SEP + b.id + SEP + i;
         out.push(svg('g', { class: 'map-flag' + (isSel(r) ? ' sel' : ''), 'data-ref': r },
@@ -739,10 +835,10 @@ function selectableItems() {
     const L = mapUI.layers;
     if (L.loot) mapSpots().forEach(s => out.push({ t: 'l', obj: s }));
     if (L.gebiete) mapGebiete().forEach(g => {
-        if (g.art === 'punkte') g.punkte.forEach((_, i) => out.push({ t: 'sp', obj: g, i }));
+        if (g.art === 'punkte') g.punkte.forEach((p, i) => { if (inY(p.y)) out.push({ t: 'sp', obj: g, i }); });
         else out.push({ t: 'g', obj: g });
     });
-    if (L.plattformen) mapPlatforms().forEach(b => b.punkte.forEach((_, i) => out.push({ t: 'p', obj: b, i })));
+    if (L.plattformen) mapPlatforms().forEach(b => b.punkte.forEach((p, i) => { if (inY(p.y)) out.push({ t: 'p', obj: b, i }); }));
     if (L.planung) mapPlans().forEach(n => out.push({ t: 'n', obj: n }));
     return out;
 }
@@ -888,7 +984,7 @@ function renderMapInspector() {
     }
     if (items.length > 1) { el.replaceChildren(h('div', { class: 'insp' }, multiInspector(items, head))); return; }
     const it = items[0];
-    el.replaceChildren(h('div', { class: 'insp' }, ({ l: spotInspector, g: gebietInspector, sp: pointInspector, p: pointInspector, w: borderInspector, n: planInspector }[it.t])(it, head)));
+    el.replaceChildren(h('div', { class: 'insp' }, ({ l: spotInspector, g: gebietInspector, sp: pointInspector, p: pointInspector, w: borderInspector, n: planInspector, h: caveInspector }[it.t])(it, head)));
 }
 
 function delBtn(label = tr('Löschen')) {
@@ -976,6 +1072,27 @@ function planInspector(it, head) {
     ];
 }
 
+function caveInspector(it, head) {
+    const hh = it.obj;
+    const inside = state.welt.lootStellen.filter(s => inDim(s.dimension) && s.x >= hh.x1 && s.x <= hh.x2 && s.z >= hh.z1 && s.z <= hh.z2 && N(s.y) >= hh.y1 && N(s.y) <= hh.y2);
+    const r = yRange();
+    return [
+        head(tr`Höhle ${hh.nr}`, tr`Y ${hh.y1} … ${hh.y2} · ${hh.x2 - hh.x1 + 1} × ${hh.z2 - hh.z1 + 1} Blöcke`),
+        h('div', { class: 'hint' }, tr`Volumen ${hh.volumen.toLocaleString(LANG)} Blöcke, Grundfläche ${hh.flaeche.toLocaleString(LANG)} · Mitte ${hh.mitte.x} ${hh.mitte.y} ${hh.mitte.z}`),
+        h('div', { class: 'section-label', style: 'margin-top:12px' }, tr('Höhlen-Ebenen')),
+        hh.ebenen.length ? hh.ebenen.map(e => h('div', { class: 'legend-row' },
+            hoehlenBilder.get(e.datei) ? h('img', { src: hoehlenBilder.get(e.datei), class: 'cave-thumb', alt: '' }) : h('span', { class: 'cave-thumb leer' }, '?'),
+            h('span', { class: 'legend-name' }, tr`Ebene ${e.nr}`, h('small', { class: 'muted' }, ` Y ${e.y1}…${e.y2}`)),
+            h('button', { class: 'btn btn-small' + (r && bestEbene(hh, r[0], r[1]) === e ? ' btn-primary' : ''), onclick: () => zoomToCave(hh, e) }, tr('Ansehen'))))
+            : h('div', { class: 'hint' }, tr('Kein Bild – die Höhle erscheint nur als Umriss.')),
+        hh.ebenen.some(e => !hoehlenBilder.get(e.datei)) ? h('div', { class: 'hint' }, tr('Einige Bilder fehlen – importiere die CSV noch einmal zusammen mit den Bildern.')) : null,
+        h('div', { class: 'hint', style: 'margin-top:10px' }, inside.length ? tr`${inside.length} Loot-Stellen liegen in der Höhle.` : tr('Keine Loot-Stellen in der Höhle.')),
+        h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap;margin-top:12px' },
+            inside.length ? h('button', { class: 'btn btn-small', onclick: () => { mapUI.sel = new Set(inside.map(s => 'l' + SEP + Csv.key(s))); Object.assign(mapUI.hoehe, { an: true, mitte: Math.round((hh.y1 + hh.y2) / 2), dicke: hh.y2 - hh.y1 + 1 }); renderMapView(); } }, tr('Loot-Stellen darin wählen')) : null,
+            h('button', { class: 'btn btn-small', onclick: () => { mapEdit(() => { hh.aus = true; mapUI.sel.clear(); }); } }, tr('⊘ Ausblenden')))
+    ];
+}
+
 function zoneToGebiet(n) {
     const list = state.welt.gebiete;
     const g = newGebiet(n.text || tr`Gebiet ${list.length + 1}`);
@@ -991,7 +1108,7 @@ function multiInspector(items, head) {
     const spots = items.filter(it => it.t === 'l').map(it => it.obj);
     const counts = {};
     items.forEach(it => { counts[it.t] = (counts[it.t] || 0) + 1; });
-    const names = { l: tr('Loot-Stellen'), g: tr('Spawn-Gebiete'), sp: tr('Spawnpunkte'), p: tr('Startplattformen'), w: tr('Weltgrenzen'), n: tr('Planungs-Elemente') };
+    const names = { l: tr('Loot-Stellen'), g: tr('Spawn-Gebiete'), sp: tr('Spawnpunkte'), p: tr('Startplattformen'), w: tr('Weltgrenzen'), n: tr('Planungs-Elemente'), h: tr('Höhlen') };
     const arten = {};
     spots.forEach(s => { const a = spotArt(s); arten[a] = (arten[a] || 0) + 1; });
     const assign = { v: '' };

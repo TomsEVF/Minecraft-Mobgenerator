@@ -1405,3 +1405,15 @@ kbd { font: 11px var(--mono); padding: 1px 6px; border: 1px solid var(--line-2);
 .spiel-box > summary .badge { margin-left: auto; }
 .spiel-body { padding-top: 10px; }
 .map-loot .map-facing { stroke: rgba(0, 0, 0, .7); stroke-width: 1px; vector-effect: non-scaling-stroke; pointer-events: none; }
+
+/* ---------- Karte: Höhlen und Höhen-Ansicht (karte/hoehlen.js) ---------- */
+.hoehe-box { margin-bottom: 12px; }
+.hoehe-regler { width: 100%; margin: 6px 0; accent-color: var(--accent); }
+.hoehe-wert { font-family: var(--mono); font-size: 13px; }
+.map-cave .cave-box { fill: rgba(140, 110, 220, .08); stroke: #a78bfa; stroke-width: 1.2px; stroke-dasharray: 5 3; vector-effect: non-scaling-stroke; }
+.map-cave.tief .cave-box { fill: none; stroke-dasharray: none; }
+.map-cave.sel .cave-box { stroke: #fff; stroke-width: 2.5px; }
+.map-cave image { opacity: .92; }
+.map-cave .cave-label { fill: #d8ccff; }
+.cave-list { margin-top: 8px; max-height: 260px; overflow: auto; }
+.cave-thumb { width: 36px; height: 36px; object-fit: contain; image-rendering: pixelated; background: var(--bg-2); border: 1px solid var(--line); border-radius: 4px; display: inline-flex; align-items: center; justify-content: center; color: var(--text-3); }

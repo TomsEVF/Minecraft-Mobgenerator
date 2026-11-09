@@ -1,12 +1,14 @@
 'use strict';
 
 /* =====================================================================
- * ZIP schreiben – ohne fremde Bibliothek
+ * ZIP schreiben und lesen – ohne fremde Bibliothek
  *
- * Nur „Store“ (keine Kompression): Datapacks sind klein, und Minecraft liest
+ * Schreiben nur „Store“ (keine Kompression): Datapacks sind klein, und Minecraft liest
  * unkomprimierte ZIPs genauso. Dateinamen in UTF-8 (Bit 11 gesetzt).
+ * Lesen kann „Store“ und „Deflate“ (über DecompressionStream des Browsers), z. B. den Karten-Export des Panels.
  *
  *   const blob = Zip.build([['pack.mcmeta', '{…}'], ['data/x/function/a.mcfunction', 'say hi']]);
+ *   const files = await Zip.read(file);   // [{ name, bytes: async () => Uint8Array }]
  * ===================================================================== */
 window.Zip = (() => {
     const CRC_TABLE = (() => {
@@ -89,5 +91,38 @@ window.Zip = (() => {
 
     const build = files => new Blob([bytes(files)], { type: 'application/zip' });
 
-    return { build, bytes, crc32 };
+    // Inhaltsverzeichnis am Ende der Datei lesen; entpackt wird erst, wenn eine Datei gebraucht wird
+    async function read(file) {
+        const buf = new Uint8Array(await file.arrayBuffer());
+        const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+        let eocd = -1;
+        for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+        if (eocd < 0) throw new Error('Keine ZIP-Datei');
+        const count = dv.getUint16(eocd + 10, true);
+        let off = dv.getUint32(eocd + 16, true);
+        const dec = new TextDecoder();
+        const out = [];
+        for (let k = 0; k < count; k++) {
+            if (dv.getUint32(off, true) !== 0x02014b50) break;
+            const method = dv.getUint16(off + 10, true), size = dv.getUint32(off + 20, true);
+            const nameLen = dv.getUint16(off + 28, true), extraLen = dv.getUint16(off + 30, true), commentLen = dv.getUint16(off + 32, true);
+            const local = dv.getUint32(off + 42, true);
+            const name = dec.decode(buf.subarray(off + 46, off + 46 + nameLen));
+            off += 46 + nameLen + extraLen + commentLen;
+            const start = local + 30 + dv.getUint16(local + 26, true) + dv.getUint16(local + 28, true);
+            const data = buf.subarray(start, start + size);
+            out.push({
+                name,
+                bytes: async () => {
+                    if (method === 0) return data;
+                    if (method !== 8) throw new Error(`Kompression ${method} wird nicht unterstützt`);
+                    const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+                    return new Uint8Array(await new Response(stream).arrayBuffer());
+                }
+            });
+        }
+        return out.filter(f => !f.name.endsWith('/'));
+    }
+
+    return { build, bytes, crc32, read };
 })();

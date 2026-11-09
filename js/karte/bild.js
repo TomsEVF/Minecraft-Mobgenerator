@@ -173,7 +173,7 @@ const bytesToDataUrl = bytes => new Promise(res => { const r = new FileReader();
 /* Licht in einer Schicht (nur mit Höhenkarten): Liegt der Boden unter dem Gelände (etwas darüber) oder ist dort Fels
  * bzw. Höhlenluft, wird die Stelle abgedunkelt; unter freiem Himmel bleibt sie hell. Ergebnis: Maske mit 1 Pixel je
  * Block (schwarz, halb durchsichtig), als Blob-URL gemerkt. */
-const SCHATTEN = 150;   // Deckkraft der Abdunkelung (0–255)
+const SCHATTEN = 100;   // Deckkraft der Abdunkelung (0–255): etwa 40 % Schwarz
 const schattenCache = new Map();   // „<dim>|<boden>“ → { src, url }
 const ladeBild = src => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
 function pixelDaten(img) {

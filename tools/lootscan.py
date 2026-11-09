@@ -144,8 +144,9 @@ GROUPS: dict[str, tuple[str, int, bool]] = {
     "archaeologie": ("Seltsamer Sand/Kies", 0, True),
     "rahmen": ("Item-Rahmen", 1, True),
     "lesepult": ("Lesepult", 1, True),
+    "plattenspieler": ("Plattenspieler", 1, True),
     "ruestungsstaender": ("Rüstungsständer", 6, True),
-    "fahrzeug": ("Truhenlore", 27, True),
+    "fahrzeug": ("Lore/Boot mit Truhe", 27, True),  # Trichterlore 5, siehe slots_of
     "redstone": ("Redstone", 0, False),  # Plätze je nach Block, siehe _REDSTONE_SLOTS
 }
 _REDSTONE_SLOTS = {"dispenser": 9, "dropper": 9, "hopper": 5, "crafter": 9}
@@ -157,7 +158,8 @@ _EXACT = {
     "brushable_block": "archaeologie", "suspicious_sand": "archaeologie", "suspicious_gravel": "archaeologie",
     "dispenser": "redstone", "dropper": "redstone", "hopper": "redstone", "crafter": "redstone",
     "item_frame": "rahmen", "glow_item_frame": "rahmen",
-    "lectern": "lesepult", "armor_stand": "ruestungsstaender", "chest_minecart": "fahrzeug",
+    "lectern": "lesepult", "jukebox": "plattenspieler", "armor_stand": "ruestungsstaender",
+    "chest_minecart": "fahrzeug", "hopper_minecart": "fahrzeug", "bamboo_chest_raft": "fahrzeug",
 }
 # Gruppen, die Entities sind (mit UUID) – alle anderen sind Blockobjekte
 ENTITY_GROUPS = {"rahmen", "ruestungsstaender", "fahrzeug"}
@@ -174,12 +176,16 @@ def group_of(object_id: str) -> str | None:
         return "behaelter"
     if name.endswith("_shelf"):
         return "regal"
+    if name.endswith("_chest_boat"):
+        return "fahrzeug"
     return None
 
 
 def slots_of(object_id: str, group: str) -> int:
     if group == "redstone":
         return _REDSTONE_SLOTS.get(object_id.split(":", 1)[-1], 0)
+    if group == "fahrzeug" and object_id.split(":", 1)[-1] == "hopper_minecart":
+        return 5
     return GROUPS[group][1]
 
 
@@ -194,7 +200,7 @@ class LootSpot:
     slots: int
     items: int = 0
     name: str = ""
-    uuid: str = ""  # nur bei Entities (Item-Rahmen, Rüstungsständer, Truhenlore)
+    uuid: str = ""  # nur bei Entities (Item-Rahmen, Rüstungsständer, Loren und Boote mit Truhe)
     facing: str = ""  # Blickrichtung (Blockzustand „facing“ bzw. Ausrichtung der Entity), sonst leer
 
     @property
@@ -376,7 +382,9 @@ def _default_facing(block_id: str) -> str:
         return "up"
     if name == "hopper":
         return "down"
-    if name in ("brewing_stand", "suspicious_sand", "suspicious_gravel", "crafter") or "facing" in name:
+    if name == "crafter":
+        return "north_up"  # Blockzustand „orientation“
+    if name in ("brewing_stand", "suspicious_sand", "suspicious_gravel", "jukebox") or "facing" in name:
         return ""
     return "north"  # Truhen, Fässer, Öfen, Lesepulte, Lagerfeuer, Regale, Töpfe, Spender …
 
@@ -387,7 +395,8 @@ def _facing_of_block(chunk: dict[str, Any], x: int, y: int, z: int) -> str:
         return _default_facing(state)
     # bis 1.21: {Name, Properties}, ab 26.x: {id, properties}; Blöcke ohne Zustand ab 26.x als einfacher Text
     props = (state.get("Properties") or state.get("properties")) if isinstance(state, dict) else None
-    facing = props.get("facing") if isinstance(props, dict) else None
+    # Werkzeugbank: „orientation“ (z. B. up_east) statt „facing“
+    facing = (props.get("facing") or props.get("orientation")) if isinstance(props, dict) else None
     return facing if isinstance(facing, str) else ""
 
 
@@ -421,7 +430,8 @@ def _block_spots(dim: str, chunk: dict[str, Any]) -> Iterable[LootSpot]:
         if group is None or group in ENTITY_GROUPS or None in (x, y, z):
             continue
         items = entity.get("Items")
-        single = entity.get("item") if isinstance(entity.get("item"), dict) else entity.get("Book")  # Topf, Archäologie, Lesepult
+        # Topf und Archäologie: item, Lesepult: Book, Plattenspieler: RecordItem
+        single = next((entity.get(k) for k in ("item", "Book", "RecordItem") if isinstance(entity.get(k), dict)), None)
         count = len(items) if isinstance(items, list) else (1 if isinstance(single, dict) else 0)
         yield LootSpot(dim, x, y, z, block, group, slots_of(block, group), count, text_of(entity.get("CustomName", "")),
                        facing=_facing_of_block(chunk, x, y, z))
@@ -450,7 +460,7 @@ def _equipment_count(entity: dict[str, Any]) -> int:
 
 
 def _frame_spots(dim: str, chunk: dict[str, Any]) -> Iterable[LootSpot]:
-    """Entities: Item-Rahmen, Rüstungsständer, Truhenloren (mit UUID)."""
+    """Entities: Item-Rahmen, Rüstungsständer, Loren und Boote mit Truhe (mit UUID)."""
     for entity in chunk.get("Entities", []) if isinstance(chunk.get("Entities"), list) else []:
         if not isinstance(entity, dict):
             continue

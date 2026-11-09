@@ -105,7 +105,11 @@ Ab Minecraft 26.x steht ein Block im Standardzustand nur als Name in der Palette
 
 **So macht es der Generator:** Art aus `gruppe`, sonst aus `block` (mit Hinweis). `facing`
 erscheint auf der Karte als Pfeil; Lesepulte brauchen es zum Befüllen (der Blockzustand
-`has_book` muss mit), fehlt es, prüft das Datapack alle vier Richtungen.
+`has_book` muss mit), fehlt es, prüft das Datapack alle vier Richtungen. Alle Gruppen werden
+befüllt: `plattenspieler` mit einer Schallplatte (sie spielt sofort), `fahrzeug` über die UUID mit
+dem Entity-Typ aus `block` (Trichterlore mit 5 Plätzen). Deko-Töpfe füllt das Datapack über einen
+unsichtbaren Helfer und `data modify` – ein per `/loot replace` gesetztes Topf-Item speichert
+Minecraft nicht, nach dem Entladen des Chunks wäre es weg (auf 1.21.5 und 26.3 geprüft).
 
 ---
 

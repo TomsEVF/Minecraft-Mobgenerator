@@ -35,7 +35,8 @@ const Csv = (() => {
     }
 
     const COLS = ['dimension', 'x', 'y', 'z', 'block', 'gruppe', 'plaetze', 'inhalt_jetzt', 'name', 'uuid', 'facing'];
-    const FACINGS = ['north', 'south', 'east', 'west', 'up', 'down'];
+    // Blockzustand „facing“, bei der Werkzeugbank „orientation“ aus zwei Teilen (z. B. north_up, up_east)
+    const FACING_RE = /^(north|south|east|west|up|down)(_(north|south|east|west|up|down))?$/;
 
     /** Text → { stellen: [...], fehler: string | null } */
     function lootStellen(text) {
@@ -60,7 +61,7 @@ const Csv = (() => {
                 name: get(r, 'name'),
                 uuid: get(r, 'uuid'),
                 // Blickrichtung (seit Panel-Export 2026-11): north … down, sonst leer
-                facing: FACINGS.includes(get(r, 'facing').toLowerCase()) ? get(r, 'facing').toLowerCase() : '',
+                facing: FACING_RE.test(get(r, 'facing').toLowerCase()) ? get(r, 'facing').toLowerCase() : '',
                 kategorie: '', status: ''
             });
         }

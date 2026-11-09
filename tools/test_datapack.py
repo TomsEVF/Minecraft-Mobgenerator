@@ -472,7 +472,8 @@ def scenario_bausteine(srv, rep, files, project):
 
 
 ARTS = {'behaelter', 'regal', 'buecherregal', 'topf', 'ofen', 'braustand', 'lagerfeuer', 'archaeologie', 'rahmen', 'redstone',
-        'lesepult', 'ruestungsstaender', 'fahrzeug'}
+        'lesepult', 'plattenspieler', 'ruestungsstaender', 'fahrzeug'}
+VEHICLE_RE = re.compile(r'^(chest_minecart|hopper_minecart|.+_chest_boat|.+_chest_raft)$')
 ENTITY_ARTS = {'rahmen', 'ruestungsstaender', 'fahrzeug'}
 
 
@@ -491,8 +492,9 @@ def spot_art(s):
     if b in ('brushable_block', 'suspicious_sand', 'suspicious_gravel'): return 'archaeologie'
     if b in ('dispenser', 'dropper', 'hopper', 'crafter'): return 'redstone'
     if b == 'lectern': return 'lesepult'
+    if b == 'jukebox': return 'plattenspieler'
     if b == 'armor_stand': return 'ruestungsstaender'
-    if b == 'chest_minecart': return 'fahrzeug'
+    if VEHICLE_RE.match(b): return 'fahrzeug'
     return 'behaelter'
 
 
@@ -531,6 +533,10 @@ def spot_has_loot(srv, s, kat):
     if art == 'topf':
         r = srv.cmd(f'data get block {p} item')
         return 'has the following' in r, r
+    if art == 'plattenspieler':
+        r = srv.cmd(f'data get block {p} RecordItem')
+        rec = srv.cmd(f'execute if block {p} minecraft:jukebox[has_record=true]')
+        return 'has the following' in r and 'passed' in rec, r + ' | has_record: ' + rec
     if art == 'lesepult':
         r = srv.cmd(f'data get block {p} Book')
         book = srv.cmd(f'execute if block {p} minecraft:lectern[has_book=true]')
@@ -546,6 +552,38 @@ def spot_has_loot(srv, s, kat):
         return 'id:' in r, r
     r = srv.cmd(f'data get block {p} Items')
     return 'id:' in r or 'id"' in r, r
+
+
+def kat_table(project, kat):
+    lt = kat.get('lootTable') or {}
+    if lt.get('mode') != 'library':
+        return None
+    return next((t for t in project.get('lootTables', []) if t.get('id') == lt.get('value')), None)
+
+
+# Pool je Platz: welche container-Plätze die Pools belegen (wie slotContainer in js/loot/loot.js)
+SLOT_INDEX = {'shelf': {'links': [0], 'mitte': [1], 'rechts': [2]},
+              'brewing': {'flaschen': [0, 1, 2], 'zutat': [3], 'lohenstaub': [4]}}
+
+
+def check_extras(srv, rep, s, table):
+    """Optionen der Loot-Table: Bücherregal mit Büchern auffüllen, Regal/Braustand Pool je Platz."""
+    if not table:
+        return
+    p = f'{s["x"]} {s["y"]} {s["z"]}'
+    art = spot_art(s)
+    if art == 'buecherregal' and table.get('restBuecher'):
+        full = ','.join(f'slot_{i}_occupied=true' for i in range(6))
+        r = srv.cmd(f'execute if block {p} minecraft:chiseled_bookshelf[{full}]')
+        items = srv.cmd(f'data get block {p} Items')
+        rep.check('passed' in r and items.count('Slot:') == 6, f'Bücherregal voll aufgefüllt bei {p}', items[:200])
+    if art in ('regal', 'braustand') and table.get('jePlatz') and table.get('type') in SLOT_INDEX:
+        allowed = set()
+        for pool in table.get('pools', []):
+            allowed.update(SLOT_INDEX[table['type']].get(pool.get('platz'), []))
+        items = srv.cmd(f'data get block {p} Items')
+        used = {int(m) for m in re.findall(r'Slot: (\d+)b', items)}
+        rep.check(used <= allowed, f'Pool je Platz: nur Plätze {sorted(allowed)} belegt bei {p}', items[:200])
 
 
 def scenario_loot(srv, rep, files, project):
@@ -606,6 +644,7 @@ def scenario_loot(srv, rep, files, project):
         if spot_art(s) in ('buecherregal', 'braustand'):
             ok = ok or 'Items: []' in r   # nur Passendes kommt hinein – leer ist erlaubt, wenn die Table nichts davon gewürfelt hat
         rep.check(ok, f'Loot in {s["block"]} bei {s["x"]} {s["y"]} {s["z"]}', r[:200])
+        check_extras(srv, rep, s, kat_table(project, kats[s['kategorie']]))
         if spot_art(s) in ('ofen', 'lagerfeuer'):
             print(f'    {s["block"]}: {r[r.find(":") + 1:][:220].strip()}')
     srv.cmd(f'function {ns}:loot/leeren')

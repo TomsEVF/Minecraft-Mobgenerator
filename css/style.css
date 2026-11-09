@@ -1420,3 +1420,11 @@ kbd { font: 11px var(--mono); padding: 1px 6px; border: 1px solid var(--line-2);
 .rail-step.on { background: var(--accent); color: #0d1a0a; font-weight: 700; }
 .rail-mode { border: 1px solid var(--line-2); border-radius: 6px; background: var(--panel-2); color: var(--text-2); cursor: pointer; font-size: 15px; padding: 2px 0; }
 .rail-mode.on { color: var(--accent); border-color: var(--accent-2); }
+
+/* Item-Auswahl je Loot-Element */
+.picker-fit { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 10px; padding: 8px 12px; border-radius: 8px; background: rgba(95, 191, 74, .08); border: 1px solid var(--line); font-size: 13px; }
+.section-label.warn { color: var(--gold); }
+.pick.misfit { opacity: .55; border-style: dashed; }
+.pick.misfit:hover { opacity: 1; }
+.picker-more { display: flex; justify-content: center; padding: 10px 0 4px; }
+.type-opts { margin: -4px 0 14px; display: grid; gap: 4px; }

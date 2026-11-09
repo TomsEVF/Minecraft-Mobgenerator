@@ -88,8 +88,9 @@ function buildDatapack() {
         }
         const [ns, path] = [tableNs(t), t.path];
         add(`data/${ns}/${DP_VERSION.lootDir()}/${path}.json`, tableJson(t) + '\n');
-        // Ofen, Rüstungsständer: je Platz eine eigene Loot-Table mit den Pools dieses Platzes (<pfad>/zutat …), siehe datapack/loot.js
-        if (TYPE_SLOTS[t.type]) for (const [slot] of TYPE_SLOTS[t.type]) {
+        // Pool je Platz (Ofen, Rüstungsständer, Braustand, Regal): je Platz eine eigene Loot-Table mit den Pools
+        // dieses Platzes (<pfad>/zutat …), siehe datapack/loot.js
+        if (typeSlots(t)) for (const [slot] of typeSlots(t)) {
             const pools = t.pools.filter(p => poolSlot(p, t.type) === slot);
             if (pools.length) add(`data/${ns}/${DP_VERSION.lootDir()}/${path}/${slot}.json`, tableJson({ ...t, path: `${path}/${slot}`, pools }) + '\n');
         }

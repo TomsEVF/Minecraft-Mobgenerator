@@ -37,6 +37,24 @@ Liegen Zutat und Brennstoff im Ofen, fängt er sofort an zu schmelzen. In jeden 
 
 In jeden Platz kommt nur das erste gewürfelte Item. Spieler nehmen sich die Sachen per Rechtsklick.`,
 
+    brewingSlot: tr`Ein Braustand hat fünf Plätze. Mit „Jeder Pool füllt einen Platz“ würfelt jeder Pool für genau einen davon:
+
+• **Flaschen**: die drei unteren Plätze – Tränke, Wurf- und Verweiltränke oder leere Glasflaschen. Die ersten drei Items kommen hinein.
+• **Zutat**: oben, z. B. Netherwarze, Glitzernde Melonenscheibe, Redstone
+• **Lohenstaub**: der Brennstoff links
+
+Anderes nimmt der Braustand nicht an – es bleibt draußen. Liegen Flaschen, Zutat und Lohenstaub passend drin, fängt er an zu brauen.`,
+
+    shelfSlot: tr`Ein Regal hat drei Plätze nebeneinander. Mit „Jeder Pool füllt einen Platz“ würfelt jeder Pool für genau einen davon – **links**, **Mitte** oder **rechts**.
+
+So legst du z. B. in die Mitte immer etwas Wertvolles und links und rechts Kleinkram. In jeden Platz kommt nur das erste gewürfelte Item, ein Platz ohne Pool bleibt leer.
+
+Ohne die Option kommen die gewürfelten Items der Reihe nach von links hinein.`,
+
+    restBuecher: tr`Ein gemeißeltes Bücherregal zeigt jedes Buch einzeln. Liegen nur zwei Bücher drin, sieht man sofort, wo es etwas zu holen gibt.
+
+Mit dieser Option füllt das Datapack nach dem Würfeln alle freien Plätze mit normalen Büchern auf – jedes Regal ist voll, und wer die verzauberten Bücher will, muss nachsehen.`,
+
     explainToggle: tr`Blendet die kurzen grauen Erklärtexte in der Oberfläche ein oder aus. Die „?“-Knöpfe und die Anleitung bleiben immer verfügbar.`,
 
     type: () => tr`Der Typ sagt Minecraft, **in welcher Situation** die Loot-Table benutzt wird. Davon hängt ab, was das Spiel in dem Moment weiß – und damit, welche Bedingungen möglich sind.

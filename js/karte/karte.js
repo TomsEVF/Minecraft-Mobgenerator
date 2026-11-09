@@ -45,6 +45,11 @@ const ART_BLOCK = {
     rahmen: 'minecraft:item_frame', redstone: 'minecraft:dispenser'
 };
 const FACING_LABEL = { north: tr('Norden'), south: tr('Süden'), east: tr('Osten'), west: tr('Westen'), up: tr('oben'), down: tr('unten') };
+// „north_up“ (Werkzeugbank): Blickrichtung und Oberseite
+const facingLabel = f => {
+    const [a, b] = String(f).split('_');
+    return (FACING_LABEL[a] || a) + (b ? ` (${tr('Oberseite')} ${FACING_LABEL[b] || b})` : '');
+};
 const AREA_COLORS = ['#d14b3d', '#3d8bd1', '#5fbf4a', '#d1a43d', '#9b59b6', '#16a085'];
 
 const mapUI = {
@@ -663,7 +668,7 @@ function overlayLayers(u) {
                 class: (k ? '' : 'none ') + (on ? 'sel ' : '') + (s.status === 'weg' ? 'weg ' : '') + (spotHidden(s) ? 'aus' : ''),
                 fill: k ? k.farbe : '#888', 'data-ref': r
             }, svg('title', null, `${spotLabel(s)}${k ? ' – ' + k.name : ''}${spotHidden(s) ? ' · ' + tr('ausgeblendet') : ''}`)));
-            const d = arrows && DIR[s.facing];
+            const d = arrows && s.facing && DIR[s.facing.split('_')[0]];   // Werkzeugbank: erster Teil von „orientation“
             if (d) {
                 const cx = s.x + 0.5, cz = s.z + 0.5, L = rr * 2.4, w = rr * 0.9;
                 const tx = cx + d[0] * L, tz = cz + d[1] * L;
@@ -1069,7 +1074,7 @@ function spotInspector(it, head) {
             : h('span', { class: 'mono' }, `${s.x} ${s.y} ${s.z}`), s.manuell ? tr('Ziehen auf der Karte geht auch.') : null),
         field(tr('Name'), textInput(s, 'name', { ch: inspChange, placeholder: tr('optional') })),
         h('div', { class: 'hint' }, tr`${spotSlots(s)} Plätze` + (s.inhalt !== '' && s.inhalt != null ? ' · ' + tr`beim Scan ${s.inhalt} belegt` : '')
-            + (s.facing ? ' · ' + tr`schaut nach ${FACING_LABEL[s.facing] || s.facing}` : '') + (s.uuid ? ` · UUID ${s.uuid.slice(0, 8)}…` : '')),
+            + (s.facing ? ' · ' + tr`schaut nach ${facingLabel(s.facing)}` : '') + (s.uuid ? ` · UUID ${s.uuid.slice(0, 8)}…` : '')),
         h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap;margin-top:12px' },
             h('button', { class: 'btn btn-small', onclick: () => mapEdit(() => setSpotHidden(s, !hidden)) }, hidden ? tr('↺ Einblenden') : tr('⊘ Ausblenden')),
             s.manuell ? delBtn() : null)

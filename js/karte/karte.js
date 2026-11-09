@@ -92,10 +92,10 @@ const mapUI = {
     tool: 'auswahl', form: 'rechteck', als: 'gebiet', punktAls: 'loot', punktZiel: '', lootArt: 'behaelter', lootKat: '', y: 64,
     layers: Object.fromEntries(MAP_LAYERS.map(([k]) => [k, true])), bildDeckkraft: 100, zeigeAus: false,
     dim: 'minecraft:overworld', sel: new Set(), vb: null, fitStep: 0, fitPx: null,
-    stufe: 0, nachHoehe: true,
+    stufe: 0, nachHoehe: true, yAuto: true,
     undo: [], redo: [], weg: null, mess: null, space: false, spotIdx: null
 };
-const MAP_PREF_KEYS = ['tool', 'form', 'als', 'punktAls', 'lootArt', 'y', 'layers', 'bildDeckkraft', 'dim', 'stufe', 'nachHoehe'];
+const MAP_PREF_KEYS = ['tool', 'form', 'als', 'punktAls', 'lootArt', 'y', 'layers', 'bildDeckkraft', 'dim', 'stufe', 'nachHoehe', 'yAuto'];
 try {
     const p = JSON.parse(localStorage.getItem('tools.karte') || '{}');
     MAP_PREF_KEYS.forEach(k => { if (p[k] !== undefined) mapUI[k] = k === 'layers' ? { ...mapUI.layers, ...p[k] } : p[k]; });
@@ -401,7 +401,10 @@ function toolOptions() {
                     : h('span', { class: 'hint' }, tr('Erst ein Gebiet mit „Feste Spawnpunkte“ anlegen'))) : null,
                 mapUI.punktAls === 'plattform' ? (plats.length ? selectInput(mapUI, 'punktZiel', plats.map(b => [b.id, b.name || b.id]), { ch: () => {}, style: 'width:auto' })
                     : h('span', { class: 'hint' }, tr('Erst einen Baustein „Startplattformen“ anlegen'))) : null,
-                h('span', { class: 'range-input' }, h('span', null, 'Y'), numInput(mapUI, 'y', { step: 1, width: 70, ch: saveMapPrefs }))];
+                h('span', { class: 'range-input' }, h('span', null, 'Y'), hatHoehen(mapUI.dim) && mapUI.yAuto
+                    ? h('span', { class: 'hint' }, tr('Bodenhöhe + 1')) : numInput(mapUI, 'y', { step: 1, width: 70, ch: saveMapPrefs })),
+                hatHoehen(mapUI.dim) ? checkInput(mapUI, 'yAuto', tr('automatisch'), { ch: saveMapPrefs, after: renderMapMain,
+                    title: tr('Y aus den Höhenkarten des Karten-Exports: in einer Schicht deren Boden, sonst das Gelände') }) : null];
         }
         case 'weg':
             return mapUI.weg ? [h('span', { class: 'hint' }, tr`${mapUI.weg.punkte.length} Punkte`), h('button', { class: 'btn btn-small btn-primary', onclick: finishWeg }, tr('Fertig')),
@@ -906,6 +909,7 @@ function attachMapEvents(wrap, root, fitMode) {
     root.addEventListener('pointermove', ev => {
         const p = toWorld(ev);
         coords.textContent = fitMode ? tr`Pixel ${Math.round(p.x)}, ${Math.round(p.z)}` : `X ${Math.floor(p.x)} · Z ${Math.floor(p.z)}`;
+        if (!fitMode && hatHoehen(mapUI.dim)) zeigeHoehe(coords, p);
         if (mapUI.weg && !drag) { mapUI.weg.maus = { x: Math.floor(p.x) + 0.5, z: Math.floor(p.z) + 0.5 }; drawDraft(); }
         if (!drag) return;
         if (Math.abs(ev.clientX - drag.sx) + Math.abs(ev.clientY - drag.sy) > 4) drag.moved = true;
@@ -1029,9 +1033,32 @@ function resizeItem(it, handle, p) {
     Object.assign(r, { x1: nx1, z1: nz1, x2: nx2, z2: nz2 });
 }
 
+// Höhe unter der Maus an die Koordinaten hängen (nur die letzte Anfrage zählt)
+let hoeheSeq = 0;
+function zeigeHoehe(el, p) {
+    const n = ++hoeheSeq, x = Math.floor(p.x), z = Math.floor(p.z), st = aktStufe();
+    hoeheAn(mapUI.dim, x, z, st).then(h => {
+        if (n !== hoeheSeq || !h) return;
+        const teile = [`X ${x} · Z ${z}`];
+        if (st.ebene === 'schicht') teile.push(h.fels ? tr('Fels') : h.boden != null ? tr`Boden Y ${h.boden}` : tr('kein Boden'));
+        if (h.gelaende != null) teile.push(tr`Gelände Y ${h.gelaende}`);
+        el.textContent = teile.join(' · ');
+    });
+}
+// Y für einen neuen Punkt: aus den Höhenkarten (Boden + 1), sonst das Feld in der Werkzeugleiste
+async function punktY(x, z) {
+    if (mapUI.yAuto && hatHoehen(mapUI.dim)) {
+        const h = await hoeheAn(mapUI.dim, x, z, aktStufe());
+        const y = h && (h.boden ?? (h.fels ? null : h.gelaende));
+        if (y != null) return y + 1;
+    }
+    return Math.round(num(mapUI.y, 64));
+}
+
 // Klick mit Punkt-, Weg- oder Notiz-Werkzeug
-function toolClick(p) {
+async function toolClick(p) {
     const pt = { x: Math.floor(p.x), y: Math.round(num(mapUI.y, 64)), z: Math.floor(p.z) };
+    if (mapUI.tool === 'punkt') pt.y = await punktY(pt.x, pt.z);
     if (mapUI.tool === 'weg') {
         if (!mapUI.weg) mapUI.weg = { punkte: [] };
         mapUI.weg.punkte.push({ x: pt.x + 0.5, z: pt.z + 0.5 });
@@ -1120,11 +1147,27 @@ function deleteSelection() {
 }
 
 /* ---------- Rechts: Eigenschaften ---------- */
+// Eine einzelne Loot-Stelle gewählt: Höhen-Regler auf ihre Schicht stellen (einmal je Auswahl)
+let folgeRef = null;
+function schichtZurAuswahl() {
+    const ref = mapUI.sel.size === 1 ? [...mapUI.sel][0] : null;
+    if (ref === folgeRef) return;
+    folgeRef = ref;
+    if (!ref || !ref.startsWith('l' + SEP)) return;
+    const s = spotByKey(ref.slice(2));
+    if (!s || !isNum(s.y)) return;
+    const st = mapStufen(), cur = aktStufe();
+    if (cur.ebene === 'schicht' && N(s.y) >= cur.y_unten && N(s.y) <= cur.y_oben) return;
+    const i = st.findIndex(x => x.ebene === 'schicht' && N(s.y) >= x.y_unten && N(s.y) <= x.y_oben);
+    if (i > 0) setTimeout(() => setStufe(i), 0);
+}
+
 function renderMapInspector() {
     const el = $('#map-inspector');
     if (!el) return;
     const items = selItems();
     if (items.length !== mapUI.sel.size) mapUI.sel = new Set(items.map(refOf));
+    schichtZurAuswahl();
     const head = (title, sub) => h('div', { class: 'insp-head' }, h('h2', null, title), sub ? h('div', { class: 'hint' }, sub) : null);
     if (!items.length) {
         el.replaceChildren(h('div', { class: 'insp' }, head(tr('Nichts ausgewählt')),

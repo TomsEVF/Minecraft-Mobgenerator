@@ -269,6 +269,8 @@ Regale, Töpfe, Öfen, Braustände, Lagerfeuer, Lesepulte, Plattenspieler, Item-
 
 In einer Schicht ist alles **hell**, was unter freiem Himmel liegt – Wiesen, Wege, Plätze; wo die Schicht über dem Gelände liegt, scheint die Oberfläche durch. **Dunkel** ist alles unter Blöcken: Räume in Häusern, Höhlen, Keller und massiver Fels. Wo die Schicht unter Blöcken nur Luft hat (Höhle, Schlucht, unter einem Dach), siehst du den Boden der tieferen Schichten. Dafür braucht es die Höhenkarten aus dem Karten-Export; bei älteren Exporten ohne sie ist nur die durchscheinende Oberfläche etwas dunkler.
 
+Mit Höhenkarten zeigt die Zeile unter der Karte beim Überfahren auch die Höhe (Gelände-Y, in einer Schicht das Boden-Y). Wählst du eine einzelne Loot-Stelle aus, springt der Regler auf ihre Schicht.
+
 • **nur in dieser Höhe** (⇕): Loot-Stellen, Spawnpunkte und Startplattformen erscheinen nur, wenn ihr Y in der Schicht liegt; Spawn-Gebiete, wenn ihr Auslöse-Bereich hineinreicht. An der Oberfläche siehst du alles.
 • **immer alle** (∞): Der Regler wechselt nur das Bild.`,
 
@@ -292,7 +294,7 @@ Die Spalte „Plätze“ zeigt, wie viel hineinpasst (Regal 3, Bücherregal 6, T
 
 • **Auswählen** (V): Klick wählt, Umschalt + Klick nimmt dazu, im Leeren ziehen wählt alles in einem Rechteck oder Lasso. Gewähltes ziehst du mit der Maus an eine andere Stelle; Flächen haben Griffe zum Anpassen.
 • **Rechteck** (R) und **Kreis** (C): als Spawn-Gebiet oder als Zone nur zur Planung
-• **Punkt** (P): Loot-Stelle, Spawnpunkt eines Gebiets oder Startplattform setzen – mit der Höhe Y aus der Leiste
+• **Punkt** (P): Loot-Stelle, Spawnpunkt eines Gebiets oder Startplattform setzen – mit der Höhe Y aus der Leiste oder – mit Höhenkarten im Karten-Export – automatisch auf Bodenhöhe + 1
 • **Weg** (W), **Notiz** (N): Planung, z. B. Laufwege oder „Hier kommt die Brücke hin“
 • **Messen** (M): Entfernung in Blöcken
 • **Rückgängig**: Strg/⌘ + Z, **Löschen**: Entf

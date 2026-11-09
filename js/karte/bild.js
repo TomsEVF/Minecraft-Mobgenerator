@@ -252,6 +252,48 @@ function schichtDurchblick(dim, e, fertig) {
     return null;
 }
 
+/* Höhen ablesen (Höhenkarten aus dem Export, 1 Pixel je Block, Y = R·256 + G − 2048, Blau = Art) */
+const hoehenDaten = new Map();   // „<dim>|<datei>“ → { src, data, p }
+function hoehenKarte(dim, datei) {
+    const src = datei && ebenenBilder.get(`${dim}|${datei}`);
+    if (!src) return Promise.resolve(null);
+    const key = `${dim}|${datei}`;
+    let e = hoehenDaten.get(key);
+    if (!e || e.src !== src) {
+        e = { src, data: null };
+        e.p = ladeBild(src).then(i => (e.data = pixelDaten(i))).catch(() => null);
+        hoehenDaten.set(key, e);
+    }
+    return e.data ? Promise.resolve(e.data) : e.p;
+}
+function hoehenWert(img, d, x, z) {
+    const px = Math.floor(x) - d.x1, pz = Math.floor(z) - d.z1;
+    if (!img || px < 0 || pz < 0 || px >= img.width || pz >= img.height) return null;
+    const i = (pz * img.width + px) * 4, p = img.data;
+    return { art: p[i + 2], y: p[i + 2] === 255 ? p[i] * 256 + p[i + 1] - 2048 : null };
+}
+const hatHoehen = dim => !!(state.welt.kartenExport || {})[dim]?.hoehe;
+// Gelände-Y an (x, z) und – in einer Schicht – das Y des Bodens, den man dort sieht (bei Höhlenluft der nächste tiefere,
+// über dem Gelände das Gelände). fels: in der Schicht steht dort massiver Fels. null ohne Höhenkarten.
+async function hoeheAn(dim, x, z, stufe) {
+    const d = (state.welt.kartenExport || {})[dim];
+    if (!d?.hoehe) return null;
+    const gel = hoehenWert(await hoehenKarte(dim, d.hoehe), d, x, z);
+    const out = { gelaende: gel?.y ?? null, boden: null, fels: false };
+    if (stufe?.ebene !== 'schicht' || !stufe.datei) return out;
+    const schichten = d.ebenen.filter(e => e.ebene === 'schicht');
+    for (let i = schichten.findIndex(e => e.datei === stufe.datei); i >= 0 && i < schichten.length; i++) {
+        const e = schichten[i];
+        const w = e.boden && hoehenWert(await hoehenKarte(dim, e.boden), d, x, z);
+        if (!w) break;
+        if (w.art === 255) { out.boden = w.y; break; }
+        if (w.art === 192) { out.boden = out.gelaende; break; }
+        if (w.art === 64) { out.fels = true; break; }
+        if (w.art !== 128) break;   // nicht erkundet
+    }
+    return out;
+}
+
 function schichtSchatten(dim, e, fertig) {
     const d = (state.welt.kartenExport || {})[dim];
     const bodenSrc = e.boden && ebenenBilder.get(`${dim}|${e.boden}`);

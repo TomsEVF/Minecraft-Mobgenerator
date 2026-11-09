@@ -213,6 +213,9 @@ dunkel, alles unter freiem Himmel bleibt hell. Wo die Schicht nur Höhlenluft ha
 schaut die Karte je Block nach unten durch und zeigt die nächste tiefere Schicht mit Boden oder
 Fels. Alte Exporte ohne `transparent`: Pixel „kein
 Boden“ (14, 14, 20) werden durchsichtig, die Oberfläche darunter leicht abgedunkelt.
+Aus den Höhenkarten zeigt die Karte beim Überfahren Gelände-Y und Boden-Y, setzt neue Punkte auf
+Boden-Y + 1 (in der Schicht deren Boden, bei Höhlenluft der nächste tiefere; sonst Gelände-Y + 1)
+und stellt beim Auswählen einer Loot-Stelle den Regler auf die Schicht mit `y_unten ≤ y ≤ y_oben`.
 Wahlweise zeigt die Karte Loot-Stellen und Bereiche nur in der gewählten Schicht. Ein Bild ohne
 `minecraft-bounds` wird wie bisher über zwei Punkte eingepasst.
 

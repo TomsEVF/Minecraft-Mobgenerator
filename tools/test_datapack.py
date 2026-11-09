@@ -471,7 +471,9 @@ def scenario_bausteine(srv, rep, files, project):
                 rep.check('Unknown' in r or 'Unbekannt' in r, f'Team {t["id"]} nach stop entfernt', r)
 
 
-ARTS = {'behaelter', 'regal', 'buecherregal', 'topf', 'ofen', 'braustand', 'lagerfeuer', 'archaeologie', 'rahmen', 'redstone'}
+ARTS = {'behaelter', 'regal', 'buecherregal', 'topf', 'ofen', 'braustand', 'lagerfeuer', 'archaeologie', 'rahmen', 'redstone',
+        'lesepult', 'ruestungsstaender', 'fahrzeug'}
+ENTITY_ARTS = {'rahmen', 'ruestungsstaender', 'fahrzeug'}
 
 
 def spot_art(s):
@@ -488,6 +490,9 @@ def spot_art(s):
     if b in ('campfire', 'soul_campfire'): return 'lagerfeuer'
     if b in ('brushable_block', 'suspicious_sand', 'suspicious_gravel'): return 'archaeologie'
     if b in ('dispenser', 'dropper', 'hopper', 'crafter'): return 'redstone'
+    if b == 'lectern': return 'lesepult'
+    if b == 'armor_stand': return 'ruestungsstaender'
+    if b == 'chest_minecart': return 'fahrzeug'
     return 'behaelter'
 
 
@@ -526,6 +531,19 @@ def spot_has_loot(srv, s, kat):
     if art == 'topf':
         r = srv.cmd(f'data get block {p} item')
         return 'has the following' in r, r
+    if art == 'lesepult':
+        r = srv.cmd(f'data get block {p} Book')
+        book = srv.cmd(f'execute if block {p} minecraft:lectern[has_book=true]')
+        return 'has the following' in r and 'passed' in book, r + ' | has_book: ' + book
+    if art == 'ruestungsstaender':
+        r = srv.cmd(f'data get entity {s["uuid"]} equipment')
+        return 'id:' in r, r
+    if art == 'fahrzeug':
+        if kat.get('befuellung') != 'sofort':
+            r = srv.cmd(f'data get entity {s["uuid"]} LootTable')
+            return 'has the following' in r, r
+        r = srv.cmd(f'data get entity {s["uuid"]} Items')
+        return 'id:' in r, r
     r = srv.cmd(f'data get block {p} Items')
     return 'id:' in r or 'id"' in r, r
 
@@ -550,15 +568,21 @@ def scenario_loot(srv, rep, files, project):
         if spot_art(s) == 'rahmen':
             srv.cmd(f'setblock {s["x"]} {s["y"] - 1} {s["z"]} minecraft:stone')
             srv.cmd(f'summon {s["block"]} {p} {{Facing:1b,UUID:[I;{uuid_ints(s["uuid"])}]}}')
+        elif spot_art(s) in ENTITY_ARTS:
+            srv.cmd(f'summon {s["block"]} {s["x"] + 0.5} {s["y"]} {s["z"] + 0.5} {{NoGravity:1b,UUID:[I;{uuid_ints(s["uuid"])}]}}')
         else:
-            r = srv.cmd(f'setblock {p} {PLACE_AS.get(s["block"], s["block"])}')
+            block = PLACE_AS.get(s["block"], s["block"])
+            # mit Blickrichtung aus der CSV, falls der Block sie kennt
+            r = srv.cmd(f'setblock {p} {block}[facing={s["facing"]}]') if s.get('facing') else 'Unknown'
+            if 'Changed' not in r and 'geändert' not in r:
+                r = srv.cmd(f'setblock {p} {block}')
             if 'Unknown' in r or 'Unbekannt' in r:
                 print(f'    (übersprungen: {s["block"]} gibt es in dieser Version nicht)')
                 s['_skip'] = True
     spots = [s for s in spots if not s.get('_skip')]
     # ausgeblendete Stellen mit Kategorie: als Block setzen – sie dürfen nicht befüllt werden
     for s in hidden:
-        if spot_art(s) != 'rahmen':
+        if spot_art(s) not in ENTITY_ARTS:
             srv.cmd(f'setblock {s["x"]} {s["y"]} {s["z"]} {PLACE_AS.get(s["block"], s["block"])}')
     # alle Chunks wieder freigeben, damit das Datapack sie selbst laden muss
     srv.cmd('forceload remove all')
@@ -574,7 +598,7 @@ def scenario_loot(srv, rep, files, project):
         srv.cmd(f'forceload add {cx * 16} {cz * 16}')
     time.sleep(3)
     for s in hidden:
-        if spot_art(s) != 'rahmen':
+        if spot_art(s) not in ENTITY_ARTS:
             ok, r = spot_has_loot(srv, s, kats[s['kategorie']])
             rep.check(not ok, f'ausgeblendet, nicht befüllt: {s["block"]} bei {s["x"]} {s["y"]} {s["z"]}', r[:200])
     for s in spots:

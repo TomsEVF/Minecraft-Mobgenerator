@@ -12,7 +12,7 @@ gestopptem Server bzw. nach `save-all flush`.
 
 Format (Trennzeichen ';', UTF-8 mit BOM):
 
-    dimension;x;y;z;block;gruppe;plaetze;inhalt_jetzt;name;uuid
+    dimension;x;y;z;block;gruppe;plaetze;inhalt_jetzt;name;uuid;facing
 """
 
 from __future__ import annotations
@@ -39,8 +39,9 @@ class NBTError(ValueError):
     pass
 
 
-def read_nbt(data: bytes, skip_arrays: bool = False) -> dict[str, Any]:
-    """skip_arrays: Byte-/Int-/Long-Arrays überspringen (None) – macht Chunks viel schneller."""
+def read_nbt(data: bytes, skip_arrays: bool | str = False) -> dict[str, Any]:
+    """skip_arrays: Byte-/Int-/Long-Arrays überspringen (None) – macht Chunks viel schneller.
+    skip_arrays="raw": Long-Arrays als rohe Bytes behalten (für Blockzustände), die anderen überspringen."""
     reader = _Reader(data, skip_arrays)
     tag_type = reader.u8()
     if tag_type != 10:
@@ -50,7 +51,7 @@ def read_nbt(data: bytes, skip_arrays: bool = False) -> dict[str, Any]:
 
 
 class _Reader:
-    def __init__(self, data: bytes, skip_arrays: bool = False) -> None:
+    def __init__(self, data: bytes, skip_arrays: bool | str = False) -> None:
         self.data = data
         self.pos = 0
         self.skip_arrays = skip_arrays
@@ -120,6 +121,8 @@ class _Reader:
             return list(struct.unpack(f">{length}i", self.take(4 * length)))
         if tag_type == 12:
             length = self.unpack(">i")
+            if self.skip_arrays == "raw":
+                return self.take(8 * length)
             if self.skip_arrays:
                 self.skip(8 * length)
                 return None
@@ -127,7 +130,7 @@ class _Reader:
         raise NBTError(f"Unbekannter Tag-Typ {tag_type}")
 
 
-CSV_FIELDS = ("dimension", "x", "y", "z", "block", "gruppe", "plaetze", "inhalt_jetzt", "name", "uuid")
+CSV_FIELDS = ("dimension", "x", "y", "z", "block", "gruppe", "plaetze", "inhalt_jetzt", "name", "uuid", "facing")
 
 # Gruppe -> (Anzeigename, Plätze, standardmäßig im Export)
 GROUPS: dict[str, tuple[str, int, bool]] = {
@@ -140,6 +143,9 @@ GROUPS: dict[str, tuple[str, int, bool]] = {
     "lagerfeuer": ("Lagerfeuer", 4, True),
     "archaeologie": ("Seltsamer Sand/Kies", 0, True),
     "rahmen": ("Item-Rahmen", 1, True),
+    "lesepult": ("Lesepult", 1, True),
+    "ruestungsstaender": ("Rüstungsständer", 6, True),
+    "fahrzeug": ("Truhenlore", 27, True),
     "redstone": ("Redstone", 0, False),  # Plätze je nach Block, siehe _REDSTONE_SLOTS
 }
 _REDSTONE_SLOTS = {"dispenser": 9, "dropper": 9, "hopper": 5, "crafter": 9}
@@ -151,7 +157,10 @@ _EXACT = {
     "brushable_block": "archaeologie", "suspicious_sand": "archaeologie", "suspicious_gravel": "archaeologie",
     "dispenser": "redstone", "dropper": "redstone", "hopper": "redstone", "crafter": "redstone",
     "item_frame": "rahmen", "glow_item_frame": "rahmen",
+    "lectern": "lesepult", "armor_stand": "ruestungsstaender", "chest_minecart": "fahrzeug",
 }
+# Gruppen, die Entities sind (mit UUID) – alle anderen sind Blockobjekte
+ENTITY_GROUPS = {"rahmen", "ruestungsstaender", "fahrzeug"}
 DIMENSION_LABELS = {"minecraft:overworld": "Oberwelt", "minecraft:the_nether": "Nether", "minecraft:the_end": "End"}
 _REGION_RE = re.compile(r"^r\.(-?\d+)\.(-?\d+)\.mca$")
 
@@ -185,7 +194,8 @@ class LootSpot:
     slots: int
     items: int = 0
     name: str = ""
-    uuid: str = ""  # nur bei Item-Rahmen
+    uuid: str = ""  # nur bei Entities (Item-Rahmen, Rüstungsständer, Truhenlore)
+    facing: str = ""  # Blickrichtung (Blockzustand „facing“ bzw. Ausrichtung der Entity), sonst leer
 
     @property
     def dimension_label(self) -> str:
@@ -198,7 +208,7 @@ class LootSpot:
     def row(self) -> dict[str, Any]:
         return {"dimension": self.dimension, "x": self.x, "y": self.y, "z": self.z, "block": self.block,
                 "gruppe": self.group, "plaetze": self.slots, "inhalt_jetzt": self.items,
-                "name": self.name, "uuid": self.uuid}
+                "name": self.name, "uuid": self.uuid, "facing": self.facing}
 
 
 @dataclass
@@ -332,6 +342,71 @@ def _int(value: Any) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
+def _block_state(chunk: dict[str, Any], x: int, y: int, z: int) -> dict[str, Any] | None:
+    """Blockzustand an einer Stelle aus den Abschnitten des Chunks (ab 1.18, Long-Arrays roh gelesen)."""
+    sections = chunk.get("sections")
+    if not isinstance(sections, list):
+        return None
+    for sec in sections:
+        if not isinstance(sec, dict) or sec.get("Y") != y >> 4:
+            continue
+        states = sec.get("block_states")
+        palette = states.get("palette") if isinstance(states, dict) else None
+        if not isinstance(palette, list) or not palette:
+            return None
+        data = states.get("data")
+        if len(palette) == 1 or not isinstance(data, (bytes, bytearray)):
+            return palette[0]
+        bits = max(4, (len(palette) - 1).bit_length())
+        per_long = 64 // bits
+        index = (y & 15) * 256 + (z & 15) * 16 + (x & 15)
+        start = (index // per_long) * 8
+        if start + 8 > len(data):
+            return None
+        word = struct.unpack_from(">Q", data, start)[0]
+        value = (word >> ((index % per_long) * bits)) & ((1 << bits) - 1)
+        return palette[value] if value < len(palette) else None
+    return None
+
+
+def _default_facing(block_id: str) -> str:
+    """Blickrichtung im Standardzustand (ab 26.x steht ein Block im Standardzustand nur als Name in der Palette)."""
+    name = block_id.split(":", 1)[-1]
+    if name.endswith("shulker_box"):
+        return "up"
+    if name == "hopper":
+        return "down"
+    if name in ("brewing_stand", "suspicious_sand", "suspicious_gravel", "crafter") or "facing" in name:
+        return ""
+    return "north"  # Truhen, Fässer, Öfen, Lesepulte, Lagerfeuer, Regale, Töpfe, Spender …
+
+
+def _facing_of_block(chunk: dict[str, Any], x: int, y: int, z: int) -> str:
+    state = _block_state(chunk, x, y, z)
+    if isinstance(state, str):
+        return _default_facing(state)
+    # bis 1.21: {Name, Properties}, ab 26.x: {id, properties}; Blöcke ohne Zustand ab 26.x als einfacher Text
+    props = (state.get("Properties") or state.get("properties")) if isinstance(state, dict) else None
+    facing = props.get("facing") if isinstance(props, dict) else None
+    return facing if isinstance(facing, str) else ""
+
+
+_FRAME_FACING = ("down", "up", "north", "south", "west", "east")
+
+
+def _facing_of_entity(entity: dict[str, Any]) -> str:
+    """Item-Rahmen: Facing (0–5); sonst die Drehung (Yaw): 0 = Süden, 90 = Westen, 180 = Norden, 270 = Osten."""
+    facing = _int(entity.get("Facing"))
+    if facing is None:
+        facing = _int(entity.get("facing"))
+    if facing is not None and 0 <= facing < 6:
+        return _FRAME_FACING[facing]
+    rot = entity.get("Rotation")
+    if isinstance(rot, list) and rot and isinstance(rot[0], (int, float)):
+        return ("south", "west", "north", "east")[int(((rot[0] % 360) + 45) // 90) % 4]
+    return ""
+
+
 def _block_spots(dim: str, chunk: dict[str, Any]) -> Iterable[LootSpot]:
     entities = chunk.get("block_entities")
     if entities is None:  # vor 1.18
@@ -343,11 +418,13 @@ def _block_spots(dim: str, chunk: dict[str, Any]) -> Iterable[LootSpot]:
         block = str(entity.get("id", ""))
         group = group_of(block)
         x, y, z = _int(entity.get("x")), _int(entity.get("y")), _int(entity.get("z"))
-        if group is None or group == "rahmen" or None in (x, y, z):
+        if group is None or group in ENTITY_GROUPS or None in (x, y, z):
             continue
         items = entity.get("Items")
-        count = len(items) if isinstance(items, list) else (1 if isinstance(entity.get("item"), dict) else 0)
-        yield LootSpot(dim, x, y, z, block, group, slots_of(block, group), count, text_of(entity.get("CustomName", "")))
+        single = entity.get("item") if isinstance(entity.get("item"), dict) else entity.get("Book")  # Topf, Archäologie, Lesepult
+        count = len(items) if isinstance(items, list) else (1 if isinstance(single, dict) else 0)
+        yield LootSpot(dim, x, y, z, block, group, slots_of(block, group), count, text_of(entity.get("CustomName", "")),
+                       facing=_facing_of_block(chunk, x, y, z))
 
 
 def _frame_pos(entity: dict[str, Any]) -> tuple[int, int, int] | None:
@@ -363,16 +440,42 @@ def _frame_pos(entity: dict[str, Any]) -> tuple[int, int, int] | None:
     return None
 
 
+def _equipment_count(entity: dict[str, Any]) -> int:
+    """Belegte Ausrüstungsplätze: ab 1.21.5 „equipment“, davor ArmorItems/HandItems."""
+    eq = entity.get("equipment")
+    if isinstance(eq, dict):
+        return sum(1 for v in eq.values() if isinstance(v, dict) and v.get("id"))
+    lists = [entity.get("ArmorItems"), entity.get("HandItems")]
+    return sum(1 for lst in lists if isinstance(lst, list) for v in lst if isinstance(v, dict) and v.get("id"))
+
+
 def _frame_spots(dim: str, chunk: dict[str, Any]) -> Iterable[LootSpot]:
+    """Entities: Item-Rahmen, Rüstungsständer, Truhenloren (mit UUID)."""
     for entity in chunk.get("Entities", []) if isinstance(chunk.get("Entities"), list) else []:
         if not isinstance(entity, dict):
             continue
         kind = str(entity.get("id", ""))
-        pos = _frame_pos(entity)
-        if group_of(kind) != "rahmen" or pos is None:
+        group = group_of(kind)
+        pos = _frame_pos(entity) if group == "rahmen" else _entity_pos(entity)
+        if group not in ENTITY_GROUPS or pos is None:
             continue
-        yield LootSpot(dim, *pos, kind, "rahmen", 1, 1 if isinstance(entity.get("Item"), dict) else 0,
-                       text_of(entity.get("CustomName", "")), uuid_of(entity.get("UUID")))
+        if group == "rahmen":
+            count = 1 if isinstance(entity.get("Item"), dict) else 0
+        elif group == "ruestungsstaender":
+            count = _equipment_count(entity)
+        else:
+            items = entity.get("Items")
+            count = len(items) if isinstance(items, list) else 0
+        yield LootSpot(dim, *pos, kind, group, slots_of(kind, group), count,
+                       text_of(entity.get("CustomName", "")), uuid_of(entity.get("UUID")),
+                       "" if group == "fahrzeug" else _facing_of_entity(entity))
+
+
+def _entity_pos(entity: dict[str, Any]) -> tuple[int, int, int] | None:
+    pos = entity.get("Pos")
+    if isinstance(pos, list) and len(pos) == 3 and all(isinstance(v, (int, float)) for v in pos):
+        return int(pos[0] // 1), int(pos[1] // 1), int(pos[2] // 1)
+    return None
 
 
 _GROUP_ORDER = list(GROUPS)
@@ -387,7 +490,8 @@ def scan(world: Path, area: Area | None = None, dimensions: Iterable[str] = ("mi
             continue
         result.dimensions.append(dim)
         dim_area = result.area if dim == "minecraft:overworld" else Area()
-        for kind, skip_arrays, reader in (("region", True, _block_spots), ("entities", False, _frame_spots)):
+        # region: Long-Arrays roh (für „facing“ aus den Blockzuständen), entities: alles lesen
+        for kind, skip_arrays, reader in (("region", "raw", _block_spots), ("entities", False, _frame_spots)):
             directory = base / kind
             if not directory.is_dir():
                 continue

@@ -39,6 +39,10 @@ const TABLE_TYPES = [
       desc: tr('Ofen, Schmelzofen, Räucherofen: Jeder Pool füllt einen Platz – Zutat, Brennstoff oder Ergebnis. Mit Zutat und Brennstoff fängt der Ofen an zu schmelzen.') },
     { id: 'brewing', label: tr('Braustand'), icon: 'brewing_stand', folder: 'brewing_stands', ctx: ['origin', 'this'],
       desc: tr('Bis zu 3 Tränke oder Flaschen, eine Zutat und Lohenstaub. Jedes Item kommt in seinen Platz, was nirgends passt, fällt weg.') },
+    { id: 'lectern', label: tr('Lesepult'), icon: 'lectern', folder: 'lecterns', ctx: ['origin', 'this'],
+      desc: tr('Ein Lesepult hält ein Buch – nur beschriebene Bücher oder Buch und Feder. Das erste passende Item zählt.') },
+    { id: 'armor_stand', label: tr('Rüstungsständer'), icon: 'armor_stand', folder: 'armor_stands', ctx: ['origin', 'this'],
+      desc: tr('Jeder Pool füllt einen Platz: Kopf, Brust, Beine, Füße, Haupt- oder Zweithand. Spieler nehmen sich die Ausrüstung per Rechtsklick.') },
     { id: 'campfire', label: tr('Lagerfeuer'), icon: 'campfire', folder: 'campfires', ctx: ['origin', 'this'],
       desc: tr('Bis zu 4 Items liegen auf dem Feuer. Brennt es, wird rohes Essen gebraten und alles springt nach der Garzeit heraus; ist es aus, bleiben die Items liegen.') },
     { id: 'entity', label: tr('Mob-Drops'), icon: 'zombie_head', folder: 'entities', ctx: ['origin', 'this', 'mob', 'attacker', 'player_kill'],
@@ -62,10 +66,18 @@ const TABLE_TYPES = [
 ];
 const TYPE_BY_ID = new Map(TABLE_TYPES.map(t => [t.id, t]));
 // Typen, die per Befehl in Blöcke/Rahmen kommen – exportiert als Truhen-Loot-Table (/loot … nutzt den Truhen-Kontext)
-const CONTAINER_TYPES = new Set(['chest', 'shelf', 'bookshelf', 'frame', 'pot', 'furnace', 'brewing', 'campfire']);
+const CONTAINER_TYPES = new Set(['chest', 'shelf', 'bookshelf', 'frame', 'pot', 'furnace', 'brewing', 'campfire', 'lectern', 'armor_stand']);
 // Ofen: jeder Pool füllt einen Platz (Index = container.N)
 const FURNACE_SLOTS = [['zutat', tr('Zutat')], ['brennstoff', tr('Brennstoff')], ['ergebnis', tr('Ergebnis')]];
-const poolSlot = p => (FURNACE_SLOTS.some(([k]) => k === p.platz) ? p.platz : 'ergebnis');
+// Rüstungsständer: jeder Pool füllt einen Platz; Brust, Beine, Füße nehmen nur passende Rüstung an (auf Servern geprüft)
+const ARMOR_SLOTS = [['kopf', tr('Kopf')], ['brust', tr('Brust')], ['beine', tr('Beine')], ['fuesse', tr('Füße')], ['hand', tr('Haupthand')], ['nebenhand', tr('Zweithand')]];
+const ARMOR_FITS = { brust: /(_chestplate|^elytra)$/, beine: /_leggings$/, fuesse: /_boots$/ };
+// Typen mit einem Pool je Platz
+const TYPE_SLOTS = { furnace: FURNACE_SLOTS, armor_stand: ARMOR_SLOTS };
+const SLOT_DEFAULT = { furnace: 'ergebnis', armor_stand: 'kopf' };
+const SLOT_LABEL = { furnace: tr('Platz im Ofen'), armor_stand: tr('Platz am Rüstungsständer') };
+const poolSlot = (p, type = 'furnace') => (TYPE_SLOTS[type]?.some(([k]) => k === p.platz) ? p.platz : SLOT_DEFAULT[type]);
+const LECTERN_BOOKS = new Set(['written_book', 'writable_book']);
 const SHELF_BOOKS = new Set(['book', 'writable_book', 'written_book', 'enchanted_book', 'knowledge_book']);
 // Was in einen Braustand passt: Flaschen/Tränke (3 Plätze), Brau-Zutaten (1), Lohenstaub (Brennstoff)
 const BREWING_FITS = new Set(['potion', 'splash_potion', 'lingering_potion', 'glass_bottle', 'blaze_powder', 'nether_wart', 'redstone', 'glowstone_dust',
@@ -934,7 +946,12 @@ function usageBlock(id) {
     }
     // Öfen und Lagerfeuer lassen sich nicht mit einem einzelnen /loot-Befehl richtig füllen
     const note = { furnace: tr('Öfen füllt das Datapack (Zusammenbau → Loot-Stellen): Platz für Platz, so wie die Pools es sagen. Ein einzelner /loot-Befehl kann das nicht.'),
-        campfire: tr('Lagerfeuer füllt das Datapack (Zusammenbau → Loot-Stellen). Ein /loot-Befehl allein kann kein Lagerfeuer füllen.') }[t.type];
+        campfire: tr('Lagerfeuer füllt das Datapack (Zusammenbau → Loot-Stellen). Ein /loot-Befehl allein kann kein Lagerfeuer füllen.'),
+        lectern: tr('Lesepulte füllt das Datapack (Zusammenbau → Loot-Stellen) – ein Lesepult ist kein Behälter, /loot kann es nicht füllen.'),
+        armor_stand: tr('Rüstungsständer füllt das Datapack (Zusammenbau → Loot-Stellen): Platz für Platz, so wie die Pools es sagen.') }[t.type];
+    if (t.type === 'armor_stand') {
+        cmds.push([tr('Nächsten Rüstungsständer: Kopf füllen'), `/loot replace entity @e[type=armor_stand,distance=..4,sort=nearest,limit=1] armor.head 1 loot ${id}`]);
+    }
     if (t.type === 'chest') {
         cmds.push([tr('Truhe mit dieser Beute setzen'), `/setblock ~ ~ ~ chest{LootTable:"${id}"}`]);
     }
@@ -1002,6 +1019,8 @@ const THEMES = {
     furnace: { cls: 'chest', banner: 'furnace_front' },
     brewing: { cls: 'chest', banner: 'polished_blackstone_bricks' },
     campfire: { cls: 'ground', tex: 'campfire_log', banner: 'campfire_log', anim: true },
+    lectern: { cls: 'chest', banner: 'lectern_sides' },
+    armor_stand: { cls: 'armor', tex: 'smooth_stone', banner: 'oak_planks' },
     entity: { cls: 'ground', tex: 'coarse_dirt', banner: 'moss_block', anim: true },
     block: { cls: 'ground', tex: 'stone', banner: 'stone', anim: true },
     fishing: { cls: 'water', banner: null, anim: true },
@@ -1052,6 +1071,10 @@ function sceneInfo() {
             sub: tr('Jeder Pool füllt einen Platz: Zutat, Brennstoff oder Ergebnis. Liegen Zutat und Brennstoff drin, fängt der Ofen an zu schmelzen.'), when: tr('Datapack (Loot-Stellen)') };
         case 'brewing': return { ...th, icon: 'brewing_stand', title: tr('Braustand'),
             sub: tr('3 Plätze für Tränke oder Flaschen, 1 für die Zutat, 1 für Lohenstaub. Was in keinen Platz passt, fällt weg.'), when: tr('/loot-Befehl') };
+        case 'lectern': return { ...th, icon: 'lectern', title: tr('Lesepult'),
+            sub: tr('Ein Buch – beschrieben oder Buch und Feder. Andere Items passen nicht auf das Pult.'), when: tr('Datapack (Loot-Stellen)') };
+        case 'armor_stand': return { ...th, icon: 'armor_stand', title: tr('Rüstungsständer'),
+            sub: tr('Jeder Pool füllt einen Platz. Brust, Beine und Füße nehmen nur passende Rüstung an, Kopf und Hände alles.'), when: tr('Datapack (Loot-Stellen)') };
         case 'campfire': return { ...th, icon: 'campfire', title: tr('Lagerfeuer'),
             sub: tr`Bis zu 4 Items liegen auf dem Feuer. Brennt es, springt nach ${num(T().garzeit, 30)} Sekunden alles heraus – rohes Essen gebraten. Ist es aus, bleiben die Items liegen.`, when: tr('Datapack (Loot-Stellen)') };
         case 'fishing': return { ...th, icon: 'fishing_rod', title: tr('Angel-Beute'), sub: tr('Das kann man hier aus dem Wasser ziehen.'), when: tr('Einholen der Angel') };
@@ -1128,7 +1151,7 @@ function renderPool(pool, pi) {
                 h('span', { class: 'badge' }, tr`${pool.entries.length} Einträge`),
                 h('span', { class: 'badge green' }, rMin === rMax ? tr`${rMin}× ziehen` : tr`${Math.min(rMin, rMax)}–${Math.max(rMin, rMax)}× ziehen`),
                 poolCondCount ? h('span', { class: 'badge blue' }, tr`${poolCondCount} Bedingung${poolCondCount > 1 ? 'en' : ''}`) : null,
-                t.type === 'furnace' ? h('span', { class: 'badge gold' }, tr`→ ${FURNACE_SLOTS.find(([k]) => k === poolSlot(pool))[1]}`) : null),
+                TYPE_SLOTS[t.type] ? h('span', { class: 'badge gold' }, tr`→ ${TYPE_SLOTS[t.type].find(([k]) => k === poolSlot(pool, t.type))[1]}`) : null),
             h('span', { class: 'spacer' }),
             h('button', { class: 'icon-btn', title: tr('Nach oben'), disabled: pi === 0, onclick: () => { movePool(pi, -1); } }, '↑'),
             h('button', { class: 'icon-btn', title: tr('Nach unten'), disabled: pi === t.pools.length - 1, onclick: () => { movePool(pi, 1); } }, '↓'),
@@ -1141,7 +1164,8 @@ function renderPool(pool, pi) {
                 t.pools.splice(pi, 1); refresh();
             } }, '🗑')),
         h('div', { class: 'pool-body' },
-            t.type === 'furnace' ? field(tr('Platz im Ofen'), seg(Object.assign(pool, { platz: poolSlot(pool) }), 'platz', FURNACE_SLOTS, { ch: () => {}, after: refresh }), tr('Gewürfelt wird für jeden Platz einzeln; in den Platz kommt das erste Item.'), HELP.furnaceSlot) : null,
+            TYPE_SLOTS[t.type] ? field(SLOT_LABEL[t.type], seg(Object.assign(pool, { platz: poolSlot(pool, t.type) }), 'platz', TYPE_SLOTS[t.type], { ch: () => {}, after: refresh }),
+                tr('Gewürfelt wird für jeden Platz einzeln; in den Platz kommt das erste Item.'), t.type === 'furnace' ? HELP.furnaceSlot : HELP.armorSlot) : null,
             h('div', { class: 'pool-rolls' },
                 field(tr('Würfe (wie oft gezogen wird)'), rangeInput(pool.rolls, { min: 0, step: 1 }), null, HELP.rolls),
                 field(tr('Bonus-Würfe pro Glück-Punkt'), numInput(pool, 'bonusRolls', { step: 0.1, width: 90 }), tr('Meist 0. Wirkt mit „Glück“-Effekt.'), HELP.bonusRolls)),
@@ -1672,7 +1696,7 @@ function placeChecks(t) {
     const out = [];
     const items = t.pools.flatMap(p => p.entries).filter(e => e.kind === 'item');
     const n = maxItems(t.pools);
-    const cap = { shelf: 3, bookshelf: 6, frame: 1, pot: 1, campfire: 4 }[t.type];
+    const cap = { shelf: 3, bookshelf: 6, frame: 1, pot: 1, campfire: 4, lectern: 1 }[t.type];
     if (cap && n > cap) out.push(['warn', t.type === 'pot'
         ? tr`In einen Topf passt nur ein Stapel, die Loot-Table kann aber bis zu ${n} liefern – nur der erste bleibt.`
         : cap === 1 ? tr`Hier passt nur ein Item hinein, die Loot-Table kann aber bis zu ${n} liefern – nur das erste bleibt.`
@@ -1686,11 +1710,18 @@ function placeChecks(t) {
         if (other.length) out.push(['warn', tr`Passt in keinen Platz des Braustands und fällt weg: ${listNames(other)}`]);
         if (n > 5) out.push(['warn', tr`Ein Braustand hat 5 Plätze, die Loot-Table kann aber bis zu ${n} Items liefern – der Rest fällt weg.`]);
     }
-    if (t.type === 'furnace') {
-        for (const [k, label] of FURNACE_SLOTS) {
-            const pools = t.pools.filter(p => poolSlot(p) === k);
-            if (maxItems(pools) > 1) out.push(['warn', tr`Ofen-Platz „${label}“: Die Pools dafür können bis zu ${maxItems(pools)} Items liefern – in den Platz kommt nur das erste.`]);
+    if (TYPE_SLOTS[t.type]) {
+        for (const [k, label] of TYPE_SLOTS[t.type]) {
+            const pools = t.pools.filter(p => poolSlot(p, t.type) === k);
+            if (maxItems(pools) > 1) out.push(['warn', tr`Platz „${label}“: Die Pools dafür können bis zu ${maxItems(pools)} Items liefern – in den Platz kommt nur das erste.`]);
+            const re = t.type === 'armor_stand' && ARMOR_FITS[k];
+            const bad = re ? [...new Set(pools.flatMap(p => p.entries).filter(e => e.kind === 'item' && !re.test(strip(e.name))).map(e => itemName(e.name)))] : [];
+            if (bad.length) out.push(['warn', tr`Platz „${label}“ nimmt nur passende Rüstung an – bleibt leer bei: ${listNames(bad)}`]);
         }
+    }
+    if (t.type === 'lectern') {
+        const other = [...new Set(items.filter(e => !LECTERN_BOOKS.has(strip(e.name))).map(e => itemName(e.name)))];
+        if (other.length) out.push(['warn', tr`Auf ein Lesepult passen nur beschriebene Bücher und Buch und Feder – nicht: ${listNames(other)}`]);
     }
     if (t.type === 'campfire' && !(num(t.garzeit, 0) > 0)) out.push(['err', tr('Lagerfeuer: Die Garzeit muss größer als 0 sein.')]);
     return out;

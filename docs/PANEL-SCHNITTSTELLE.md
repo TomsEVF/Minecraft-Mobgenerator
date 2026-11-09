@@ -22,10 +22,11 @@ dieselbe Datei.
 - Felder mit `;` oder `"` werden nach CSV-Regeln in `"` gesetzt (nur bei `name` denkbar)
 
 ```
-dimension;x;y;z;block;gruppe;plaetze;inhalt_jetzt;name;uuid
-minecraft:overworld;3;64;5;minecraft:chest;behaelter;27;2;Schatz;
-minecraft:overworld;4;70;6;minecraft:shelf;regal;3;1;;
-minecraft:overworld;1;65;1;minecraft:item_frame;rahmen;1;1;;00000001-0000-0002-0000-000300000004
+dimension;x;y;z;block;gruppe;plaetze;inhalt_jetzt;name;uuid;facing
+minecraft:overworld;3;64;5;minecraft:chest;behaelter;27;2;Schatz;;west
+minecraft:overworld;4;70;6;minecraft:shelf;regal;3;1;;;north
+minecraft:overworld;1;65;1;minecraft:item_frame;rahmen;1;1;;00000001-0000-0002-0000-000300000004;south
+minecraft:overworld;7;64;2;minecraft:armor_stand;ruestungsstaender;6;0;;0000000a-0000-000b-0000-000c0000000d;south
 ```
 
 | Spalte | Inhalt |
@@ -37,7 +38,8 @@ minecraft:overworld;1;65;1;minecraft:item_frame;rahmen;1;1;;00000001-0000-0002-0
 | `plaetze` | Anzahl der Plätze (`0` bei Archäologie) |
 | `inhalt_jetzt` | belegte Plätze beim Durchsuchen (Rahmen, Topf, Archäologie: 0 oder 1) |
 | `name` | eigener Name als einfacher Text (z. B. vom Amboss), sonst leer |
-| `uuid` | nur bei `rahmen`: UUID der Entity mit Bindestrichen, sonst leer |
+| `uuid` | nur bei Entities (`rahmen`, `ruestungsstaender`, `fahrzeug`): UUID mit Bindestrichen, sonst leer |
+| `facing` | Blickrichtung: Blockzustand `facing` (`north`, `south`, `east`, `west`, `up`, `down`), bei Item-Rahmen ihre Ausrichtung, bei Rüstungsständern aus der Drehung; leer, wenn es keine gibt (z. B. Braustand, Truhenlore). Seit 9. November 2026; ältere Dateien ohne die Spalte gehen weiter |
 
 **Werte von `gruppe`**
 
@@ -52,14 +54,15 @@ minecraft:overworld;1;65;1;minecraft:item_frame;rahmen;1;1;;00000001-0000-0002-0
 | `lagerfeuer` | `campfire` (Blockobjekt von Lagerfeuer **und** Seelenlagerfeuer) | 4 | ja |
 | `archaeologie` | `brushable_block` (seltsamer Sand **und** Kies – das Blockobjekt unterscheidet sie nicht) | 0 | ja |
 | `rahmen` | `item_frame`, `glow_item_frame` (Entities, mit `uuid`) | 1 | ja |
+| `lesepult` | `lectern` (`inhalt_jetzt` 1, wenn ein Buch daraufliegt) | 1 | ja |
+| `ruestungsstaender` | `armor_stand` (Entity, mit `uuid`; `inhalt_jetzt` = belegte Ausrüstungsplätze) | 6 | ja |
+| `fahrzeug` | `chest_minecart` (Entity, mit `uuid`) | 27 | ja |
 | `redstone` | `dispenser` (9), `dropper` (9), `hopper` (5), `crafter` (9) | je Block | **nein** (abwählbar, damit Redstone-Bauten nicht geleert werden) |
 
-Alle `block`-Werte mit `minecraft:` davor. Endertruhen, Schilder, Lesepulte und Plattenspieler
-stehen nie in der CSV.
+Alle `block`-Werte mit `minecraft:` davor. Endertruhen, Schilder und Plattenspieler stehen nie in der CSV.
 
-> **Neu (8. November 2026):** Gruppe `lagerfeuer`. `tools/lootscan.py` kennt sie schon, im Panel
-> (`app/lootscan.py`) muss sie noch nachgezogen werden. Bis dahin fehlen Lagerfeuer in der CSV
-> aus dem Panel.
+> **Stand 9. November 2026:** Panel und `tools/lootscan.py` liefern beide die Gruppen `lagerfeuer`,
+> `lesepult`, `ruestungsstaender`, `fahrzeug` und die Spalte `facing`.
 
 **Was das Panel filtert**
 
@@ -72,8 +75,10 @@ stehen nie in der CSV.
 - BOM entfernen, `;` und `,` als Trennzeichen akzeptieren (Excel speichert je nach Land anders).
 - Die Art der Befüllung aus `gruppe` nehmen; fehlt die Spalte oder ist der Wert unbekannt,
   wie bisher aus `block` ableiten und einen Hinweis zeigen.
-- Abgleich bei erneutem Import über `dimension` + `x` + `y` + `z`; bei `rahmen` zusätzlich
+- Abgleich bei erneutem Import über `dimension` + `x` + `y` + `z`; bei Entities zusätzlich
   über `uuid`, weil an einem Block mehrere Rahmen hängen können.
+- `facing` nutzt der Generator für Lesepulte (der Blockzustand `has_book` muss beim Befüllen mit) und
+  zeigt es auf der Karte; fehlt es, prüft das Datapack alle vier Richtungen.
 - `uuid` direkt als Ziel verwenden: `loot replace entity 00000001-0000-0002-0000-000300000004 contents loot …`.
 
 ---

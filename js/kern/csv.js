@@ -34,7 +34,8 @@ const Csv = (() => {
         return { sep, rows };
     }
 
-    const COLS = ['dimension', 'x', 'y', 'z', 'block', 'gruppe', 'plaetze', 'inhalt_jetzt', 'name', 'uuid'];
+    const COLS = ['dimension', 'x', 'y', 'z', 'block', 'gruppe', 'plaetze', 'inhalt_jetzt', 'name', 'uuid', 'facing'];
+    const FACINGS = ['north', 'south', 'east', 'west', 'up', 'down'];
 
     /** Text → { stellen: [...], fehler: string | null } */
     function lootStellen(text) {
@@ -58,6 +59,8 @@ const Csv = (() => {
                 inhalt: get(r, 'inhalt_jetzt'),
                 name: get(r, 'name'),
                 uuid: get(r, 'uuid'),
+                // Blickrichtung (seit Panel-Export 2026-11): north … down, sonst leer
+                facing: FACINGS.includes(get(r, 'facing').toLowerCase()) ? get(r, 'facing').toLowerCase() : '',
                 kategorie: '', status: ''
             });
         }

@@ -29,6 +29,14 @@ Deine Server-Version siehst du in der Server-Liste im Multiplayer-Menü oder in 
 
 Liegen Zutat und Brennstoff im Ofen, fängt er sofort an zu schmelzen. In jeden Platz kommt nur das erste gewürfelte Item. Ein Platz ohne Pool bleibt leer.`,
 
+    armorSlot: tr`Ein Rüstungsständer hat sechs Plätze. Jeder Pool füllt genau einen davon:
+
+• **Kopf**: nimmt jedes Item (Helm, Kürbis, Kopf, Block …)
+• **Brust**, **Beine**, **Füße**: nur passende Rüstung – ein Schwert in „Brust“ bleibt draußen
+• **Haupthand**, **Zweithand**: jedes Item; sichtbar sind Hände nur bei Rüstungsständern mit Armen
+
+In jeden Platz kommt nur das erste gewürfelte Item. Spieler nehmen sich die Sachen per Rechtsklick.`,
+
     explainToggle: tr`Blendet die kurzen grauen Erklärtexte in der Oberfläche ein oder aus. Die „?“-Knöpfe und die Anleitung bleiben immer verfügbar.`,
 
     type: () => tr`Der Typ sagt Minecraft, **in welcher Situation** die Loot-Table benutzt wird. Davon hängt ab, was das Spiel in dem Moment weiß – und damit, welche Bedingungen möglich sind.

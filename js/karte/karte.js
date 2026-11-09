@@ -39,6 +39,7 @@ const ART_BLOCK = {
     ofen: 'minecraft:furnace', braustand: 'minecraft:brewing_stand', lagerfeuer: 'minecraft:campfire', archaeologie: 'minecraft:brushable_block',
     rahmen: 'minecraft:item_frame', redstone: 'minecraft:dispenser'
 };
+const FACING_LABEL = { north: tr('Norden'), south: tr('Süden'), east: tr('Osten'), west: tr('Westen'), up: tr('oben'), down: tr('unten') };
 const AREA_COLORS = ['#d14b3d', '#3d8bd1', '#5fbf4a', '#d1a43d', '#9b59b6', '#16a085'];
 
 const mapUI = {
@@ -491,6 +492,9 @@ function overlayLayers(u) {
         const kat = new Map(w.kategorien.map(k => [k.id, k]));
         const rr = Math.max(2.5 * u, 0.5);
         const lg = svg('g', { class: 'map-loot' });
+        // Blickrichtung (Spalte facing) als kleiner Pfeil – erst, wenn ein Block groß genug zu sehen ist
+        const DIR = { north: [0, -1], south: [0, 1], east: [1, 0], west: [-1, 0] };
+        const arrows = u < 0.35;
         for (const s of mapSpots()) {
             const k = kat.get(s.kategorie);
             const r = 'l' + SEP + Csv.key(s);
@@ -501,6 +505,12 @@ function overlayLayers(u) {
                 class: (k ? '' : 'none ') + (on ? 'sel ' : '') + (s.status === 'weg' ? 'weg ' : '') + (spotHidden(s) ? 'aus' : ''),
                 fill: k ? k.farbe : '#888', 'data-ref': r
             }, svg('title', null, `${spotLabel(s)}${k ? ' – ' + k.name : ''}${spotHidden(s) ? ' · ' + tr('ausgeblendet') : ''}`)));
+            const d = arrows && DIR[s.facing];
+            if (d) {
+                const cx = s.x + 0.5, cz = s.z + 0.5, L = rr * 2.4, w = rr * 0.9;
+                const tx = cx + d[0] * L, tz = cz + d[1] * L;
+                lg.append(svg('path', { class: 'map-facing', d: `M${tx} ${tz} L${cx + d[0] * rr - d[1] * w} ${cz + d[1] * rr + d[0] * w} L${cx + d[0] * rr + d[1] * w} ${cz + d[1] * rr - d[0] * w} Z`, fill: k ? k.farbe : '#888' }));
+            }
         }
         out.push(lg);
     }
@@ -900,7 +910,8 @@ function spotInspector(it, head) {
                 h('button', { class: 'btn btn-small', onclick: () => { mapPushUndo(); ['x', 'y', 'z'].forEach(k => { s[k] = Math.floor(num(s[k], 0)); }); reselect(); mapCommit(); } }, tr('Übernehmen')))
             : h('span', { class: 'mono' }, `${s.x} ${s.y} ${s.z}`), s.manuell ? tr('Ziehen auf der Karte geht auch.') : null),
         field(tr('Name'), textInput(s, 'name', { ch: inspChange, placeholder: tr('optional') })),
-        h('div', { class: 'hint' }, tr`${spotSlots(s)} Plätze` + (s.inhalt !== '' && s.inhalt != null ? ' · ' + tr`beim Scan ${s.inhalt} belegt` : '')),
+        h('div', { class: 'hint' }, tr`${spotSlots(s)} Plätze` + (s.inhalt !== '' && s.inhalt != null ? ' · ' + tr`beim Scan ${s.inhalt} belegt` : '')
+            + (s.facing ? ' · ' + tr`schaut nach ${FACING_LABEL[s.facing] || s.facing}` : '') + (s.uuid ? ` · UUID ${s.uuid.slice(0, 8)}…` : '')),
         h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap;margin-top:12px' },
             h('button', { class: 'btn btn-small', onclick: () => mapEdit(() => setSpotHidden(s, !hidden)) }, hidden ? tr('↺ Einblenden') : tr('⊘ Ausblenden')),
             s.manuell ? delBtn() : null)

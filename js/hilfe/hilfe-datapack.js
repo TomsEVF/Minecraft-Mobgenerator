@@ -223,7 +223,7 @@ Die Prüfung läuft ab Rundenstart. Mit „Schutz nach dem Respawn“ sind Wiede
 
 Fest eingebaut: **Runde beenden** (beendet die Runde, bei einer Serie folgt die nächste), **Loot befüllen**, **Loot leeren** und **Gebiet auslösen**.`,
 
-    lootStellen: tr`**Loot-Stellen** sind die Truhen, Fässer, Regale, Töpfe, Öfen, Braustände, Lagerfeuer, verdächtigen Sand-/Kiesblöcke und Item-Rahmen deiner Welt, die zum Rundenstart Beute bekommen sollen.
+    lootStellen: tr`**Loot-Stellen** sind die Truhen, Fässer, Regale, Töpfe, Öfen, Braustände, Lagerfeuer, Lesepulte, verdächtigen Sand-/Kiesblöcke, Item-Rahmen, Rüstungsständer und Truhenloren deiner Welt, die zum Rundenstart Beute bekommen sollen.
 
 1. Positionen als CSV importieren (aus dem Server-Panel oder mit tools/lootscan.py)
 2. **Kategorien** anlegen, z. B. Burg, Mine, Mitte – jede mit einer Loot-Table
@@ -232,12 +232,14 @@ Fest eingebaut: **Runde beenden** (beendet die Runde, bei einer Serie folgt die 
 
 Stellen ohne Kategorie bleiben unberührt.`,
 
-    csv: tr`Die CSV-Datei hat eine Kopfzeile mit den Spalten **dimension, x, y, z, block, gruppe, plaetze, inhalt_jetzt, name, uuid** (Trennzeichen ; oder ,). Nötig sind nur x, y und z.
+    csv: tr`Die CSV-Datei hat eine Kopfzeile mit den Spalten **dimension, x, y, z, block, gruppe, plaetze, inhalt_jetzt, name, uuid, facing** (Trennzeichen ; oder ,). Nötig sind nur x, y und z.
 
 Du bekommst sie aus dem **Minecraft Server Panel** (Datapacks → Loot-Stellen als CSV) oder ohne Panel mit dem Skript aus dem Ordner tools/ des Generators:
 python3 lootscan.py /pfad/zur/welt --groesse 1000 > loot-stellen.csv
 
-Die Spalte **gruppe** sagt, wie eine Stelle befüllt wird (behaelter, regal, buecherregal, topf, ofen, braustand, lagerfeuer, archaeologie, rahmen, redstone). Fehlt sie, leitet der Generator das aus dem Block ab und zeigt einen Hinweis.
+Die Spalte **gruppe** sagt, wie eine Stelle befüllt wird (behaelter, regal, buecherregal, topf, ofen, braustand, lagerfeuer, lesepult, archaeologie, rahmen, ruestungsstaender, fahrzeug, redstone). Fehlt sie, leitet der Generator das aus dem Block ab und zeigt einen Hinweis.
+
+Die Spalte **facing** sagt, in welche Richtung ein Block oder Rüstungsständer schaut – die Karte zeigt sie als kleinen Pfeil, Lesepulte brauchen sie zum Befüllen. Ältere Dateien ohne diese Spalte gehen weiter.
 
 Importierst du nach Umbauten erneut, gleicht der Generator über die Koordinaten ab: Bekannte Stellen behalten ihre Kategorie, neue werden als „neu“ und fehlende als „verschwunden“ markiert.`,
 
@@ -252,7 +254,10 @@ Jede Kategorie ist eine eigene Funktion – zum Nachfüllen per Knopf oder als B
     befuellung: tr`• **Wie Vanilla**: Die Truhe bekommt die Loot-Table und würfelt ihre Beute beim ersten Öffnen – zufällig über alle Plätze verteilt, wie bei Dungeon-Truhen.
 • **Sofort befüllen**: Die Beute liegt sofort in der Truhe, lückenlos ab dem ersten Platz. So kannst du den Inhalt direkt prüfen.
 
-Regale, Töpfe, Öfen, Braustände, Lagerfeuer und Item-Rahmen werden immer sofort befüllt. Spender, Werfer, Trichter und Werkzeugbänke (Art „Redstone“) verhalten sich wie Behälter.
+Regale, Töpfe, Öfen, Braustände, Lagerfeuer, Lesepulte, Item-Rahmen und Rüstungsständer werden immer sofort befüllt. Spender, Werfer, Trichter und Werkzeugbänke (Art „Redstone“) und Truhenloren verhalten sich wie Behälter.
+
+• **Lesepult**: ein Buch (beschrieben oder Buch und Feder) – nimm dafür eine Loot-Table vom Typ „Lesepult“
+• **Rüstungsständer**: mit einer Loot-Table vom Typ „Rüstungsständer“ füllt jeder Pool seinen Platz (Kopf, Brust, Beine, Füße, Hände), sonst kommt das erste Item auf den Kopf
 
 • **Ofen**: Mit einer Loot-Table vom Typ „Ofen“ füllt jeder Pool seinen Platz (Zutat, Brennstoff, Ergebnis), sonst kommt nur das erste Item in den Ergebnis-Platz.
 • **Lagerfeuer**: Bis zu 4 Items liegen auf dem Feuer. Brennt es, springen sie nach der Garzeit der Loot-Table heraus (rohes Essen gebraten); ist es aus, bleiben sie liegen.`,
@@ -271,7 +276,7 @@ Einzelne Entscheidungen gehen vor die Regeln: Ein Regal, das du mit ↺ zurückh
 • **Mehrfachauswahl**: filtern, Zeilen anhaken (oder „alle gefilterten wählen“), Kategorie wählen, „Zuordnen“.
 • **Einzeln**: direkt in der Zeile.
 
-Die Spalte „Plätze“ zeigt, wie viel hineinpasst (Regal 3, Bücherregal 6, Topf 1, Lagerfeuer 4). Was nicht passt, fällt im Spiel weg – im Braustand kommt jedes Item in seinen Platz (Tränke, Zutat, Lohenstaub), der Rest fällt ebenso weg.`,
+Die Spalte „Plätze“ zeigt, wie viel hineinpasst (Regal 3, Bücherregal 6, Topf 1, Lagerfeuer 4, Lesepult 1, Rüstungsständer 6). Was nicht passt, fällt im Spiel weg – im Braustand kommt jedes Item in seinen Platz (Tränke, Zutat, Lohenstaub), der Rest fällt ebenso weg.`,
 
     karte: tr`Die **Karte** ist dein Planungstisch: Hier siehst du alles, was zur Runde gehört, und bearbeitest es direkt.
 

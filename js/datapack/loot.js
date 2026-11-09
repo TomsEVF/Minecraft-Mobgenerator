@@ -21,6 +21,9 @@
  *                                          brennt das Feuer, springt alles nach der Garzeit heraus (Essen gebraten)
  *   archaeologie  verdächtiger Sand/Kies   LootTable am Block
  *   rahmen        Item-Rahmen              /loot replace entity <uuid> contents
+ *   lesepult      1 Buch                   kein Behälter: Buch über den Helfer, Blockzustand has_book je Blickrichtung
+ *   ruestungsstaender 6 Plätze             Loot-Table vom Typ Rüstungsständer Platz für Platz (<table>/kopf …), sonst Kopf
+ *   fahrzeug      Truhenlore (Entity)      wie Behälter, aber über die UUID: LootTable beim Öffnen oder sofort
  *
  *   loot/befuellen, loot/leeren           alle Kategorien
  *   loot/kategorie/<id>                   eine Kategorie befüllen (auch zum Nachfüllen), …/leeren
@@ -37,8 +40,21 @@ const LOOT_ARTS = {
     lagerfeuer: { label: tr('Lagerfeuer'), icon: 'campfire' },
     archaeologie: { label: tr('Archäologie'), icon: 'suspicious_sand' },
     rahmen: { label: tr('Rahmen'), icon: 'item_frame' },
-    redstone: { label: tr('Redstone'), icon: 'dispenser' }
+    redstone: { label: tr('Redstone'), icon: 'dispenser' },
+    lesepult: { label: tr('Lesepult'), icon: 'lectern' },
+    ruestungsstaender: { label: tr('Rüstungsständer'), icon: 'armor_stand' },
+    fahrzeug: { label: tr('Truhenlore'), icon: 'chest_minecart' }
 };
+// Arten, die Entities sind (Ziel über die UUID)
+const ENTITY_ARTS = new Set(['rahmen', 'ruestungsstaender', 'fahrzeug']);
+const entityTypeOf = art => ({ rahmen: `#${dpNamespace()}:rahmen`, ruestungsstaender: 'minecraft:armor_stand', fahrzeug: 'minecraft:chest_minecart' }[art]);
+// Entity einer Stelle: über die UUID, ohne UUID die nächste passende Entity an der Stelle
+function entityTarget(s, at) {
+    if (s.uuid) return { pre: '', sel: s.uuid };
+    return { pre: `${at}execute positioned ${s.x + 0.5} ${s.y + 0.5} ${s.z + 0.5} run `, sel: `@e[type=${entityTypeOf(spotArt(s))},distance=..1.5,sort=nearest,limit=1]` };
+}
+// Lesepult: Blickrichtung aus der CSV, sonst alle vier prüfen
+const lecternFacings = s => (['north', 'south', 'east', 'west'].includes(s.facing) ? [s.facing] : ['north', 'south', 'east', 'west']);
 const CONTAINER_SLOTS = { dispenser: 9, dropper: 9, crafter: 9, hopper: 5 };
 
 // Art aus dem Block (für CSV-Dateien ohne Spalte „gruppe“)
@@ -53,6 +69,9 @@ function artOfBlock(block) {
     if (b === 'campfire' || b === 'soul_campfire') return 'lagerfeuer';
     if (/^(brushable_block|suspicious_sand|suspicious_gravel)$/.test(b)) return 'archaeologie';
     if (b in CONTAINER_SLOTS) return 'redstone';
+    if (b === 'lectern') return 'lesepult';
+    if (b === 'armor_stand') return 'ruestungsstaender';
+    if (b === 'chest_minecart') return 'fahrzeug';
     return 'behaelter';
 }
 const spotArt = s => (LOOT_ARTS[s.gruppe] ? s.gruppe : artOfBlock(s.block));
@@ -61,7 +80,7 @@ const spotArtGuessed = s => !LOOT_ARTS[s.gruppe];
 function spotSlots(s) {
     if (isNum(s.plaetze) && N(s.plaetze) > 0) return N(s.plaetze);
     const art = spotArt(s);
-    return { regal: 3, buecherregal: 6, topf: 1, ofen: 3, braustand: 5, lagerfeuer: 4, archaeologie: 1, rahmen: 1 }[art] || CONTAINER_SLOTS[strip(s.block)] || 27;
+    return { regal: 3, buecherregal: 6, topf: 1, ofen: 3, braustand: 5, lagerfeuer: 4, archaeologie: 1, rahmen: 1, lesepult: 1, ruestungsstaender: 6, fahrzeug: 27 }[art] || CONTAINER_SLOTS[strip(s.block)] || 27;
 }
 // Item zum Anzeigen: Die CSV nennt das Blockobjekt (shelf, brushable_block), nicht den Block
 const SPOT_BLOCK_ITEM = { shelf: 'oak_shelf', brushable_block: 'suspicious_sand' };
@@ -69,7 +88,9 @@ const spotItem = s => SPOT_BLOCK_ITEM[strip(s.block)] || strip(s.block);
 
 // „Passt zu“: für welche Loot-Stellen taugt eine Loot-Table (nach ihrem Typ)?
 const TABLE_FITS = {
-    chest: ['behaelter', 'redstone', 'topf', 'ofen', 'braustand', 'regal', 'rahmen', 'lagerfeuer'],
+    chest: ['behaelter', 'redstone', 'fahrzeug', 'topf', 'ofen', 'braustand', 'regal', 'rahmen', 'lagerfeuer'],
+    lectern: ['lesepult'],
+    armor_stand: ['ruestungsstaender'],
     shelf: ['regal'],
     bookshelf: ['buecherregal'],
     frame: ['rahmen'],
@@ -117,7 +138,10 @@ const spotsOf = k => (state.welt.lootStellen || []).filter(s => s.kategorie === 
 const posOf = s => `${s.x} ${s.y} ${s.z}`;
 // Loot-Table aus der eigenen Liste, falls die Kategorie eine nutzt (für Ofen-Plätze und Garzeit)
 const katTable = k => (k.lootTable.mode === 'library' ? tableById(k.lootTable.value) : null);
-const furnaceSlotsOf = t => (t && t.type === 'furnace' ? FURNACE_SLOTS.map(([slot], i) => [slot, i]).filter(([slot]) => t.pools.some(p => poolSlot(p) === slot)) : null);
+// Loot-Tables mit einem Pool je Platz (Ofen, Rüstungsständer): [[platz, index]] der benutzten Plätze, sonst null
+const tableSlotsOf = (t, type) => (t && t.type === type ? TYPE_SLOTS[type].map(([slot], i) => [slot, i]).filter(([slot]) => t.pools.some(p => poolSlot(p, type) === slot)) : null);
+const furnaceSlotsOf = t => tableSlotsOf(t, 'furnace');
+const ARMOR_CMD = { kopf: 'armor.head', brust: 'armor.chest', beine: 'armor.legs', fuesse: 'armor.feet', hand: 'weapon.mainhand', nebenhand: 'weapon.offhand' };
 
 // hlp = { stand: Rüstungsständer (eine Hand als Zwischenablage), kiste: Truhenlore (4 Plätze) }
 function fillCmds(s, lid, k, hlp) {
@@ -151,6 +175,29 @@ function fillCmds(s, lid, k, hlp) {
             return s.uuid
                 ? [`loot replace entity ${s.uuid} contents loot ${lid}`]
                 : [`${at}execute positioned ${s.x + 0.5} ${s.y + 0.5} ${s.z + 0.5} run loot replace entity @e[type=#${dpNamespace()}:rahmen,distance=..1,sort=nearest,limit=1] contents loot ${lid}`];
+        case 'fahrzeug': {
+            const { pre, sel } = entityTarget(s, at);
+            return k.befuellung === 'sofort'
+                ? [`${pre}data remove entity ${sel} LootTable`, `${pre}loot replace entity ${sel} container.0 ${spotSlots(s)} loot ${lid}`]
+                : [`${pre}data merge entity ${sel} {Items:[],LootTable:${q(lid)}}`];
+        }
+        case 'ruestungsstaender': {
+            // Brust, Beine, Füße nehmen nur passende Rüstung an, Kopf und Hände alles (auf Servern geprüft)
+            const { pre, sel } = entityTarget(s, at);
+            const slots = tableSlotsOf(t, 'armor_stand');
+            if (!slots) return [`${pre}loot replace entity ${sel} armor.head 1 loot ${lid}`];
+            return slots.map(([slot]) => `${pre}loot replace entity ${sel} ${ARMOR_CMD[slot]} 1 loot ${lid}/${slot}`);
+        }
+        case 'lesepult': {
+            // kein Behälter: Buch über den Helfer; der Blockzustand has_book muss mit (setblock behält das Buch, auf Servern geprüft)
+            const has = `data entity ${hlp.stand} equipment.mainhand`;
+            const lec = (f, b) => `minecraft:lectern[facing=${f},has_book=${b}]`;
+            return [`loot replace entity ${hlp.stand} weapon.mainhand 1 loot ${lid}`,
+                `${at}data remove block ${p} Book`,
+                lecternFacings(s).map(f => `${at}execute if ${has} if block ${p} ${lec(f, false)} run setblock ${p} ${lec(f, true)}`),
+                lecternFacings(s).map(f => `${at}execute unless ${has} if block ${p} ${lec(f, true)} run setblock ${p} ${lec(f, false)}`),
+                `${at}data modify block ${p} Book set from entity ${hlp.stand} equipment.mainhand`].flat();
+        }
     }
     return [];
 }
@@ -166,6 +213,14 @@ function clearCmds(s, k) {
         case 'archaeologie': return [`${at}data remove block ${p} LootTable`, `${at}data remove block ${p} item`];
         case 'rahmen': return s.uuid ? [`item replace entity ${s.uuid} contents with minecraft:air`]
             : [`${at}execute positioned ${s.x + 0.5} ${s.y + 0.5} ${s.z + 0.5} run item replace entity @e[type=#${dpNamespace()}:rahmen,distance=..1,sort=nearest,limit=1] contents with minecraft:air`];
+        case 'fahrzeug': { const { pre, sel } = entityTarget(s, at); return [`${pre}data remove entity ${sel} LootTable`, `${pre}data merge entity ${sel} {Items:[]}`]; }
+        case 'ruestungsstaender': {
+            const { pre, sel } = entityTarget(s, at);
+            return (tableSlotsOf(k && katTable(k), 'armor_stand') || [['kopf']]).map(([slot]) => `${pre}item replace entity ${sel} ${ARMOR_CMD[slot]} with minecraft:air`);
+        }
+        case 'lesepult':
+            return [`${at}data remove block ${p} Book`,
+                ...lecternFacings(s).map(f => `${at}execute if block ${p} minecraft:lectern[facing=${f},has_book=true] run setblock ${p} minecraft:lectern[facing=${f},has_book=false]`)];
     }
     return [];
 }
@@ -246,7 +301,7 @@ DATAPACK_PARTS.push(rt => {
         const c = chunkCmds(spots, k.id);
         // Helfer nur, wenn es Öfen bzw. Lagerfeuer gibt – beschworen an der ersten solchen Stelle (Chunk ist geladen)
         const hlp = { stand: `@e[type=minecraft:armor_stand,tag=${ns}_lh,limit=1]`, kiste: `@e[type=minecraft:chest_minecart,tag=${ns}_lk,limit=1]` };
-        const first = spots.find(s => spotArt(s) === 'ofen');
+        const first = spots.find(s => spotArt(s) === 'ofen' || spotArt(s) === 'lesepult');
         const fire = spots.find(s => spotArt(s) === 'lagerfeuer');
         add(P, tr`Kategorie „${k.name}“ befüllen (${spots.length} Stellen)`, [
             c.add,

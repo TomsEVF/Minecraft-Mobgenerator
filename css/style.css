@@ -1404,3 +1404,4 @@ kbd { font: 11px var(--mono); padding: 1px 6px; border: 1px solid var(--line-2);
 .spiel-box > summary { display: flex; align-items: center; gap: 8px; }
 .spiel-box > summary .badge { margin-left: auto; }
 .spiel-body { padding-top: 10px; }
+.map-loot .map-facing { stroke: rgba(0, 0, 0, .7); stroke-width: 1px; vector-effect: non-scaling-stroke; pointer-events: none; }

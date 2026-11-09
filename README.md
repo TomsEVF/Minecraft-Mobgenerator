@@ -109,13 +109,14 @@ Notizen, Zonen und Wege werden im Projekt gespeichert, kommen aber nicht ins Dat
   Kills oder Unentschieden, Anzeige (Seitenleiste, Spielerliste, Restzeit-Bossbar), Belohnung für Kills mit Kopfgeld,
   Ortung (Leuchten oder Gegner-Kompass), verbotene Items. Alte Projekte, in denen das noch Bausteine waren, werden beim
   Laden umgestellt.
-- **Loot-Stellen**: CSV mit den Spalten `dimension, x, y, z, block, gruppe, plaetze, inhalt_jetzt, name, uuid`
+- **Loot-Stellen**: CSV mit den Spalten `dimension, x, y, z, block, gruppe, plaetze, inhalt_jetzt, name, uuid, facing`
   (`;` oder `,`, mit oder ohne BOM). Die Spalte `gruppe` bestimmt, wie eine Stelle befüllt wird; fehlt sie, wird das
   aus dem Block abgeleitet. Erneuter Import gleicht über die Koordinaten ab (bei Item-Rahmen zusätzlich über die UUID).
   Kategorien mit Loot-Table, Befüllung wie Vanilla (beim Öffnen) oder sofort, Nachfüllen nach Zeit. Befüllt werden
   Truhen, Fässer, Shulker, Kupfertruhen, Regale, gemeißelte Bücherregale, Töpfe, Öfen (Zutat, Brennstoff, Ergebnis je
-  Pool), Braustände (jedes Item in seinen Platz), Lagerfeuer (Items springen nach der Garzeit heraus), verdächtiger
-  Sand/Kies, Item-Rahmen sowie Spender, Werfer, Trichter und Werkzeugbänke. Stellen, die nur Baumaterial sind (z. B.
+  Pool), Braustände (jedes Item in seinen Platz), Lagerfeuer (Items springen nach der Garzeit heraus), Lesepulte (ein
+  Buch), verdächtiger Sand/Kies, Item-Rahmen, Rüstungsständer (ein Pool je Platz), Truhenloren sowie Spender, Werfer,
+  Trichter und Werkzeugbänke. Die Blickrichtung (`facing`) zeigt die Karte als Pfeil. Stellen, die nur Baumaterial sind (z. B.
   Deko-Regale), lassen sich ausblenden – einzeln, per Auswahl, als ganze Art oder alle, die beim Scan leer waren. Sie werden
   nie befüllt und bleiben beim erneuten Import ausgeblendet.
 - **Ablauf**: Zeitleiste mit Drag & Drop – Einträge zu Zeitpunkten oder Ereignissen (Welle besiegt, Countdown fertig, Runde gewonnen).
@@ -161,7 +162,8 @@ braucht es aber nicht. Die Schnittstelle steht in [`docs/PANEL-SCHNITTSTELLE.md`
 - Verzauberungen, Namen, Lore, Haltbarkeit, Tränke, Seltenheit, Glanz, Custom Model Data
 - 21 Umgebungsbedingungen (Wetter, Tageszeit, Biom, Struktur, Höhe, Werkzeug, Plünderung, Scoreboard …), umkehrbar, UND/ODER
 - Testwurf mit Statistik, Vanilla-Vorlagen der gewählten Version, Import vorhandener Loot-Tables
-- Eigene Typen für Regal, Bücherregal, Item-Rahmen, Deko-Topf, Ofen (ein Pool je Platz), Braustand und Lagerfeuer
+- Eigene Typen für Regal, Bücherregal, Item-Rahmen, Deko-Topf, Ofen und Rüstungsständer (ein Pool je Platz), Braustand,
+  Lesepult und Lagerfeuer
   (mit Garzeit) – jeweils mit passender Ansicht, Prüfung (passt das hinein?) und `/loot`-Befehlen
 - **Gemeißelte Bücherregale** selbst mit bis zu 6 Büchern bestücken (verzaubert, beschrieben mit Titel/Autor/Seiten …)
   und als Block setzen oder als fertig gefülltes Item geben – es sind nur Bücher wählbar, genau wie im Spiel

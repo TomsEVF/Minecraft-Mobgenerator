@@ -265,6 +265,13 @@ Regale, Töpfe, Öfen, Braustände, Lagerfeuer, Lesepulte, Plattenspieler, Item-
 • **Ofen**: Mit einer Loot-Table vom Typ „Ofen“ füllt jeder Pool seinen Platz (Zutat, Brennstoff, Ergebnis), sonst kommt nur das erste Item in den Ergebnis-Platz.
 • **Lagerfeuer**: Bis zu 4 Items liegen auf dem Feuer. Brennt es, springen sie nach der Garzeit der Loot-Table heraus (rohes Essen gebraten); ist es aus, bleiben sie liegen.`,
 
+    offline: tr`Was passiert, wenn jemand während der Runde das Spiel verlässt?
+
+• **scheidet aus nach … Sekunden**: Bis dahin zählt der Spieler noch als im Spiel – bei einem kurzen Verbindungsabbruch kommt er einfach zurück. Ist er länger weg, scheidet er aus; die Siegprüfung zählt ihn nicht mehr. Kommt er danach wieder, schaut er zu.
+• **Platz bleibt frei**: Der Spieler zählt weiter, bis er zurückkommt. Die Runde wartet so lange – bei 1 gegen 1 gewinnt also niemand, nur weil einer rausgeht. Beenden lässt sie sich dann über das Zeitlimit oder „Runde stoppen“.
+
+Ohne diese Regel würde bei 1 gegen 1 der Verbliebene sofort gewinnen, sobald der andere rausgeht.`,
+
     hoehe: tr`Der **Höhen-Regler** neben der Karte schneidet die Welt in Schichten – oben die Oberfläche, darunter die Schichten aus dem Karten-Export des Panels (ohne Export Stufen zu je 32 Blöcken). Klicken, ziehen, Mausrad oder Bild auf/ab.
 
 In einer Schicht ist alles **hell**, was unter freiem Himmel liegt – Wiesen, Wege, Plätze; wo die Schicht über dem Gelände liegt, scheint die Oberfläche durch. **Dunkel** ist alles unter Blöcken: Räume in Häusern, Höhlen, Keller und massiver Fels. Wo die Schicht unter Blöcken nur Luft hat (Höhle, Schlucht, unter einem Dach), siehst du den Boden der tieferen Schichten. Dafür braucht es die Höhenkarten aus dem Karten-Export; bei älteren Exporten ohne sie ist nur die durchscheinende Oberfläche etwas dunkler.

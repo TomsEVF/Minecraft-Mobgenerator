@@ -225,6 +225,7 @@ const BLOCK_EDITORS = {
         const ch = blockCh || blkChanged;
         return h('div', null,
             h('div', { class: 'row', style: 'flex-wrap:wrap;gap:14px' },
+                field(tr('Dimension'), selectInput(b, 'dim', DIMENSIONS, { ch, style: 'width:auto' }), tr('Ab Minecraft 26 hat jede Dimension ihre eigene Grenze.')),
                 field(tr('Mitte (X, Z)'), h('div', { class: 'range-input' }, numInput(b.mitte, 'x', { step: 1, width: 90, ch }), numInput(b.mitte, 'z', { step: 1, width: 90, ch }))),
                 field(tr('Startgröße'), numInput(b, 'start', { min: 1, step: 1, width: 90, ch }), tr('Blöcke Kantenlänge'))),
             h('div', { class: 'row', style: 'flex-wrap:wrap;gap:14px' },

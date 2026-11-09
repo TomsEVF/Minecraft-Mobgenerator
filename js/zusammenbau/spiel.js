@@ -83,7 +83,13 @@ function renderSpielSection() {
                 S.an ? [
                     BLOCK_EDITORS.sieg(S, redraw),
                     field(tr('Schutz nach dem Respawn'), h('div', { class: 'range-input' }, numInput(S, 'schutzRespawn', { min: 0, step: 1, width: 70, ch }), h('span', null, tr('Sekunden (0 = aus)'))),
-                        tr('So lange kein Schaden und leuchtend – gegen Spawn-Camping'))
+                        tr('So lange kein Schaden und leuchtend – gegen Spawn-Camping')),
+                    field(tr('Wer die Runde verlässt'), h('div', { class: 'row', style: 'gap:10px;flex-wrap:wrap' },
+                        seg(S, 'offline', [['raus', tr('scheidet aus nach')], ['frei', tr('Platz bleibt frei')]], { ch, after: redraw }),
+                        S.offline !== 'frei' ? h('span', { class: 'range-input' }, numInput(S, 'offlineSek', { min: 1, step: 10, width: 70, ch }), h('span', null, tr('Sekunden offline'))) : null),
+                        S.offline === 'frei'
+                            ? tr('Wer offline geht, zählt weiter als im Spiel – die Runde wartet, bis er zurückkommt oder sie anders endet (Zeitlimit, „Runde stoppen“).')
+                            : tr('Bis dahin zählt er noch mit und kann zurückkommen. Kommt er später, schaut er zu.'), HELP_DP.offline)
                 ] : h('div', { class: 'hint' }, tr('Ohne Siegbedingung endet die Runde über das Zeitlimit, „Runde beenden“ im Ablauf oder „Runde stoppen“.'))
             ]),
 
@@ -105,7 +111,8 @@ function renderSpielSection() {
                             checkInput(Z, 'keineRegen', tr('Keine natürliche Heilung'), { ch }),
                             checkInput(Z, 'grenze', tr('Weltgrenze schrumpft'), { ch, after: redraw })),
                         Z.grenze ? h('div', { class: 'range-input', style: 'margin-top:6px' }, h('span', null, tr('auf')), numInput(Z, 'groesse', { min: 1, step: 1, width: 80, ch }),
-                            h('span', null, tr('Blöcke in')), numInput(Z, 'dauer', { min: 1, step: 1, width: 70, ch }), h('span', null, tr('Sekunden'))) : null,
+                            h('span', null, tr('Blöcke in')), numInput(Z, 'dauer', { min: 1, step: 1, width: 70, ch }), h('span', null, tr('Sekunden')),
+                            selectInput(Z, 'grenzeDim', [['', tr('Dimension wie Baustein „Weltgrenze“')], ...DIMENSIONS], { ch, style: 'width:auto' })) : null,
                         h('div', { class: 'hint' }, tr('Die Runde läuft weiter, bis die Siegbedingung greift.'))) : null,
                     Z.ende === 'kills' ? h('div', { class: 'hint' }, tr('Wer in dieser Runde die meisten Kills hat, gewinnt – bei Teams das Team mit den meisten Kills zusammen.')) : null,
                     checkInput(A, 'bossbarZeit', tr('Restzeit als Bossbar oben anzeigen'), { ch })

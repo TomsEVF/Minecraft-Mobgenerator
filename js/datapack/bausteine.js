@@ -36,7 +36,7 @@ const BLOCK_DEFAULTS = {
     kit: () => ({ fuer: '', leeren: true, items: [], effekte: [], beiRespawn: false }),
     plattformen: () => ({ dimension: 'minecraft:overworld', punkte: [], verteilung: 'zufall' }),
     countdown: () => ({ sekunden: 10, anzeige: 'titel', ton: true, festhalten: true, text: { de: '', en: '' }, endtext: { de: 'Los!', en: 'Go!' } }),
-    weltgrenze: () => ({ mitte: { x: 0, z: 0 }, start: 500, schaden: 0.2, puffer: 5, warnBloecke: 5, warnSekunden: 15, phasen: [{ warten: 300, groesse: 100, dauer: 300 }], nachher: 'start' }),
+    weltgrenze: () => ({ dim: 'minecraft:overworld', mitte: { x: 0, z: 0 }, start: 500, schaden: 0.2, puffer: 5, warnBloecke: 5, warnSekunden: 15, phasen: [{ warten: 300, groesse: 100, dauer: 300 }], nachher: 'start' }),
     nachricht: () => ({ art: 'titel', titel: { de: '', en: '' }, untertitel: { de: '', en: '' }, farbe: 'gold', fett: true, ton: '', an: '' }),
     regeln: () => ({ werte: { mobSpawn: 'aus' }, tageszeit: '', zeit: 6000, wetter: '', spielmodus: 'survival', spielerReset: true, zuruecksetzen: true }),
     effekte: () => ({ effekt: 'speed', stufe: 1, sekunden: 30, unendlich: false, ziel: 'alle', gebiet: '', partikel: false }),
@@ -214,7 +214,8 @@ const BLOCK_WRITERS = {
         const P = `bausteine/${b.id}`;
         const ns = dpNamespace();
         const add = (path, what, lines) => rt.add(fnPath(path), fnHeader(tr`Baustein „${b.name}“: ${what}`) + fnBody(lines));
-        const wb = c => `execute in minecraft:overworld run worldborder ${c}`;
+        // bis 1.21.x teilen sich alle Dimensionen eine Grenze, ab 26.x hat jede ihre eigene (auf Servern geprüft)
+        const wb = c => `execute in ${b.dim || 'minecraft:overworld'} run worldborder ${c}`;
         const coord = v => { const s = String(+(+v).toFixed(2)); return s.includes('.') ? s : s + '.0'; };   // ganze Zahl = Blockmitte, deshalb immer mit Nachkomma
         const T = DP_VERSION.wbZeit;
         add(P, tr('Weltgrenze auf Startgröße setzen'), [

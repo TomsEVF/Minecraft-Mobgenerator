@@ -145,8 +145,8 @@ function projectHasContent() {
 }
 
 // Projektdatei im Format 2 öffnen (ersetzt das aktuelle Projekt)
-function applyProject(json) {
-    if (projectHasContent() && !confirm(tr`Projekt „${json.datapack?.name || '?'}“ öffnen?\n\nDein aktuelles Projekt wird dabei ersetzt. Speichere es vorher, wenn du es behalten willst.`)) return false;
+function applyProject(json, ask = true) {
+    if (ask && projectHasContent() && !confirm(tr`Projekt „${json.datapack?.name || '?'}“ öffnen?\n\nDein aktuelles Projekt wird dabei ersetzt. Speichere es vorher, wenn du es behalten willst.`)) return false;
     setVersion(json.version || state.version);
     // eingebettetes Kartenbild herausnehmen und in IndexedDB ablegen
     if (typeof MapStore !== 'undefined') {
@@ -166,6 +166,44 @@ function applyProject(json) {
     noteMigratedDisplay();
     noteSpielMigration();
     return true;
+}
+
+/* ---------- Neues Projekt, Kopie ---------- */
+// Leeres Projekt anfangen (fragt vorher, ob gespeichert werden soll)
+function newProject() {
+    const go = save => {
+        if (save) saveProjectFile();
+        m.close();
+        // Kartenbilder des alten Projekts aus IndexedDB entfernen
+        if (typeof MapStore !== 'undefined') {
+            for (const [dim, d] of Object.entries(state.welt.kartenExport || {})) for (const datei of exportDateien(d)) MapStore.del(ebeneKey(dim, datei));
+            ebenenBilder.clear();
+        }
+        applyProject({ format: PROJECT_FORMAT, version: state.version, lootTables: [], datapack: { sprache: state.datapack.sprache } }, false);
+        if (typeof mapUI !== 'undefined') Object.assign(mapUI, { sel: new Set(), undo: [], redo: [], vb: null, stufe: 0, weg: null, mess: null, fitStep: 0 });
+        syncVersionSelect();
+        renderAllViews();
+        toast(tr('Neues Projekt angelegt'));
+    };
+    const m = openModal({
+        title: tr('Neues Projekt'),
+        body: h('p', null, projectHasContent()
+            ? tr('Das aktuelle Projekt wird dabei geleert – Loot-Tables, Mobs, Bausteine, Spiel-Einstellungen, Karte und Loot-Stellen. Willst du es vorher als Datei sichern?')
+            : tr('Ein leeres Projekt anfangen?')),
+        foot: [h('button', { class: 'btn', onclick: () => m.close() }, tr('Abbrechen')),
+            projectHasContent() ? h('button', { class: 'btn', onclick: () => go(false) }, tr('Ohne Speichern leeren')) : null,
+            h('button', { class: 'btn btn-primary', onclick: () => go(projectHasContent()) }, projectHasContent() ? tr('Speichern und neu') : tr('Neu anfangen'))].filter(Boolean)
+    });
+}
+// Kopie mit anderem Namen und Namespace als Datei speichern – das offene Projekt bleibt, wie es ist
+function saveProjectCopy() {
+    const name = prompt(tr('Name der Kopie (daraus wird auch der Namespace des Datapacks):'), `${state.datapack.name} 2`);
+    if (!name || !name.trim()) return;
+    if (typeof syncMobEntry === 'function') syncMobEntry();
+    const json = projectJson();
+    json.datapack = { ...json.datapack, name: name.trim(), namespace: slugify(name, 'pvp_event') };
+    downloadFile(`${json.datapack.namespace}.datapack.json`, JSON.stringify(json, null, 2));
+    toast(tr`Kopie „${json.datapack.name}“ gespeichert (Namespace ${json.datapack.namespace})`);
 }
 
 /* ---------- Mob-Vorlagen ---------- */

@@ -35,9 +35,10 @@ function newSpiel() {
         runde: { ...BLOCK_DEFAULTS.runde(), modus: 'einzeln' },
         kits: [],
         regeln: { an: true, ...BLOCK_DEFAULTS.regeln(), schwierigkeit: '', hunger: true },
-        sieg: { an: true, ...sieg, schutzRespawn: 0 },
+        // offline: wer die Runde verlässt – 'raus' (scheidet nach offlineSek aus) oder 'frei' (zählt weiter, bis er zurückkommt)
+        sieg: { an: true, ...sieg, schutzRespawn: 0, offline: 'raus', offlineSek: 60 },
         schutzzeit: { an: false, sekunden: 120 },
-        zeitlimit: { an: false, minuten: 15, ende: 'suddendeath', leuchten: true, grenze: false, groesse: 50, dauer: 60, keineRegen: false },
+        zeitlimit: { an: false, minuten: 15, ende: 'suddendeath', leuchten: true, grenze: false, grenzeDim: '', groesse: 50, dauer: 60, keineRegen: false },
         anzeige: { seitenleiste: '', liste: '', bossbarZeit: true },
         kills: { an: false, heilen: true, items: [], effekte: [], kopfgeld: false, kopfgeldAb: 3, kopfgeldLeuchten: true, kopfgeldItems: [] },
         ortung: { art: '', ab: 10, alle: 60, dauer: 5 },
@@ -327,6 +328,33 @@ const SPIEL_WRITERS = {
         const plat = blockById(b.plattformen);
         const serie = sp.runde.modus === 'serie';
         rt.hook.objectives.push(`scoreboard objectives add ${LE} dummy ${textComp(L('Leben', 'Lives'), 'red')}`, `scoreboard objectives add ${TO} deathCount`);
+        /* Wer die Runde verlässt: Befehle erreichen Offline-Spieler nicht, ihre Scores aber schon („*“). Je Spieler zwei Zähler
+         * (bei Teams je Team): online und im Spiel N bzw. N−1, offline zählen beide jeden Takt eins herunter bis 0. Die Summe des
+         * einen minus die des anderen ist die Zahl der Spieler, die noch zählen – online oder offline mit laufender Frist.
+         * „Platz bleibt frei“: die Zähler laufen nicht ab. Wer nach Ablauf zurückkommt (Zähler 0, Status „spielt“), scheidet aus. */
+        const frei = b.offline === 'frei';
+        const OFF_N = Math.max(1, Math.round(SPIEL_TICKS(Math.max(1, num(b.offlineSek, 60))) / TAKT));
+        const zaehler = [{ g: dpObj('og'), g2: dpObj('og2'), sel: '' }, ...teams.map(({ b: mb, t }) => ({ g: dpObj('og.' + t.id), g2: dpObj('og2.' + t.id), sel: `,team=${teamId(mb, t)}`, t }))];
+        zaehler.forEach(z => rt.hook.objectives.push(`scoreboard objectives add ${z.g} dummy`, `scoreboard objectives add ${z.g2} dummy`));
+        const offlineStart = zaehler.map(z => [`scoreboard players reset * ${z.g}`, `scoreboard players reset * ${z.g2}`,
+            `scoreboard players set ${dpPlayers(z.sel)} ${z.g} ${OFF_N}`, `scoreboard players set ${dpPlayers(z.sel)} ${z.g2} ${OFF_N - 1}`]);
+        add('sieg/offline', tr('Spieler zählen – auch die, die gerade offline sind'), [
+            frei ? null : `execute as @a[scores={${S}=1,${dpObj('og')}=0}] run ${fnIdCall('spiel/sieg/zu_lange_weg')}`,
+            zaehler.map(z => [
+                frei ? null : [`scoreboard players remove * ${z.g} 1`, `scoreboard players remove * ${z.g2} 1`,
+                    `scoreboard players operation * ${z.g} > ${sc('null')}`, `scoreboard players operation * ${z.g2} > ${sc('null')}`],
+                `scoreboard players set ${dpPlayers(z.sel)} ${z.g} ${OFF_N}`, `scoreboard players set ${dpPlayers(z.sel)} ${z.g2} ${OFF_N - 1}`,
+                `scoreboard players set @a[scores={${S}=2..}${z.sel}] ${z.g} 0`, `scoreboard players set @a[scores={${S}=2..}${z.sel}] ${z.g2} 0`,
+                `scoreboard players set ${sc(z.t ? 'st.' + z.t.id : 'lebend_n')} 0`,
+                `scoreboard players operation ${sc(z.t ? 'st.' + z.t.id : 'lebend_n')} += * ${z.g}`,
+                `scoreboard players operation ${sc(z.t ? 'st.' + z.t.id : 'lebend_n')} -= * ${z.g2}`])
+        ]);
+        if (!frei) add('sieg/zu_lange_weg', tr('Zu lange offline: ausgeschieden'), [
+            `scoreboard players set @s ${S} 2`,
+            `gamemode spectator @s`,
+            `tellraw @a [${chatPrefix()},{selector:"@s",color:"red"},${textComp(L(' war zu lange weg und ist ausgeschieden.', ' was away too long and has been eliminated.'), 'gray')}]`
+        ]);
+        rt.hook.objectives.push(`scoreboard players set ${sc('null')} 0`);
         add('sieg/start', tr('Siegprüfung einschalten'), [
             `scoreboard players set ${dpPlayers()} ${LE} ${leben}`,
             `scoreboard players reset * ${TO}`,
@@ -335,6 +363,7 @@ const SPIEL_WRITERS = {
                     `scoreboard players set ${sc('start_n')} 0`,
                     teams.map(({ t }) => `execute if score ${sc('st.' + t.id)} matches 1.. run scoreboard players add ${sc('start_n')} 1`)]
                 : `execute store result score ${sc('start_n')} if entity ${dpPlayers()}`,
+            offlineStart,
             `scoreboard players set ${sc('sieg_aktiv')} 1`
         ]);
         rt.hook.los.push(`scoreboard players set ${sc('sieg_aktiv')} 0`);
@@ -374,9 +403,9 @@ const SPIEL_WRITERS = {
         if (b.art === 'team') {
             rt.hook.takt.push(`execute if score ${sc('sieg_aktiv')} matches 1 run ${fnIdCall('spiel/sieg/pruefen')}`);
             add('sieg/pruefen', tr('Ist nur noch ein Team übrig?'), [
+                fnIdCall('spiel/sieg/offline'),
                 `scoreboard players set ${sc('teams_da')} 0`,
-                teams.map(({ b: mb, t }) => [`execute store result score ${sc('st.' + t.id)} if entity ${dpPlayers(`,team=${teamId(mb, t)}`)}`,
-                    `execute if score ${sc('st.' + t.id)} matches 1.. run scoreboard players add ${sc('teams_da')} 1`]),
+                teams.map(({ t }) => `execute if score ${sc('st.' + t.id)} matches 1.. run scoreboard players add ${sc('teams_da')} 1`),
                 `execute if score ${sc('start_n')} matches 2.. if score ${sc('teams_da')} matches ..1 run ${fnIdCall('spiel/sieg/gewonnen')}`
             ]);
             add('sieg/gewonnen', tr('Ein Team hat gewonnen'), [
@@ -387,7 +416,7 @@ const SPIEL_WRITERS = {
             teams.forEach(({ b: mb, t }) => add(`sieg/team_${t.id}`, tr`Team ${t.id} hat gewonnen`, [
                 announce(pick(t.name) || t.id, t.farbe), pointsWin(`@a[team=${teamId(mb, t)},scores={${S}=1..2}]`)]));
         } else {
-            rt.hook.takt.push(`execute if score ${sc('sieg_aktiv')} matches 1 store result score ${sc('lebend_n')} if entity ${dpPlayers()}`,
+            rt.hook.takt.push(`execute if score ${sc('sieg_aktiv')} matches 1 run ${fnIdCall('spiel/sieg/offline')}`,
                 `execute if score ${sc('sieg_aktiv')} matches 1 if score ${sc('start_n')} matches 2.. if score ${sc('lebend_n')} matches ..1 run ${fnIdCall('spiel/sieg/gewonnen')}`);
             add('sieg/gewonnen', tr('Ein Spieler hat gewonnen'), [
                 `execute if score ${sc('lebend_n')} matches 1 run ${fnIdCall('spiel/sieg/ansage')}`,
@@ -509,7 +538,9 @@ const SPIEL_WRITERS = {
             return;
         }
         // Sudden Death: die Runde läuft weiter, bis die Siegbedingung greift
-        const wb = c => `execute in minecraft:overworld run worldborder ${c}`;
+        // Dimension der Grenze: eingestellt, sonst wie der Baustein „Weltgrenze“, sonst Oberwelt
+        const wbDim = z.grenzeDim || (state.bausteine || []).find(b => b.typ === 'weltgrenze')?.dim || 'minecraft:overworld';
+        const wb = c => `execute in ${wbDim} run worldborder ${c}`;
         add('zeitlimit', tr('Zeit abgelaufen: Sudden Death'), [
             title(L('Sudden Death!', 'Sudden death!'), 'dark_red'),
             `title @a subtitle ${textComp([z.leuchten ? L('Alle leuchten', 'Everyone glows') : '', z.grenze ? L('Die Grenze schrumpft', 'The border shrinks') : '', z.keineRegen ? L('Keine Heilung', 'No healing') : ''].filter(Boolean).join(' · '), 'red')}`,
@@ -662,7 +693,9 @@ const SPIEL_WRITERS = {
     verboten(rt, v) {
         const ids = [...new Set(v.items.map(strip).filter(id => ITEMS.has(id) && availIn('items', id)))];
         if (!ids.length) return;
-        rt.hook.takt.push(...ids.flatMap(id => [`clear ${dpPlayers()} minecraft:${id}`, `kill @e[type=minecraft:item,nbt={Item:{id:"minecraft:${id}"}}]`]));
+        // Items am Boden: ein Durchlauf über alle Items, je Item ein „if items“ (ohne NBT-Abfrage, auf Servern geprüft)
+        rt.add(fnPath('spiel/verboten_item'), fnHeader(tr('Verbotenes Item am Boden entfernen')) + fnBody(ids.map(id => `execute if items entity @s contents minecraft:${id} run kill @s`)));
+        rt.hook.takt.push(...ids.map(id => `clear ${dpPlayers()} minecraft:${id}`), `execute as @e[type=minecraft:item] run ${fnIdCall('spiel/verboten_item')}`);
     }
 };
 

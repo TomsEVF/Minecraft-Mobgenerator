@@ -511,8 +511,22 @@ function loadState() {
 }
 
 const saveState = debounce(() => {
-    try { localStorage.setItem('lootbuilder.state', JSON.stringify(state)); } catch { /* voll */ }
+    let ok = true;
+    try { localStorage.setItem('lootbuilder.state', JSON.stringify(state)); } catch { ok = false; }
+    speicherStatus(ok);
 }, 300);
+// Autospeichern fehlgeschlagen (Browser-Speicher voll): dauerhafter Hinweis, bis es wieder klappt
+function speicherStatus(ok) {
+    const el = document.getElementById('save-warning');
+    if (ok) { el?.remove(); return; }
+    if (el) return;
+    let mb = '?';
+    try { mb = (JSON.stringify(state).length / 1e6).toFixed(1); } catch { /* egal */ }
+    document.body.append(h('div', { id: 'save-warning', class: 'save-warning', role: 'alert' },
+        h('b', null, tr('Achtung: Der Browser kann das Projekt nicht mehr speichern.')),
+        h('span', null, tr`Sein Speicher ist voll (Projekt etwa ${mb} MB). Änderungen gehen beim Schließen verloren – sichere das Projekt als Datei.`),
+        h('button', { class: 'btn btn-small btn-primary', onclick: () => saveProjectFile() }, tr('Als Datei speichern'))));
+}
 
 function rememberItem(id) {
     recent = [id, ...recent.filter(x => x !== id)].slice(0, 18);

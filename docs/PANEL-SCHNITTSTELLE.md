@@ -121,9 +121,11 @@ oben, 1/2/4/8 Pixel pro Block). Alle Bilder einer ZIP sind gleich groß und deck
 
 | Datei | Inhalt |
 | --- | --- |
-| `00_oberflaeche.png` | Oberfläche (fehlt, wenn nicht gewählt – z. B. im Nether) |
-| `NN_y<oben>_bis_y<unten>.png` | je Schicht ein Bild, von oben nach unten nummeriert, z. B. `01_y127_bis_y96.png` |
-| `karte.json` | Bereich, Maßstab und Liste der Ebenen |
+| `hoehe.png` | Geländehöhe je Block (Höhenkarte) |
+| `00_oberflaeche.png` | Oberfläche, RGB (fehlt, wenn nicht gewählt – z. B. im Nether) |
+| `NN_y<oben>_bis_y<unten>.png` | je Schicht ein Bild, RGBA, von oben nach unten nummeriert, z. B. `01_y127_bis_y96.png` |
+| `NN_y<oben>_bis_y<unten>_boden.png` | je Schicht das Boden-Y je Block (Höhenkarte) |
+| `karte.json` | Bereich, Maßstab, Liste der Ebenen, Kodierung der Höhenkarten |
 
 `karte.json`:
 
@@ -132,14 +134,52 @@ oben, 1/2/4/8 Pixel pro Block). Alle Bilder einer ZIP sind gleich groß und deck
  "pixel_pro_block": 4, "norden": "oben",
  "ebenen": [
    {"datei": "00_oberflaeche.png", "name": "Oberfläche", "ebene": "oberflaeche"},
-   {"datei": "01_y127_bis_y96.png", "name": "Y 127 bis 96", "ebene": "schicht", "y_oben": 127, "y_unten": 96}
+   {"datei": "01_y127_bis_y96.png", "name": "Y 127 bis 96", "ebene": "schicht", "y_oben": 127, "y_unten": 96,
+    "transparent": true, "boden": "01_y127_bis_y96_boden.png"}
  ],
+ "hoehe": "hoehe.png",
+ "hoehen_kodierung": {"pixel_pro_block": 1, "y": "R * 256 + G - 2048",
+   "blau": {"255": "Wert gültig", "0": "nicht erkundet", "64": "Schicht: massiver Fels bis zur Unterkante",
+            "128": "Schicht: Luft ohne Boden (Höhle, Schlucht)", "192": "Schicht: über dem Gelände (im Schichtbild durchsichtig)"}},
  "chunks": 4096, "fehlend": 0, "fehler": 0, "erstellt": 1762700000.0}
 ```
 
 Eine Schicht zeigt den Boden offener Räume zwischen `y_oben` und `y_unten` (einschließlich):
 Höhlen, Keller, Dungeons, Räume in Gebäuden. Massiver Fels ist dunkelgrau (58, 54, 52), kein
 Boden in der Schicht fast schwarz (14, 14, 20), nicht erkundete Chunks (24, 24, 28).
+
+**Höhenkarten** (`hoehe.png` und `NN_…_boden.png`): verlustfreie PNGs (8 Bit RGB), immer
+1 Pixel pro Block, gleicher Bereich wie die Bilder, eigener `minecraft-bounds`-Block mit
+`"pixel_pro_block": 1`. Browser lesen PNGs nur mit 8 Bit pro Kanal, deshalb ist die Höhe auf
+zwei Kanäle verteilt:
+
+- **Y = R · 256 + G − 2048**
+- **Blau** sagt, was dort ist: `255` Wert gültig · `0` nicht erkundet · nur in Boden-Karten:
+  `64` massiver Fels bis zur Unterkante · `128` Luft ohne Boden (Höhle, Schlucht unter dem
+  Gelände) · `192` über dem Gelände (im Schichtbild durchsichtig). Rot/Grün sind nur bei Blau
+  `255` gültig, sonst 0.
+
+`hoehe.png` ist die Geländehöhe: Y des obersten Blocks ohne Laub (Höhenkarte
+`MOTION_BLOCKING_NO_LEAVES` aus dem Chunk; fehlt sie, aus den Blöcken berechnet). Eine
+`_boden.png` gibt je Pixel das Y des Bodens, den die Schicht zeigt.
+
+**Durchsichtig:** Schichtbilder sind RGBA. Liegt die Unterkante einer Schicht über der
+Geländehöhe und gibt es in der Schicht keinen Boden, ist das Pixel durchsichtig (Alpha 0);
+ein Boden über dem Gelände (z. B. Laubdach, Baumhaus aus Laub) bleibt sichtbar. Unter dem
+Gelände bleibt alles deckend: Fels grau, Höhlenboden farbig, Höhlenluft ohne Boden dunkel –
+eine Höhle wird also nie mit „Himmel“ verwechselt. Gitter, Grenze und Loot-Marker sind immer
+deckend. In `karte.json` steht bei solchen Schichten `"transparent": true`; fehlt das (alte
+Exporte), sind die Schichtbilder RGB.
+
+**Für den Generator:** Ist eine Schicht `"transparent": true`, entfällt das Raten über Farben –
+Alpha 0 heißt „über dem Gelände“. Ohne die Kennzeichnung (alte Exporte) das bisherige
+Verfahren. Beim Import müssen erhalten bleiben: die Transparenz der Schichtbilder (also nicht
+nach JPEG/WebP ohne Alpha wandeln) und die Höhenkarten unverändert (PNG, nicht verkleinern,
+nicht glätten – sonst stimmen die Werte nicht mehr). Höhe an Blockposition (x, z):
+Pixel `(x - x1, z - z1)` der Höhenkarte, unabhängig vom `pixel_pro_block` der Bilder.
+Anwendungen: Y-Höhe beim Überfahren anzeigen (Gelände, in einer Schicht deren Boden), neue
+Spawnpunkte/Loot-Stellen auf Bodenhöhe setzen (Gelände-Y + 1 bzw. Boden-Y + 1), zu einer
+Loot-Stelle die Schicht mit `y_unten ≤ y ≤ y_oben` vorwählen.
 
 **Koordinaten in jedem Bild:** iTXt-Block mit dem Schlüssel `minecraft-bounds`, Inhalt JSON:
 
@@ -160,15 +200,19 @@ Ecken direkt übernehmen und das Einpassen über zwei Punkte überspringen. Aufb
 iTXt-Blocks: `Schlüssel \0 Komprimiert(1 Byte) Methode(1 Byte) Sprache \0 Übersetzt \0 Text`
 – das Panel schreibt unkomprimiert, Sprache und Übersetzung leer.
 
-**So macht es der Generator:** Karte laden nimmt die ZIP (oder einzelne PNGs daraus) und
-liest die Koordinaten aus `minecraft-bounds`, sonst aus `karte.json`. Je Dimension gibt es
-einen Export; neben der Karte steht ein langer Höhen-Regler (oben Oberfläche, darunter die
-Schichten). In einer Schicht werden die Pixel „kein Boden“ (14, 14, 20) durchsichtig, darunter
-liegt die etwas abgedunkelte Oberfläche – über der Erde sieht man also den Boden und nur die
-offenen Räume der Schicht, darunter Fels und Höhlen. Wahlweise zeigt die Karte Loot-Stellen und
-Bereiche nur in der gewählten Schicht.
-Die Bilder werden auf höchstens etwa 2 MB je Ebene verkleinert und in die Projektdatei
-eingebettet. Ein Bild ohne `minecraft-bounds` wird wie bisher über zwei Punkte eingepasst.
+**So macht es der Generator:** Karte laden nimmt die ZIP – oder alle Dateien des entpackten
+Ordners auf einmal, auch einzelne PNGs – und liest die Koordinaten aus `minecraft-bounds`, sonst
+aus `karte.json`. Je Dimension gibt es einen Export; neben der Karte steht ein langer
+Höhen-Regler (oben Oberfläche, darunter die Schichten). Die Bilder werden auf höchstens 4096
+Pixel Kantenlänge und etwa 2 MB je Ebene verkleinert (WebP mit Alpha, sonst PNG) und in die
+Projektdatei eingebettet; die Höhenkarten bleiben unverändert.
+In einer Schicht liegt darunter die Oberfläche: Wo die Schicht durchsichtig ist (über dem
+Gelände), sieht man sie. Aus den Höhenkarten entsteht je Schicht eine Abdunkelung: Boden unter
+dem Gelände (Boden-Y kleiner als Gelände-Y, also etwas darüber), Fels und Höhlenluft werden
+dunkel, alles unter freiem Himmel bleibt hell. Alte Exporte ohne `transparent`: Pixel „kein
+Boden“ (14, 14, 20) werden durchsichtig, die Oberfläche darunter leicht abgedunkelt.
+Wahlweise zeigt die Karte Loot-Stellen und Bereiche nur in der gewählten Schicht. Ein Bild ohne
+`minecraft-bounds` wird wie bisher über zwei Punkte eingepasst.
 
 ---
 

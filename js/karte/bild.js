@@ -7,8 +7,11 @@
  *    ZIP mit karte.json, 00_oberflaeche.png und gleich dicken Schichten NN_y<oben>_bis_y<unten>.png.
  *    Jedes PNG trägt seine Koordinaten im iTXt-Block „minecraft-bounds“ – Einpassen entfällt, auch ein
  *    einzelnes PNG aus der ZIP landet richtig.
- *    state.welt.kartenExport = { <dimension>: { x1, z1, x2, z2, ppb, ebenen: [{ datei, name, ebene, y_oben, y_unten }] } }
- *    (x2/z2 ausschließlich). Die Bilder liegen in IndexedDB („ebene:<dim>|<datei>“) und in der Projektdatei.
+ *    state.welt.kartenExport = { <dimension>: { x1, z1, x2, z2, ppb, hoehe?, ebenen: [{ datei, name, ebene, y_oben, y_unten,
+ *    transparent?, boden? }] } } (x2/z2 ausschließlich). Neuere Exporte: Schichten als RGBA („transparent“ – Alpha 0 = über
+ *    dem Gelände), dazu Höhenkarten (hoehe.png = Geländehöhe, NN_…_boden.png = Boden-Y der Schicht; 1 Pixel je Block,
+ *    Y = R·256 + G − 2048, Blau = Art). Höhenkarten werden unverändert gespeichert (verkleinern/glätten verfälscht die Werte).
+ *    Alle Bilder liegen in IndexedDB („ebene:<dim>|<datei>“) und in der Projektdatei.
  * 2. Ein anderes Bild ohne Koordinaten (z. B. aus Xaero's World Map) wird über zwei Punkte eingepasst
  *    (Oberwelt, state.welt.karte, Bild in karteBild).
  * Der Planer steht in karte/karte.js.
@@ -41,8 +44,36 @@ const MapStore = (() => {
 let karteBild = null;            // data:-URL des Kartenbilds (nur im Speicher und in IndexedDB)
 const MAP_MAX_BYTES = 2 * 1024 * 1024;
 
-// Bild verkleinern, bis es (als WebP/JPEG) höchstens etwa 2 MB groß ist
-async function shrinkImage(file) {
+// Bild verkleinern, bis es (als WebP/JPEG) höchstens etwa 2 MB groß ist; alpha: Transparenz behalten (PNG statt JPEG)
+async function shrinkImage(file, alpha = false) {
+    try { const r = await shrinkPngFast(file, alpha); if (r) return r; } catch { /* langsamer Weg */ }
+    return shrinkImageSlow(file, alpha);
+}
+// Schneller Weg für PNGs (Karten-Export): Dekodieren und Verkleinern in einem Schritt außerhalb des Hauptthreads
+async function shrinkPngFast(file, alpha) {
+    if (typeof createImageBitmap !== 'function' || typeof OffscreenCanvas !== 'function') return null;
+    const head = new Uint8Array(await file.slice(0, 24).arrayBuffer());
+    if (head[0] !== 0x89 || head[1] !== 0x50) return null;
+    const dv = new DataView(head.buffer);
+    const W = dv.getUint32(16), H = dv.getUint32(20);
+    let scale = Math.min(1, 4096 / Math.max(W, H));
+    for (let tries = 0; tries < 8; tries++) {
+        const w = Math.max(1, Math.round(W * scale)), h = Math.max(1, Math.round(H * scale));
+        const bmp = await createImageBitmap(file, scale < 1 ? { resizeWidth: w, resizeHeight: h, resizeQuality: 'pixelated' } : {});
+        const c = new OffscreenCanvas(w, h);
+        c.getContext('2d').drawImage(bmp, 0, 0);
+        bmp.close?.();
+        let blob = await c.convertToBlob({ type: 'image/webp', quality: 0.85 });
+        if (blob.type !== 'image/webp') blob = alpha ? await c.convertToBlob({ type: 'image/png' }) : await c.convertToBlob({ type: 'image/jpeg', quality: 0.85 });
+        if (blob.size <= MAP_MAX_BYTES) {
+            const data = await new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(blob); });
+            return { data, w, h, scale };
+        }
+        scale *= 0.75;
+    }
+    throw new Error('zu groß');
+}
+async function shrinkImageSlow(file, alpha = false) {
     const url = URL.createObjectURL(file);
     const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
     URL.revokeObjectURL(url);
@@ -55,7 +86,7 @@ async function shrinkImage(file) {
         g.imageSmoothingEnabled = scale < 1;
         g.drawImage(img, 0, 0, c.width, c.height);
         let data = c.toDataURL('image/webp', 0.85);
-        if (!data.startsWith('data:image/webp')) data = c.toDataURL('image/jpeg', 0.85);
+        if (!data.startsWith('data:image/webp')) data = alpha ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.85);
         if (data.length * 0.75 <= MAP_MAX_BYTES) return { data, w: c.width, h: c.height, scale };
         scale *= 0.75;
     }
@@ -135,6 +166,56 @@ function schichtDurchsichtig(dim, datei, src, fertig) {
     return null;
 }
 const ebeneKey = (dim, datei) => `ebene:${dim}|${datei}`;
+// Alle Dateien eines Exports (Bilder und Höhenkarten)
+const exportDateien = d => [...(d.hoehe ? [d.hoehe] : []), ...d.ebenen.flatMap(e => [e.datei, ...(e.boden ? [e.boden] : [])])];
+const bytesToDataUrl = bytes => new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(new Blob([bytes], { type: 'image/png' })); });
+
+/* Licht in einer Schicht (nur mit Höhenkarten): Liegt der Boden unter dem Gelände (etwas darüber) oder ist dort Fels
+ * bzw. Höhlenluft, wird die Stelle abgedunkelt; unter freiem Himmel bleibt sie hell. Ergebnis: Maske mit 1 Pixel je
+ * Block (schwarz, halb durchsichtig), als Blob-URL gemerkt. */
+const SCHATTEN = 150;   // Deckkraft der Abdunkelung (0–255)
+const schattenCache = new Map();   // „<dim>|<boden>“ → { src, url }
+const ladeBild = src => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+function pixelDaten(img) {
+    const c = document.createElement('canvas');
+    c.width = img.naturalWidth; c.height = img.naturalHeight;
+    const g = c.getContext('2d');
+    g.drawImage(img, 0, 0);
+    return g.getImageData(0, 0, c.width, c.height);
+}
+function schichtSchatten(dim, e, fertig) {
+    const d = (state.welt.kartenExport || {})[dim];
+    const bodenSrc = e.boden && ebenenBilder.get(`${dim}|${e.boden}`);
+    const hoeheSrc = d?.hoehe && ebenenBilder.get(`${dim}|${d.hoehe}`);
+    if (!bodenSrc || !hoeheSrc) return null;
+    const key = `${dim}|${e.boden}`, src = bodenSrc + hoeheSrc.length;
+    const alt = schattenCache.get(key);
+    if (alt && alt.src === src) return alt.url;
+    if (alt?.url) URL.revokeObjectURL(alt.url);
+    const eintrag = { src, url: null };
+    schattenCache.set(key, eintrag);
+    Promise.all([ladeBild(bodenSrc), ladeBild(hoeheSrc)]).then(([bi, hi]) => {
+        const b = pixelDaten(bi), hd = pixelDaten(hi).data;
+        if (hi.naturalWidth !== bi.naturalWidth || hi.naturalHeight !== bi.naturalHeight) return;
+        const p = b.data;
+        for (let i = 0; i < p.length; i += 4) {
+            const art = p[i + 2];
+            let dunkel = art === 64 || art === 128;   // Fels bis zur Unterkante, Höhlenluft ohne Boden
+            if (art === 255 && hd[i + 2] === 255) dunkel = p[i] * 256 + p[i + 1] < hd[i] * 256 + hd[i + 1];   // Boden unter dem Gelände
+            p[i] = p[i + 1] = p[i + 2] = 0;
+            p[i + 3] = dunkel ? SCHATTEN : 0;
+        }
+        const c = document.createElement('canvas');
+        c.width = b.width; c.height = b.height;
+        c.getContext('2d').putImageData(b, 0, 0);
+        c.toBlob(blob => {
+            if (schattenCache.get(key) !== eintrag || !blob) return;
+            eintrag.url = URL.createObjectURL(blob);
+            fertig();
+        }, 'image/png');
+    }).catch(() => {});
+    return null;
+}
 
 // Koordinaten aus einem PNG lesen (iTXt oder tEXt mit Schlüssel „minecraft-bounds“), sonst null
 function pngBounds(bytes) {
@@ -169,12 +250,13 @@ function pngBounds(bytes) {
 const layerFromMeta = (datei, m) => ({
     datei, ebene: m.ebene === 'schicht' ? 'schicht' : 'oberflaeche',
     name: m.name || (m.ebene === 'schicht' ? `Y ${m.y_oben} … ${m.y_unten}` : tr('Oberfläche||Karte')),
-    ...(m.ebene === 'schicht' ? { y_oben: Math.max(+m.y_oben, +m.y_unten), y_unten: Math.min(+m.y_oben, +m.y_unten) } : {})
+    ...(m.ebene === 'schicht' ? { y_oben: Math.max(+m.y_oben, +m.y_unten), y_unten: Math.min(+m.y_oben, +m.y_unten) } : {}),
+    ...(m.ebene === 'schicht' && m.transparent === true ? { transparent: true } : {})
 });
 
 // Dateien wählen: ZIP des Exports, einzelne PNGs mit Koordinaten oder ein anderes Bild (wird eingepasst)
 function pickMapImage() {
-    const fileIn = h('input', { type: 'file', multiple: true, accept: 'image/*,.zip,application/zip', hidden: true, onchange: async ev => {
+    const fileIn = h('input', { type: 'file', multiple: true, accept: 'image/*,.zip,application/zip,.json', hidden: true, onchange: async ev => {
         const files = [...ev.target.files];
         fileIn.remove();
         if (files.length) await importKarte(files);
@@ -209,8 +291,13 @@ async function importKarte(files) {
         return;
     }
     const exp = state.welt.kartenExport || (state.welt.kartenExport = {});
+    // Höhenkarten (Gelände, Boden je Schicht) gehören zu den Bildern, sind aber keine eigenen Ebenen
+    const isHoehe = f => f.meta.ebene === 'hoehe' || info?.hoehe === f.layer.datei;
+    const isBoden = f => f.meta.ebene === 'boden' || (info?.ebenen || []).some(e => e.boden === f.layer.datei);
+    const bilder = found.filter(f => !isHoehe(f) && !isBoden(f));
+    const karten = found.filter(f => isHoehe(f) || isBoden(f));
     let n = 0;
-    for (const f of found) {
+    for (const f of bilder) {
         const m = f.meta, dim = m.dimension || 'minecraft:overworld';
         const area = { x1: +m.x1, z1: +m.z1, x2: +m.x2, z2: +m.z2, ppb: +m.pixel_pro_block || 1 };
         const cur = exp[dim];
@@ -218,11 +305,34 @@ async function importKarte(files) {
         if (!cur || cur.x1 !== area.x1 || cur.z1 !== area.z1 || cur.x2 !== area.x2 || cur.z2 !== area.z2 || (info && !cur._neu)) {
             exp[dim] = { ...area, ebenen: [], _neu: true };
         }
-        const r = await shrinkImage(new Blob([f.bytes], { type: 'image/png' }));
-        ebenenBilder.set(`${dim}|${f.layer.datei}`, r.data);
-        await MapStore.set(ebeneKey(dim, f.layer.datei), r.data);
         exp[dim].ebenen = [...exp[dim].ebenen.filter(e => e.datei !== f.layer.datei), f.layer];
-        n++;
+    }
+    // Bilder verkleinern – drei gleichzeitig (große Exporte: Dutzende Bilder mit 8000 × 8000 Pixeln)
+    const queue = [...bilder];
+    const worker = async () => {
+        for (let f; (f = queue.shift());) {
+            const dim = f.meta.dimension || 'minecraft:overworld';
+            const r = await shrinkImage(new Blob([f.bytes], { type: 'image/png' }), !!f.layer.transparent);
+            ebenenBilder.set(`${dim}|${f.layer.datei}`, r.data);
+            await MapStore.set(ebeneKey(dim, f.layer.datei), r.data);
+            n++;
+            if (bilder.length > 3 && (n % 5 === 0 || n === bilder.length)) toast(tr`Karte wird geladen … ${n} von ${bilder.length}`);
+        }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+    // Höhenkarten unverändert ablegen und zuordnen: Gelände an die Dimension, Boden an die Schicht mit gleicher Höhe
+    for (const f of karten) {
+        const m = f.meta, d = exp[m.dimension || 'minecraft:overworld'];
+        if (!d || d.x1 !== +m.x1 || d.z1 !== +m.z1 || d.x2 !== +m.x2 || d.z2 !== +m.z2) continue;
+        const dim = m.dimension || 'minecraft:overworld';
+        const url = await bytesToDataUrl(f.bytes);
+        ebenenBilder.set(`${dim}|${f.layer.datei}`, url);
+        await MapStore.set(ebeneKey(dim, f.layer.datei), url);
+        if (isHoehe(f)) { d.hoehe = f.layer.datei; continue; }
+        const lo = Math.min(+m.y_oben, +m.y_unten), hi = Math.max(+m.y_oben, +m.y_unten);
+        const e = d.ebenen.find(x => (info?.ebenen || []).some(i => i.datei === x.datei && i.boden === f.layer.datei))
+            || d.ebenen.find(x => x.ebene === 'schicht' && x.y_unten === lo && x.y_oben === hi);
+        if (e) e.boden = f.layer.datei;
     }
     for (const d of Object.values(exp)) {
         delete d._neu;
@@ -241,7 +351,8 @@ async function importKarte(files) {
 function kartenExportForFile() {
     const out = {};
     for (const [dim, d] of Object.entries(state.welt.kartenExport || {})) {
-        out[dim] = { ...d, ebenen: d.ebenen.map(e => ({ ...e, bild: ebenenBilder.get(`${dim}|${e.datei}`) || undefined })) };
+        const bild = datei => (datei && ebenenBilder.get(`${dim}|${datei}`)) || undefined;
+        out[dim] = { ...d, hoeheBild: bild(d.hoehe), ebenen: d.ebenen.map(e => ({ ...e, bild: bild(e.datei), bodenBild: bild(e.boden) })) };
     }
     return out;
 }
@@ -249,9 +360,12 @@ function kartenExportFromFile(src) {
     const out = {};
     for (const [dim, d] of Object.entries(src && typeof src === 'object' && !Array.isArray(src) ? src : {})) {
         if (!d || !Number.isFinite(+d.x1) || !Array.isArray(d.ebenen)) continue;
-        out[dim] = { x1: +d.x1, z1: +d.z1, x2: +d.x2, z2: +d.z2, ppb: +d.ppb || 1, ebenen: d.ebenen.map(e => {
-            const { bild, ...rest } = e;
-            if (bild) { ebenenBilder.set(`${dim}|${e.datei}`, bild); MapStore.set(ebeneKey(dim, e.datei), bild); }
+        const merke = (datei, bild) => { if (datei && bild) { ebenenBilder.set(`${dim}|${datei}`, bild); MapStore.set(ebeneKey(dim, datei), bild); } };
+        merke(d.hoehe, d.hoeheBild);
+        out[dim] = { x1: +d.x1, z1: +d.z1, x2: +d.x2, z2: +d.z2, ppb: +d.ppb || 1, ...(d.hoehe ? { hoehe: String(d.hoehe) } : {}), ebenen: d.ebenen.map(e => {
+            const { bild, bodenBild, ...rest } = e;
+            merke(e.datei, bild);
+            merke(e.boden, bodenBild);
             return rest;
         }) };
     }
@@ -261,9 +375,9 @@ function kartenExportFromFile(src) {
 /* ---------- Laden ---------- */
 async function initWorldMap() {
     karteBild = await MapStore.get('karte');
-    for (const [dim, d] of Object.entries(state.welt.kartenExport || {})) for (const e of d.ebenen) {
-        const key = `${dim}|${e.datei}`;
-        if (!ebenenBilder.has(key)) { const url = await MapStore.get(ebeneKey(dim, e.datei)); if (url) ebenenBilder.set(key, url); }
+    for (const [dim, d] of Object.entries(state.welt.kartenExport || {})) for (const datei of exportDateien(d)) {
+        const key = `${dim}|${datei}`;
+        if (!ebenenBilder.has(key)) { const url = await MapStore.get(ebeneKey(dim, datei)); if (url) ebenenBilder.set(key, url); }
     }
     if (currentView() === 'map') renderMapView();
 }

@@ -100,7 +100,8 @@ Ein eigener Bereich zum grafischen Planen, mit Werkzeugen wie in einem Zeichenpr
 - Andere Kartenbilder (z. B. aus Xaero's World Map) über zwei Punkte einpassen; ohne Bild ein Koordinatengitter
 - **Karten-Export des Panels** (ZIP mit Oberfläche und Schichten): Bilder liegen dank ihrer Koordinaten sofort richtig;
   ein **langer Höhen-Regler** neben der Karte geht Schicht für Schicht nach unten, Loot-Stellen und Bereiche wahlweise nur
-  in dieser Höhe oder immer alle
+  in dieser Höhe oder immer alle. Mit den Höhenkarten des Exports ist in jeder Schicht hell, was unter freiem Himmel
+  liegt, und dunkel, was unter Blöcken liegt (Räume in Häusern, Höhlen, Fels)
 - **Auswahl nach Regel**: z. B. alle Regale, die beim Scan leer waren, nur in einer Höhe oder im sichtbaren Ausschnitt
 
 Notizen, Zonen und Wege werden im Projekt gespeichert, kommen aber nicht ins Datapack.

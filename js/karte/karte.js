@@ -225,7 +225,7 @@ function mapImageBox(fit) {
             h('button', { class: 'btn btn-small', onclick: pickMapImage }, exp || karteBild ? tr('Andere Karte …') : tr('Karte laden …')),
             exp ? h('button', { class: 'btn btn-small btn-ghost', onclick: async () => {
                 if (!confirm(tr('Karten-Export dieser Dimension entfernen? Loot-Stellen, Gebiete und Plattformen bleiben erhalten.'))) return;
-                for (const e of exp.ebenen) { ebenenBilder.delete(`${mapUI.dim}|${e.datei}`); await MapStore.del(ebeneKey(mapUI.dim, e.datei)); }
+                for (const datei of exportDateien(exp)) { ebenenBilder.delete(`${mapUI.dim}|${datei}`); await MapStore.del(ebeneKey(mapUI.dim, datei)); }
                 delete state.welt.kartenExport[mapUI.dim]; mapUI.stufe = 0; saveState(); renderMapView();
             } }, tr('Export entfernen')) : null,
             !exp && karteBild && mapUI.dim === 'minecraft:overworld' ? h('button', { class: 'btn btn-small', onclick: () => { mapUI.fitStep = 1; mapUI.fitPx = null; mapUI.vb = null; renderMapView(); } }, tr('Neu einpassen')) : null,
@@ -236,7 +236,7 @@ function mapImageBox(fit) {
         h('div', { class: 'hint', style: 'margin-top:6px' }, exp
             ? tr`Karten-Export: X ${exp.x1} … ${exp.x2}, Z ${exp.z1} … ${exp.z2}, ${schichten} Schichten` + (exp.ebenen.some(e => e.ebene === 'oberflaeche') ? tr(' und Oberfläche') : '')
             : karteBild ? (fit ? tr('Eingepasst – gilt für die Oberwelt.') : tr('Noch nicht eingepasst.'))
-            : tr('Lade den Karten-Export des Panels (ZIP mit allen Schichten) oder ein anderes Bild deiner Welt – das wird dann über zwei Punkte eingepasst.')));
+            : tr('Lade den Karten-Export des Panels (die ZIP oder alle Dateien des entpackten Ordners) oder ein anderes Bild deiner Welt – das wird dann über zwei Punkte eingepasst.')));
 }
 
 // Mitte: Werkzeuge, Optionen, Karte
@@ -273,10 +273,12 @@ function heightRail() {
     const cur = Math.max(0, Math.min(st.length - 1, mapUI.stufe | 0));
     mapUI.stufe = cur;
     const exp = (state.welt.kartenExport || {})[mapUI.dim];
-    const steps = h('div', { class: 'rail-steps' }, st.map((x, i) => h('div', {
+    // viele dünne Schichten (z. B. 4 Blöcke): nur jede k-te beschriften, damit der Regler neben die Karte passt
+    const k = Math.max(1, Math.ceil(st.length / 24));
+    const steps = h('div', { class: 'rail-steps' + (st.length > 24 ? ' dicht' : '') }, st.map((x, i) => h('div', {
         class: 'rail-step' + (i === cur ? ' on' : '') + (exp && !x.datei ? ' ohne-bild' : '') + (i === 0 ? ' top' : ''),
         title: i === 0 ? tr('Oberfläche||Karte') : `Y ${x.y_oben} … ${x.y_unten}`
-    }, h('span', null, i === 0 ? tr('Oben') : x.y_oben))));
+    }, i === 0 || i === cur || (i % k === 0 && Math.abs(i - cur) > 1) ? h('span', null, i === 0 ? tr('Oben') : x.y_oben) : null)));
     const pick = ev => {
         const r = steps.getBoundingClientRect();
         setStufe(Math.floor((ev.clientY - r.top) / r.height * st.length));
@@ -548,7 +550,16 @@ function drawMap() {
         const obenBild = oben ? ebenenBilder.get(`${mapUI.dim}|${oben.datei}`) : null;
         const expImg = href => svg('image', { href, x: exp.x1, y: exp.z1, width: exp.x2 - exp.x1, height: exp.z2 - exp.z1, preserveAspectRatio: 'none', opacity: mapUI.bildDeckkraft / 100, style: 'image-rendering:pixelated' });
         let hatBild = false;
-        if (L.bild && expBild && obenBild) {
+        const stE = exp && st.datei ? exp.ebenen.find(e => e.datei === st.datei) : null;
+        if (L.bild && expBild && stE?.transparent) {
+            // neuer Export: Schicht ist über dem Gelände schon durchsichtig – darunter die Oberfläche (freier Himmel, hell),
+            // darüber die Abdunkelung aus den Höhenkarten (alles unter Blöcken dunkel)
+            if (obenBild) root.append(expImg(obenBild));
+            root.append(expImg(expBild));
+            const schatten = schichtSchatten(mapUI.dim, stE, drawMapSoon);
+            if (schatten) root.append(expImg(schatten));
+            hatBild = true;
+        } else if (L.bild && expBild && obenBild) {
             root.append(expImg(obenBild),
                 svg('rect', { x: exp.x1, y: exp.z1, width: exp.x2 - exp.x1, height: exp.z2 - exp.z1, class: 'map-abdunkeln', opacity: 0.35 * mapUI.bildDeckkraft / 100 }));
             const frei = schichtDurchsichtig(mapUI.dim, st.datei, expBild, drawMapSoon);

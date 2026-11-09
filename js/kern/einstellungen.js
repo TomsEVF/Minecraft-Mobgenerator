@@ -76,7 +76,7 @@ function openSettings(section = 'projekt') {
                 infoBtn(HELP_DP.csv, tr('CSV-Import'))),
                 tr('Aus dem Minecraft Server Panel oder aus tools/lootscan.py. Danach geht es im Zusammenbau weiter.')),
             row(tr('Karte'), h('button', { class: 'btn', onclick: () => { m.close(); pickMapImage(); } }, karteBild || Object.keys(state.welt.kartenExport || {}).length ? tr('Andere Karte …') : tr('Karte laden …')),
-                tr('Den Karten-Export des Panels (ZIP mit allen Schichten) – oder ein anderes Bild deiner Welt, das du danach über zwei Punkte einpasst.')),
+                tr('Den Karten-Export des Panels (die ZIP oder alle Dateien des entpackten Ordners) – oder ein anderes Bild deiner Welt, das du danach über zwei Punkte einpasst.')),
             row(tr('Mob-Vorlage'), borrow('#mob-load'), tr('Ein gespeicherter Mob (.mob.json) wird als neue Vorlage hinzugefügt.')),
             borrow('#mob-file')),
         sec('oberflaeche', tr('Oberfläche'),

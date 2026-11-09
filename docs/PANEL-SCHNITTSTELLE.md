@@ -209,7 +209,9 @@ Projektdatei eingebettet; die Höhenkarten bleiben unverändert.
 In einer Schicht liegt darunter die Oberfläche: Wo die Schicht durchsichtig ist (über dem
 Gelände), sieht man sie. Aus den Höhenkarten entsteht je Schicht eine Abdunkelung: Boden unter
 dem Gelände (Boden-Y kleiner als Gelände-Y, also etwas darüber), Fels und Höhlenluft werden
-dunkel, alles unter freiem Himmel bleibt hell. Alte Exporte ohne `transparent`: Pixel „kein
+dunkel, alles unter freiem Himmel bleibt hell. Wo die Schicht nur Höhlenluft hat (Blau `128`),
+schaut die Karte je Block nach unten durch und zeigt die nächste tiefere Schicht mit Boden oder
+Fels. Alte Exporte ohne `transparent`: Pixel „kein
 Boden“ (14, 14, 20) werden durchsichtig, die Oberfläche darunter leicht abgedunkelt.
 Wahlweise zeigt die Karte Loot-Stellen und Bereiche nur in der gewählten Schicht. Ein Bild ohne
 `minecraft-bounds` wird wie bisher über zwei Punkte eingepasst.

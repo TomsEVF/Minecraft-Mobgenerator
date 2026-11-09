@@ -555,7 +555,8 @@ function drawMap() {
             // neuer Export: Schicht ist über dem Gelände schon durchsichtig – darunter die Oberfläche (freier Himmel, hell),
             // darüber die Abdunkelung aus den Höhenkarten (alles unter Blöcken dunkel)
             if (obenBild) root.append(expImg(obenBild));
-            root.append(expImg(expBild));
+            // Höhlenluft: Blöcke der tieferen Schichten zeigen (sobald zusammengesetzt, bis dahin das Original)
+            root.append(expImg(schichtDurchblick(mapUI.dim, stE, drawMapSoon) || expBild));
             const schatten = schichtSchatten(mapUI.dim, stE, drawMapSoon);
             if (schatten) root.append(expImg(schatten));
             hatBild = true;

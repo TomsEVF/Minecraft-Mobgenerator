@@ -267,7 +267,7 @@ Regale, Töpfe, Öfen, Braustände, Lagerfeuer, Lesepulte, Plattenspieler, Item-
 
     hoehe: tr`Der **Höhen-Regler** neben der Karte schneidet die Welt in Schichten – oben die Oberfläche, darunter die Schichten aus dem Karten-Export des Panels (ohne Export Stufen zu je 32 Blöcken). Klicken, ziehen, Mausrad oder Bild auf/ab.
 
-In einer Schicht ist alles **hell**, was unter freiem Himmel liegt – Wiesen, Wege, Plätze; wo die Schicht über dem Gelände liegt, scheint die Oberfläche durch. **Dunkel** ist alles unter Blöcken: Räume in Häusern, Höhlen, Keller und massiver Fels. Dafür braucht es die Höhenkarten aus dem Karten-Export; bei älteren Exporten ohne sie ist nur die durchscheinende Oberfläche etwas dunkler.
+In einer Schicht ist alles **hell**, was unter freiem Himmel liegt – Wiesen, Wege, Plätze; wo die Schicht über dem Gelände liegt, scheint die Oberfläche durch. **Dunkel** ist alles unter Blöcken: Räume in Häusern, Höhlen, Keller und massiver Fels. Wo die Schicht unter Blöcken nur Luft hat (Höhle, Schlucht, unter einem Dach), siehst du den Boden der tieferen Schichten. Dafür braucht es die Höhenkarten aus dem Karten-Export; bei älteren Exporten ohne sie ist nur die durchscheinende Oberfläche etwas dunkler.
 
 • **nur in dieser Höhe** (⇕): Loot-Stellen, Spawnpunkte und Startplattformen erscheinen nur, wenn ihr Y in der Schicht liegt; Spawn-Gebiete, wenn ihr Auslöse-Bereich hineinreicht. An der Oberfläche siehst du alles.
 • **immer alle** (∞): Der Regler wechselt nur das Bild.`,

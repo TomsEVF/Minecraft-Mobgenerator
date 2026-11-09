@@ -183,6 +183,75 @@ function pixelDaten(img) {
     g.drawImage(img, 0, 0);
     return g.getImageData(0, 0, c.width, c.height);
 }
+/* Höhlenluft (Boden-Karte Blau 128: Luft ohne Boden, unter dem Gelände) zeigt sonst nur Schwarz. Stattdessen
+ * schaut die Karte nach unten durch: je Block die nächste tiefere Schicht, die dort Boden oder Fels hat, und
+ * übernimmt deren Pixel. Je Schicht einmal zusammengesetzt und als Blob-URL gemerkt. */
+const durchblickCache = new Map();   // „<dim>|<datei>“ → { src, url }
+function schichtDurchblick(dim, e, fertig) {
+    const d = (state.welt.kartenExport || {})[dim];
+    const src = ebenenBilder.get(`${dim}|${e.datei}`);
+    if (!d || !src || !e.boden || !ebenenBilder.get(`${dim}|${e.boden}`)) return null;
+    const key = `${dim}|${e.datei}`;
+    const alt = durchblickCache.get(key);
+    if (alt && alt.src === src) return alt.url;   // null: rechnet noch oder nichts zu tun (dann bleibt das Original)
+    if (alt?.url) URL.revokeObjectURL(alt.url);
+    const eintrag = { src, url: null };
+    durchblickCache.set(key, eintrag);
+    (async () => {
+        const schichten = d.ebenen.filter(x => x.ebene === 'schicht');
+        const tiefer = schichten.slice(schichten.findIndex(x => x.datei === e.datei));
+        const boden = await pixelDaten(await ladeBild(ebenenBilder.get(`${dim}|${e.boden}`)));
+        const bw = boden.width, bh = boden.height, n = bw * bh;
+        // je Block die Schicht, aus der das Pixel kommt (0 = diese Schicht)
+        const quelle = new Uint8Array(n);
+        let offen = [];
+        for (let k = 0; k < n; k++) if (boden.data[k * 4 + 2] === 128) offen.push(k);
+        if (!offen.length) return;
+        for (let t = 1; t < tiefer.length && offen.length && t < 255; t++) {
+            const bsrc = tiefer[t].boden && ebenenBilder.get(`${dim}|${tiefer[t].boden}`);
+            if (!bsrc || !ebenenBilder.get(`${dim}|${tiefer[t].datei}`)) break;
+            const b = await pixelDaten(await ladeBild(bsrc));
+            if (b.width !== bw || b.height !== bh) break;
+            const weiter = [];
+            for (const k of offen) {
+                const art = b.data[k * 4 + 2];
+                if (art === 128) weiter.push(k);              // auch hier nur Luft: noch tiefer schauen
+                else if (art === 255 || art === 64) quelle[k] = t;   // Boden oder Fels gefunden
+            }
+            offen = weiter;
+        }
+        const benutzt = [...new Set(quelle)].filter(t => t > 0);
+        if (!benutzt.length) return;
+        const img = await ladeBild(src);
+        const W = img.naturalWidth, H = img.naturalHeight;
+        const c = document.createElement('canvas'); c.width = W; c.height = H;
+        const g = c.getContext('2d');
+        g.drawImage(img, 0, 0);
+        const tmp = document.createElement('canvas'); tmp.width = W; tmp.height = H;
+        const tg = tmp.getContext('2d');
+        const maske = document.createElement('canvas'); maske.width = bw; maske.height = bh;
+        const mg = maske.getContext('2d');
+        for (const t of benutzt) {
+            const md = mg.createImageData(bw, bh);
+            for (let k = 0; k < n; k++) if (quelle[k] === t) md.data[k * 4 + 3] = 255;
+            mg.putImageData(md, 0, 0);
+            tg.globalCompositeOperation = 'source-over';
+            tg.clearRect(0, 0, W, H);
+            tg.drawImage(await ladeBild(ebenenBilder.get(`${dim}|${tiefer[t].datei}`)), 0, 0, W, H);
+            tg.globalCompositeOperation = 'destination-in';
+            tg.imageSmoothingEnabled = false;
+            tg.drawImage(maske, 0, 0, W, H);
+            g.drawImage(tmp, 0, 0);
+        }
+        c.toBlob(blob => {
+            if (durchblickCache.get(key) !== eintrag || !blob) return;
+            eintrag.url = URL.createObjectURL(blob);
+            fertig();
+        }, 'image/webp', 0.9);
+    })().catch(() => {});
+    return null;
+}
+
 function schichtSchatten(dim, e, fertig) {
     const d = (state.welt.kartenExport || {})[dim];
     const bodenSrc = e.boden && ebenenBilder.get(`${dim}|${e.boden}`);

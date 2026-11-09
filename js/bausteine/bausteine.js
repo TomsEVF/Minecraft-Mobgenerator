@@ -9,6 +9,8 @@
  * ===================================================================== */
 
 const blkChanged = debounce(() => { saveState(); renderBlockOutput(); renderBlockList(); }, 150);
+// Die Editoren für Spielmodus, Runde, Kit, Regeln und Sieg nutzen auch die Spiel-Einstellungen (zusammenbau/spiel.js) – mit eigenem „geändert“
+let blockCh = null;
 const curBlock = () => blockById(state.currentBlock) || state.bausteine[0];
 
 function renderBlocks() {
@@ -59,10 +61,10 @@ function renderBlockList() {
 
 function removeBlock(b) {
     const uses = (state.ablauf || []).filter(a => a.aktion === 'baustein' && a.baustein === b.id).length;
-    const refs = (state.bausteine || []).filter(x => x.typ === 'sieg' && x.plattformen === b.id).map(x => x.name);
+    const refs = state.spiel?.sieg?.plattformen === b.id;
     let msg = tr`Baustein „${b.name}“ löschen?`;
     if (uses) msg += '\n\n' + tr`Er steht ${uses}× im Ablauf – diese Einträge werden entfernt.`;
-    if (refs.length) msg += '\n\n' + tr`Die Siegbedingung „${refs.join(', ')}“ nutzt ihn für den Respawn.`;
+    if (refs) msg += '\n\n' + tr('Die Siegbedingung (Spiel-Einstellungen) nutzt ihn für den Respawn.');
     if (!confirm(msg)) return;
     state.bausteine = state.bausteine.filter(x => x !== b);
     state.ablauf = state.ablauf.filter(a => !(a.aktion === 'baustein' && a.baustein === b.id));
@@ -79,7 +81,7 @@ function renderBlockEditor() {
     }
     const b = curBlock();
     if (!b) {
-        el.replaceChildren(explain(tr('Bausteine sind die Teile einer Runde, die weder Loot noch Mob sind: Teams, Kit, Startplattformen, Countdown, Weltgrenze, Nachrichten, Spielregeln, Effekte und die Siegbedingung. Leg links einen an und zieh ihn im Zusammenbau in den Ablauf.')));
+        el.replaceChildren(explain(tr('Bausteine sind Dinge, die zu einem Zeitpunkt der Runde passieren: Startplattformen, Countdown, Weltgrenze, Nachrichten und Effekte. Leg links einen an und zieh ihn im Zusammenbau in den Ablauf. Was für die ganze Runde gilt (Teams, Kit, Regeln, Sieg …), steht im Zusammenbau unter „Spiel-Einstellungen“.')));
         return;
     }
     const t = BLOCK_BY_TYP.get(b.typ);
@@ -95,7 +97,7 @@ function renderBlockEditor() {
                     const old = b.id;
                     b.id = uniqueId(state.bausteine, ev.target.value || b.name, b);
                     state.ablauf.forEach(a => { if (a.baustein === old) a.baustein = b.id; });
-                    state.bausteine.forEach(x => { if (x.plattformen === old) x.plattformen = b.id; });
+                    if (state.spiel?.sieg?.plattformen === old) state.spiel.sieg.plattformen = b.id;
                     state.currentBlock = b.id;
                     redraw();
                 } }), `/function ${dpNamespace()}:bausteine/${b.id}`)),
@@ -109,7 +111,7 @@ const effectOptions = () => regOptions('mob_effect').map(([id, l]) => [id, l]).s
 
 const BLOCK_EDITORS = {
     modus(b, redraw) {
-        const ch = blkChanged;
+        const ch = blockCh || blkChanged;
         return h('div', null,
             field(tr('Spielmodus'), seg(b, 'modus', [['ffa', tr('Jeder gegen jeden')], ['teams', tr('Teams')]], { ch, after: redraw })),
             b.modus === 'teams' ? h('div', null,
@@ -136,7 +138,7 @@ const BLOCK_EDITORS = {
     },
 
     runde(b, redraw) {
-        const ch = blkChanged;
+        const ch = blockCh || blkChanged;
         return h('div', null,
             field(tr('Rundenmodus'), seg(b, 'modus', [['einzeln', tr('Einzelne Runde')], ['serie', tr('Serie')]], { ch, after: redraw })),
             b.modus === 'serie' ? h('div', null,
@@ -154,10 +156,10 @@ const BLOCK_EDITORS = {
     },
 
     kit(b, redraw) {
-        const ch = blkChanged;
+        const ch = blockCh || blkChanged;
         return h('div', null,
             h('div', { class: 'row', style: 'flex-wrap:wrap;gap:14px' },
-                field(tr('Für'), selectInput(b, 'fuer', teamOptions(), { ch, style: 'width:auto' }), allTeams().length ? tr('Pro Team ein eigenes Kit: Baustein duplizieren und Team wählen') : null),
+                field(tr('Für'), selectInput(b, 'fuer', teamOptions(), { ch, style: 'width:auto' }), allTeams().length ? tr('Pro Team ein eigenes Kit: mit „+ Kit“ ein weiteres anlegen und Team wählen') : null),
                 h('div', { class: 'field gen-bool' }, checkInput(b, 'leeren', tr('Inventar vorher leeren'), { ch })),
                 h('div', { class: 'field gen-bool' }, checkInput(b, 'beiRespawn', tr('Auch nach jedem Respawn geben'), { ch, help: HELP_DP.kitRespawn }))),
             h('div', { class: 'section-label' }, tr('Items')),
@@ -178,7 +180,7 @@ const BLOCK_EDITORS = {
     },
 
     plattformen(b, redraw) {
-        const ch = blkChanged;
+        const ch = blockCh || blkChanged;
         const paste = h('textarea', { rows: 3, spellcheck: 'false', placeholder: tr('Je Zeile „x y z“, z. B.\n120 64 -45\n124 64 -40') });
         const teams = allTeams();
         return h('div', null,
@@ -206,7 +208,7 @@ const BLOCK_EDITORS = {
     },
 
     countdown(b, redraw) {
-        const ch = blkChanged;
+        const ch = blockCh || blkChanged;
         return h('div', null,
             h('div', { class: 'row', style: 'flex-wrap:wrap;gap:14px' },
                 field(tr('Sekunden'), numInput(b, 'sekunden', { min: 1, max: 600, step: 1, width: 80, ch })),
@@ -220,7 +222,7 @@ const BLOCK_EDITORS = {
     },
 
     weltgrenze(b, redraw) {
-        const ch = blkChanged;
+        const ch = blockCh || blkChanged;
         return h('div', null,
             h('div', { class: 'row', style: 'flex-wrap:wrap;gap:14px' },
                 field(tr('Mitte (X, Z)'), h('div', { class: 'range-input' }, numInput(b.mitte, 'x', { step: 1, width: 90, ch }), numInput(b.mitte, 'z', { step: 1, width: 90, ch }))),
@@ -242,7 +244,7 @@ const BLOCK_EDITORS = {
     },
 
     nachricht(b, redraw) {
-        const ch = blkChanged;
+        const ch = blockCh || blkChanged;
         return h('div', null,
             field(tr('Anzeige'), seg(b, 'art', [['titel', tr('Titel')], ['chat', tr('Chat')], ['actionbar', tr('Actionbar')]], { ch, after: redraw })),
             field(b.art === 'titel' ? tr('Titel') : tr('Text'), bilingual(b.titel, { ch })),
@@ -257,7 +259,7 @@ const BLOCK_EDITORS = {
     },
 
     regeln(b, redraw) {
-        const ch = blkChanged;
+        const ch = blockCh || blkChanged;
         return h('div', null,
             h('div', { class: 'rules-grid' }, Object.entries(GAMERULES).map(([key, r]) => h('div', { class: 'rule-row' },
                 h('span', null, r.label, r.ab && !vAtLeast(r.ab) ? h('small', { class: 'muted' }, tr` (erst ab ${r.ab})`) : null),
@@ -273,7 +275,7 @@ const BLOCK_EDITORS = {
     },
 
     effekte(b, redraw) {
-        const ch = blkChanged;
+        const ch = blockCh || blkChanged;
         const gebiete = state.welt.gebiete || [];
         return h('div', null,
             h('div', { class: 'row', style: 'flex-wrap:wrap;gap:14px' },
@@ -289,7 +291,7 @@ const BLOCK_EDITORS = {
     },
 
     sieg(b, redraw) {
-        const ch = blkChanged;
+        const ch = blockCh || blkChanged;
         const plats = state.bausteine.filter(x => x.typ === 'plattformen');
         return h('div', null,
             field(tr('Wer gewinnt?'), seg(b, 'art', [['spieler', tr('Letzter Spieler')], ['team', tr('Letztes Team')]], { ch, after: redraw })),
@@ -301,12 +303,12 @@ const BLOCK_EDITORS = {
             field(tr('Wer während der Runde dazukommt'), seg(b, 'nachzuegler', [['zuschauer', tr('schaut zu')], ['mitspielen', tr('spielt mit (Team, Plattform, Kit)')]], { ch })),
             field(tr('Ansage ({sieger} = Name)'), bilingual(b.ansage, { ch })),
             field(tr('Danach'), h('div', { class: 'range-input' }, numInput(b, 'feiern', { min: 1, step: 1, width: 70, ch }), h('span', null, tr('Sekunden feiern, dann Runde beenden (bei einer Serie: nächste Runde)')))),
-            h('div', { class: 'hint' }, tr('Die Prüfung beginnt, wenn der Baustein im Ablauf aufgerufen wird – zum Beispiel nach dem Countdown. Sie braucht mindestens zwei Spieler bzw. Teams.')));
+            h('div', { class: 'hint' }, tr('Die Prüfung läuft ab Rundenstart. Sie braucht mindestens zwei Spieler bzw. Teams.')));
     }
 };
 
 function effectRows(list, redraw) {
-    const ch = blkChanged;
+    const ch = blockCh || blkChanged;
     return h('div', null,
         list.map((e, i) => h('div', { class: 'list-row' },
             selectInput(e, 'id', effectOptions(), { ch, style: 'width:auto;min-width:180px' }),

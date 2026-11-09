@@ -1398,3 +1398,9 @@ kbd { font: 11px var(--mono); padding: 1px 6px; border: 1px solid var(--line-2);
 .gen-preview { display: flex; flex-direction: column; gap: 4px; max-height: 220px; overflow: auto; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--bg-2); font-size: 12px; }
 .gen-row { display: flex; gap: 10px; }
 .gen-row b { flex: none; width: 70px; }
+
+/* ---------- Spiel-Einstellungen (zusammenbau/spiel.js) ---------- */
+.spiel-box { margin-bottom: 8px; }
+.spiel-box > summary { display: flex; align-items: center; gap: 8px; }
+.spiel-box > summary .badge { margin-left: auto; }
+.spiel-body { padding-top: 10px; }

@@ -347,7 +347,10 @@ RULES = {  # Schlüssel im Projekt → (Name bis 1.21.10, Name ab 1.21.11)
     'mobSpawn': ('doMobSpawning', 'spawn_mobs'), 'zeit': ('doDaylightCycle', 'advance_time'), 'wetter': ('doWeatherCycle', 'advance_weather'),
     'inventar': ('keepInventory', 'keep_inventory'), 'regen': ('naturalRegeneration', 'natural_health_regeneration'),
     'sofortRespawn': ('doImmediateRespawn', 'immediate_respawn'), 'griefing': ('mobGriefing', 'mob_griefing'), 'fallschaden': ('fallDamage', 'fall_damage'),
+    'phantome': ('doInsomnia', 'spawn_phantoms'), 'tnt': ('tntExplodes', 'tnt_explodes'), 'mobBeute': ('doMobLoot', 'mob_drops'),
 }
+# Regeln, deren Wert bis 1.21.10 andersherum gemeint war
+RULES_UMGEKEHRT = {'raids': ('disableRaids', 'raids')}
 
 
 def rule_value(srv, name):
@@ -366,20 +369,54 @@ def new_names(srv):
 
 
 def scenario_bausteine(srv, rep, files, project):
-    """Bausteine im Ablauf bei t = 0 und nach dem Countdown prüfen, danach stop: alles wie vorher?"""
-    if not project or not project.get('bausteine'):
+    """Spiel-Einstellungen und Bausteine im Ablauf bei t = 0 und nach dem Countdown prüfen, danach stop: alles wie vorher?"""
+    if not project or not (project.get('bausteine') or project.get('spiel')):
         return
     ns = project['datapack']['namespace']
+    spiel = project.get('spiel') or {}
     blocks = {b['id']: b for b in project['bausteine']}
     at0 = [blocks.get(a['baustein']) for a in project.get('ablauf', []) if a['aktion'] == 'baustein' and a['wann'] == 'zeit' and int(float(a['bei'] or 0)) == 0]
     at0 = [b for b in at0 if b]
     neu = new_names(srv)
-    before = {k: rule_value(srv, v[1] if neu else v[0]) for k, v in RULES.items()}
+    before = {k: rule_value(srv, v[1] if neu else v[0]) for k, v in {**RULES, **RULES_UMGEKEHRT}.items()}
+    diff_before = srv.cmd('difficulty')
     srv.cmd('worldborder set 1000')
     srv.cmd('forceload remove all')
     srv.cmd(f'function {ns}:start')
     wait_for(lambda: score(srv, '#laeuft', ns) == 2, 10)
     time.sleep(1)
+    regeln = spiel.get('regeln') or {}
+    if regeln.get('an'):
+        for k, v in regeln.get('werte', {}).items():
+            if v not in ('an', 'aus'):
+                continue
+            if k in RULES:
+                got = rule_value(srv, RULES[k][1] if neu else RULES[k][0])
+                rep.check(got == ('true' if v == 'an' else 'false'), f'Spielregel {k} = {v}', got)
+            if k in RULES_UMGEKEHRT:
+                got = rule_value(srv, RULES_UMGEKEHRT[k][1] if neu else RULES_UMGEKEHRT[k][0])
+                want = (v == 'an') if neu else (v != 'an')
+                rep.check(got == ('true' if want else 'false'), f'Spielregel {k} = {v} (Name je Version)', got)
+        if regeln.get('schwierigkeit'):
+            r = srv.cmd('difficulty')
+            rep.check(regeln['schwierigkeit'] in r.lower(), f'Schwierigkeit {regeln["schwierigkeit"]}', r)
+    modus = spiel.get('modus') or {}
+    if modus.get('modus') == 'teams':
+        for t in modus['teams']:
+            r = srv.cmd(f'team list {ns}.{t["id"]}')
+            rep.check('Unknown' not in r and 'Unbekannt' not in r, f'Team {t["id"]} angelegt', r)
+    if (spiel.get('sieg') or {}).get('an'):
+        rep.check(score(srv, '#sieg_aktiv', ns) == 1, 'Siegprüfung ab Rundenstart eingeschaltet')
+    if (spiel.get('schutzzeit') or {}).get('an') and 'Unknown' not in srv.cmd('gamerule pvp') and 'Incorrect' not in srv.cmd('gamerule pvp'):
+        rep.check(rule_value(srv, 'pvp') == 'false', 'Schutzzeit: PvP aus', rule_value(srv, 'pvp'))
+    zl = spiel.get('zeitlimit') or {}
+    if zl.get('an') and (spiel.get('anzeige') or {}).get('bossbarZeit'):
+        r = srv.cmd(f'bossbar get {ns}:zeit max')
+        rep.check(str(int(float(zl['minuten']) * 60)) in r, 'Zeitlimit: Bossbar mit Restzeit', r)
+    anz = spiel.get('anzeige') or {}
+    if anz.get('seitenleiste'):
+        r = srv.cmd('scoreboard objectives list')
+        rep.check(ns in r, 'Anzeige: Scoreboard angelegt', r)
     for b in at0:
         if b['typ'] == 'regeln':
             for k, v in b['werte'].items():
@@ -413,10 +450,18 @@ def scenario_bausteine(srv, rep, files, project):
                 rep.check(score(srv, '#sieg_aktiv', ns) == 1, 'Siegprüfung eingeschaltet')
     srv.cmd(f'function {ns}:stop')
     time.sleep(1)
-    after = {k: rule_value(srv, v[1] if neu else v[0]) for k, v in RULES.items()}
-    regeln = [b for b in project['bausteine'] if b['typ'] == 'regeln' and b.get('zuruecksetzen')]
-    if regeln:
+    after = {k: rule_value(srv, v[1] if neu else v[0]) for k, v in {**RULES, **RULES_UMGEKEHRT}.items()}
+    if (regeln.get('an') and regeln.get('zuruecksetzen')) or any(b['typ'] == 'regeln' and b.get('zuruecksetzen') for b in project['bausteine']):
         rep.check(after == before, 'Spielregeln nach stop wie vorher', f'vorher {before} nachher {after}')
+        if regeln.get('schwierigkeit'):
+            rep.check(srv.cmd('difficulty') == diff_before, 'Schwierigkeit nach stop wie vorher', srv.cmd('difficulty'))
+    if zl.get('an') and anz.get('bossbarZeit'):
+        r = srv.cmd('bossbar list')
+        rep.check('Restzeit' not in r and 'Time left' not in r, 'Restzeit-Bossbar nach stop entfernt', r)
+    if modus.get('modus') == 'teams':
+        for t in modus['teams']:
+            r = srv.cmd(f'team list {ns}.{t["id"]}')
+            rep.check('Unknown' in r or 'Unbekannt' in r, f'Team {t["id"]} nach stop entfernt', r)
     for b in project['bausteine']:
         if b['typ'] == 'weltgrenze' and b.get('nachher') == 'vorher':
             rep.check(abs((border_size(srv) or 0) - 1000) < 1, 'Weltgrenze nach stop wie vorher (1000)', str(border_size(srv)))

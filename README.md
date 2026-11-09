@@ -6,7 +6,7 @@ reines Vanilla, ohne Mods oder Plugins.
 
 - **Loot-Tables**: eigene Beute für Truhen, Regale, Töpfe, Mobs, Blöcke, Angeln … grafisch bauen
 - **Mobs**: eigene Mobs als Vorlagen (mit Varianten wie „stark“ oder „Boss“) – auch als `/summon`, Spawn-Ei, Spawner oder `.mcfunction`
-- **Bausteine**: Teams, Rundenmodus, Kit, Startplattformen, Countdown, Weltgrenze, Nachrichten, Spielregeln, Effekte, Siegbedingung
+- **Bausteine**: was zu einem Zeitpunkt passiert – Startplattformen, Countdown, Weltgrenze, Nachrichten, Effekte
 - **Ereignisse**: Mob-Spawns und Raids – Vorlagen (Burg-Verteidigung, Dorf-Raid, Hinterhalt, Arena), Wellen aus eigenen und
   normalen Mobs, Zeitleiste, Wellen-Generator für steigende Schwierigkeit, Raid-Bossbar, Auslöser „Glocke läuten“
 - **Karte**: Planungswerkzeug – Gebiete zeichnen, Loot-Stellen auf der Karte setzen und zuordnen, Plattformen, Notizen, Zonen und Wege
@@ -35,10 +35,11 @@ Zusammenbau) geht **ab 1.21.5**. Alles Erzeugte passt zur gewählten Version:
 
 1. **Loot-Tables** bauen (z. B. „Burg“, „Mine“, „Bücher fürs Regal“)
 2. **Mobs** als Vorlagen bauen (z. B. „Burgwache“ mit Variante „Boss“)
-3. **Bausteine** anlegen (Spielregeln, Teams, Kit, Startplattformen, Countdown, Weltgrenze, Siegbedingung …)
+3. **Bausteine** anlegen (Startplattformen, Countdown, Weltgrenze, Nachrichten …)
 4. Unter **Ereignisse** Spawn-Gebiete mit Wellen anlegen (z. B. aus der Vorlage „Dorf-Raid“)
 5. Auf der **Karte** Gebiete zeichnen, Loot-Stellen zuordnen, Startplattformen setzen
 6. Im **Zusammenbau**
+   - die **Spiel-Einstellungen** festlegen (Teams, Kit, Regeln, Leben und Sieg, Zeitlimit …),
    - Loot-Stellen als CSV importieren und Kategorien zuordnen,
    - Bausteine und Aktionen auf die Zeitleiste ziehen,
    - rechts das Datapack prüfen und als ZIP herunterladen
@@ -102,6 +103,12 @@ Notizen, Zonen und Wege werden im Projekt gespeichert, kommen aber nicht ins Dat
 
 ## Zusammenbau
 
+- **Spiel-Einstellungen** (gelten für die ganze Runde, ab dem Start aktiv): Spielmodus und Teams (Namensschilder,
+  Kollision, Präfix), Rundenmodus (Serie mit Punkten), Startausrüstung je Team, Spielregeln mit Schwierigkeit und Hunger,
+  Leben/Respawn/Sieg mit Schutz nach dem Respawn, Schutzzeit (PvP später), Zeitlimit mit Sudden Death, Sieger nach
+  Kills oder Unentschieden, Anzeige (Seitenleiste, Spielerliste, Restzeit-Bossbar), Belohnung für Kills mit Kopfgeld,
+  Ortung (Leuchten oder Gegner-Kompass), verbotene Items. Alte Projekte, in denen das noch Bausteine waren, werden beim
+  Laden umgestellt.
 - **Loot-Stellen**: CSV mit den Spalten `dimension, x, y, z, block, gruppe, plaetze, inhalt_jetzt, name, uuid`
   (`;` oder `,`, mit oder ohne BOM). Die Spalte `gruppe` bestimmt, wie eine Stelle befüllt wird; fehlt sie, wird das
   aus dem Block abgeleitet. Erneuter Import gleicht über die Koordinaten ab (bei Item-Rahmen zusätzlich über die UUID).
@@ -191,8 +198,9 @@ Das Skript lädt die offizielle `server.jar`, startet einen Server mit flacher W
 und ohne Ladefehler, `panel.json` gültig, alle Loot-Tables würfelbar, jede Mob-Funktion, Loot-Stellen befüllen und leeren (auch in
 entfernten Chunks), Spielregeln und Weltgrenze vor/nach der Runde, Countdown, Spawn-Gebiete mit allen Wellen und
 Belohnungen, und dass nach `stop` nichts übrig bleibt (keine Event-Mobs, keine Drops, keine geladenen Chunks).
-Was echte Spieler braucht (Team-Zuteilung, Kit, Plattformen, Tod/Respawn, Sieg) wird beim Laden auf Fehler geprüft,
-aber nicht durchgespielt.
+Dazu die Spiel-Einstellungen: Spielregeln und Schwierigkeit, Teams, Schutzzeit (PvP aus), Restzeit-Bossbar und
+Anzeige, und dass nach `stop` alles wie vorher ist. Was echte Spieler braucht (Team-Zuteilung, Kit, Plattformen,
+Tod/Respawn, Sieg, Kill-Belohnung, Kompass) wird beim Laden auf Fehler geprüft, aber nicht durchgespielt.
 
 ## Daten aktualisieren (neue Minecraft-Version)
 
@@ -225,9 +233,9 @@ js/
   bausteine/               bausteine.js – Bereich Bausteine
   ereignisse/              ereignisse.js (Bereich: Gebiete, Wellen, Zeitleiste), werkzeuge.js (Vorlagen, Wellen-Generator)
   karte/                   karte.js (Planer: Werkzeuge, Ebenen, Auswahl, Eigenschaften), bild.js (Kartenbild, Einpassen)
-  zusammenbau/             zusammenbau.js (Bereich, Prüfung, Export), loot.js, ablauf.js
+  zusammenbau/             zusammenbau.js (Bereich, Prüfung, Export), spiel.js, loot.js, ablauf.js
   datapack/                datapack.js (Laufzeit-Kern start/takt/stop, Versionsunterschiede, panel.json),
-                           loot.js, gebiete.js, bausteine.js, ablauf.js – Datenmodell und Funktionen je Teil
+                           loot.js, gebiete.js, bausteine.js, ablauf.js, spiel.js – Datenmodell und Funktionen je Teil
 tools/
   lootscan.py              Loot-Stellen einer Welt als CSV (ohne Panel)
   test_datapack.py         Datapacks auf echten Servern prüfen

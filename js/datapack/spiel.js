@@ -1,0 +1,677 @@
+'use strict';
+
+/* =====================================================================
+ * Spiel-Einstellungen – Datenmodell und Datapack-Funktionen
+ *
+ * Alles, was für die ganze Runde gilt, steht einmal in state.spiel und ist ab dem Rundenstart aktiv
+ * (kein Eintrag im Ablauf nötig). Die Oberfläche steht in zusammenbau/spiel.js.
+ *
+ *   modus       Jeder gegen jeden oder Teams (+ Namensschilder, Kollision, Präfix)   spiel/teams
+ *   runde       einzelne Runde oder Serie mit Punkten                                 spiel/runde
+ *   kits        Startausrüstung, je Team möglich                                      spiel/kit_<n>
+ *   regeln      Spielregeln, Schwierigkeit, Hunger, Spieler zurücksetzen              spiel/regeln
+ *   sieg        Leben, Respawn (+ Schutz), Nachzügler, Sieger                          spiel/sieg/…
+ *   schutzzeit  PvP erst nach X Sekunden                                               spiel/schutzzeit_ende
+ *   zeitlimit   Runde endet nach X Minuten: nach Kills, unentschieden, Sudden Death   spiel/zeitlimit
+ *   anzeige     Seitenleiste, Spielerliste, Bossbar mit Restzeit
+ *   kills       Belohnung für Kills, Kopfgeld auf den besten Spieler (Fortschritte)  spiel/kill, spiel/kopfgeld
+ *   ortung      Leuchten in Abständen oder Kompass auf den nächsten Gegner             spiel/ortung, spiel/kompass…
+ *   verboten    Items, die in der Runde entfernt werden
+ *
+ * Früher waren Spielmodus/Teams, Rundenmodus, Kit, Spielregeln und Siegbedingung Bausteine im Ablauf –
+ * alte Projekte werden beim Laden umgestellt (migrateSpiel).
+ * ===================================================================== */
+
+const SPIEL_BLOCK_TYPES = ['modus', 'runde', 'kit', 'regeln', 'sieg'];
+const NAMETAG_OPTIONS = [['always', tr('für alle')], ['hideForOtherTeams', tr('nur fürs eigene Team')], ['hideForOwnTeam', tr('nur für Gegner')], ['never', tr('nie')]];
+const COLLISION_OPTIONS = [['always', tr('mit allen')], ['pushOtherTeams', tr('nur mit Gegnern')], ['pushOwnTeam', tr('nur im eigenen Team')], ['never', tr('nie')]];
+const DIFFICULTIES = [['', tr('unverändert')], ['peaceful', tr('Friedlich')], ['easy', tr('Einfach')], ['normal', tr('Normal')], ['hard', tr('Schwer')]];
+const ANZEIGE_WERTE = [['', tr('nichts')], ['kills', tr('Kills')], ['tode', tr('Tode')], ['leben', tr('Leben (Siegbedingung)')], ['punkte', tr('Punkte (Serie)')], ['uebrig', tr('Übrige Spieler je Team')]];
+
+function newSpiel() {
+    const { id, typ, name, ...sieg } = newBlock('sieg');
+    return {
+        modus: { ...BLOCK_DEFAULTS.modus(), modus: 'ffa', namensschild: 'always', kollision: 'always', unsichtbareSehen: true, praefix: true },
+        runde: { ...BLOCK_DEFAULTS.runde(), modus: 'einzeln' },
+        kits: [],
+        regeln: { an: true, ...BLOCK_DEFAULTS.regeln(), schwierigkeit: '', hunger: true },
+        sieg: { an: true, ...sieg, schutzRespawn: 0 },
+        schutzzeit: { an: false, sekunden: 120 },
+        zeitlimit: { an: false, minuten: 15, ende: 'suddendeath', leuchten: true, grenze: false, groesse: 50, dauer: 60, keineRegen: false },
+        anzeige: { seitenleiste: '', liste: '', bossbarZeit: true },
+        kills: { an: false, heilen: true, items: [], effekte: [], kopfgeld: false, kopfgeldAb: 3, kopfgeldLeuchten: true, kopfgeldItems: [] },
+        ortung: { art: '', ab: 10, alle: 60, dauer: 5 },
+        verboten: { items: [] }
+    };
+}
+const newSpielKit = () => { const { id, typ, name, ...k } = newBlock('kit'); return k; };
+
+function hydrateSpiel(src) {
+    const out = withDefaults(newSpiel(), src || {});
+    out.kits = (Array.isArray(src?.kits) ? src.kits : []).map(k => withDefaults(newSpielKit(), k));
+    out.verboten.items = (out.verboten.items || []).filter(Boolean);
+    return out;
+}
+
+// Alte Projekte: Bausteine Spielmodus/Teams, Rundenmodus, Kit, Spielregeln, Siegbedingung → state.spiel
+const spielMigration = [];
+function migrateSpiel(target) {
+    const sp = newSpiel();
+    // ganz neues Projekt (nichts im Ablauf, keine Bausteine): Vorgaben
+    if (!(target.bausteine || []).length && !(target.ablauf || []).length) return sp;
+    const used = new Set((target.ablauf || []).filter(a => a.aktion === 'baustein').map(a => a.baustein));
+    const of = typ => (target.bausteine || []).filter(b => b.typ === typ);
+    const pickBlock = typ => of(typ).find(b => used.has(b.id)) || null;
+    const strip = ({ id, typ, name, ...rest }) => rest;
+    const notes = [];
+    const m = pickBlock('modus');
+    if (m) { sp.modus = { ...sp.modus, ...strip(m) }; notes.push(m.name); }
+    const r = pickBlock('runde');
+    if (r) { sp.runde = { ...sp.runde, ...strip(r) }; notes.push(r.name); }
+    sp.kits = of('kit').filter(k => used.has(k.id)).map(k => { notes.push(k.name); return withDefaults(newSpielKit(), strip(k)); });
+    const g = pickBlock('regeln');
+    if (g) { sp.regeln = { ...sp.regeln, ...strip(g), an: true }; notes.push(g.name); } else sp.regeln.an = false;
+    const s = pickBlock('sieg');
+    if (s) { sp.sieg = { ...sp.sieg, ...strip(s), an: true }; notes.push(s.name); } else sp.sieg.an = false;
+    const gone = new Set((target.bausteine || []).filter(b => SPIEL_BLOCK_TYPES.includes(b.typ)).map(b => b.id));
+    if (gone.size) {
+        target.bausteine = target.bausteine.filter(b => !gone.has(b.id));
+        target.ablauf = (target.ablauf || []).filter(a => !(a.aktion === 'baustein' && gone.has(a.baustein)));
+        if (gone.has(target.currentBlock)) target.currentBlock = target.bausteine[0]?.id || null;
+        spielMigration.push(...notes);
+    }
+    return hydrateSpiel(sp);
+}
+
+function noteSpielMigration() {
+    if (!spielMigration.length) return;
+    const list = spielMigration.splice(0);
+    saveState();
+    const m = openModal({
+        title: tr('Spiel-Einstellungen übernommen'),
+        body: h('div', null,
+            h('p', null, tr('Spielmodus & Teams, Rundenmodus, Startausrüstung, Spielregeln und Siegbedingung sind jetzt keine Bausteine mehr, sondern stehen einmal zentral im Zusammenbau unter „Spiel-Einstellungen“ – automatisch ab Rundenstart aktiv. Diese Bausteine aus deinem Ablauf wurden übernommen:')),
+            h('ul', null, list.map(x => h('li', null, x))),
+            h('p', { class: 'hint' }, tr('Bausteine, die nicht im Ablauf standen, wurden nicht übernommen. Countdown, Startplattformen, Weltgrenze, Nachrichten und Effekte bleiben Bausteine.'))),
+        foot: [h('button', { class: 'btn', onclick: () => m.close() }, tr('Verstanden')),
+            h('button', { class: 'btn btn-primary', onclick: () => { m.close(); showView('assembly'); asmOpen.add('spiel'); renderAsmMain(); } }, tr('Ansehen →'))]
+    });
+}
+
+/* ---------- Helfer ---------- */
+const spielKillObj = () => dpObj('kills');
+const spielTeams = () => (state.spiel?.modus?.modus === 'teams' ? state.spiel.modus.teams : []);
+const SPIEL_TICKS = sec => Math.max(TAKT, Math.round(num(sec, 0) * 20 / TAKT) * TAKT);   // Takt-genau, damit „#zeit matches …“ trifft
+const giveItemCmd = (sel, x) => {
+    const n = Math.max(1, Math.round(num(x.item?.count, 1)));
+    return `give ${sel} ${itemArg(x.item)}${n !== 1 ? ' ' + n : ''}`;
+};
+const effectCmd = (sel, e) => `effect give ${sel} ${nsId(e.id)} ${e.unendlich ? 'infinite' : Math.max(1, Math.round(num(e.sekunden, 30)))} ${Math.max(0, Math.round(num(e.stufe, 1)) - 1)} true`;
+
+/* ---------- Prüfung ---------- */
+function checkSpiel(problems) {
+    const sp = state.spiel;
+    const err = (teil, m) => problems.push(['err', tr`Spiel-Einstellungen, ${teil}: ${m}`]);
+    const warn = (teil, m) => problems.push(['warn', tr`Spiel-Einstellungen, ${teil}: ${m}`]);
+    const M = sp.modus;
+    if (M.modus === 'teams') {
+        if (M.teams.length < 2) err(tr('Teams'), tr('Für Teams braucht es mindestens zwei.'));
+        const ids = M.teams.map(t => t.id);
+        if (new Set(ids).size !== ids.length) err(tr('Teams'), tr('Zwei Teams haben dieselbe ID.'));
+        if (ids.some(i => !/^[a-z0-9_]+$/.test(i))) err(tr('Teams'), tr('Team-IDs dürfen nur a–z, 0–9 und _ enthalten.'));
+    }
+    sp.kits.forEach((k, i) => {
+        const L0 = tr`Kit ${i + 1}`;
+        if (!k.items.length && !k.effekte.length) warn(L0, tr('Das Kit ist leer.'));
+        k.items.forEach(x => { if (!availIn('items', x.item.id)) err(L0, tr`„${itemName(x.item.id)}“ gibt es ${missingIn('items', x.item.id)}.`); });
+        if (k.fuer && !allTeams().some(x => x.t.id === k.fuer)) err(L0, tr`Das Team „${k.fuer}“ gibt es nicht.`);
+    });
+    if (sp.regeln.an && sp.regeln.werte.pvp && !DP_VERSION.gamerule('pvp')) warn(tr('Spielregeln'), tr`Die Regel „PvP“ gibt es erst ab 1.21.9 – sie wird in ${versionLabel()} weggelassen.`);
+    if (sp.regeln.an) for (const [key, v] of Object.entries(sp.regeln.werte)) if ((v === 'an' || v === 'aus') && GAMERULES[key] && !DP_VERSION.gamerule(key) && key !== 'pvp') warn(tr('Spielregeln'), tr`Die Regel „${GAMERULES[key].label}“ gibt es erst ab ${GAMERULES[key].ab} – sie wird weggelassen.`);
+    const S = sp.sieg;
+    if (S.an) {
+        if (S.art === 'team' && !allTeams().length) err(tr('Sieg'), tr('„Letztes Team“ braucht den Spielmodus „Teams“.'));
+        if (S.respawn !== 'welt' && Math.round(num(S.leben, 1)) > 1 && blockById(S.plattformen)?.typ !== 'plattformen') err(tr('Sieg'), tr('Für den Respawn auf Plattformen fehlt die Auswahl der Startplattformen.'));
+    }
+    const Z = sp.zeitlimit;
+    if (Z.an && !(num(Z.minuten, 0) > 0)) err(tr('Zeitlimit'), tr('Gib eine Zeit an.'));
+    if (Z.an && Z.grenze && !(num(Z.groesse, 0) >= 1)) err(tr('Zeitlimit'), tr('Sudden Death: Die Zielgröße der Grenze fehlt.'));
+    if (sp.schutzzeit.an && !(num(sp.schutzzeit.sekunden, 0) > 0)) err(tr('Schutzzeit'), tr('Gib eine Dauer an.'));
+    if (sp.schutzzeit.an && sp.regeln.an && sp.regeln.werte.pvp === 'aus') warn(tr('Schutzzeit'), tr('PvP ist in den Spielregeln ganz aus – die Schutzzeit ändert daran nichts.'));
+    const A = sp.anzeige;
+    for (const slot of [A.seitenleiste, A.liste]) {
+        if (slot === 'leben' && !S.an) warn(tr('Anzeige'), tr('„Leben“ gibt es nur mit eingeschalteter Siegbedingung.'));
+        if (slot === 'punkte' && sp.runde.modus !== 'serie') warn(tr('Anzeige'), tr('„Punkte“ gibt es nur bei einer Serie.'));
+        if (slot === 'uebrig' && sp.modus.modus !== 'teams') warn(tr('Anzeige'), tr('„Übrige Spieler je Team“ gibt es nur im Spielmodus „Teams“.'));
+    }
+    const K = sp.kills;
+    if (K.an) [...K.items, ...K.kopfgeldItems].forEach(x => { if (!availIn('items', x.item.id)) err(tr('Kills'), tr`„${itemName(x.item.id)}“ gibt es ${missingIn('items', x.item.id)}.`); });
+    if (sp.ortung.art === 'kompass' && !availIn('items', 'compass')) err(tr('Ortung'), tr('Kompass fehlt.'));
+    sp.verboten.items.forEach(id => { if (!ITEMS.has(strip(id))) warn(tr('Verbotene Items'), tr`„${id}“ ist kein bekanntes Item.`); });
+}
+
+/* ---------- Datapack ---------- */
+DATAPACK_PARTS.push(rt => {
+    if (!datapackSupported() || !state.spiel) return;
+    const before = rt.problems.filter(p => p[0] === 'err').length;
+    checkSpiel(rt.problems);
+    if (rt.problems.filter(p => p[0] === 'err').length > before) return;
+    const sp = state.spiel;
+    const add = (path, what, lines) => rt.add(fnPath(`spiel/${path}`), fnHeader(tr`Spiel-Einstellungen: ${what}`) + fnBody(lines));
+    const call = path => `function ${fnId('spiel/' + path)}`;
+    // Reihenfolge beim Start: Regeln (Spieler zurücksetzen) → Teams → Runde → Kits → Sieg
+    if (sp.regeln.an) { SPIEL_WRITERS.regeln(rt, sp.regeln, add); rt.hook.los.push(call('regeln')); }
+    SPIEL_WRITERS.teams(rt, sp.modus, add); rt.hook.los.push(call('teams'));
+    if (sp.runde.modus === 'serie') { SPIEL_WRITERS.runde(rt, sp.runde, add); rt.hook.los.push(call('runde')); }
+    sp.kits.forEach((k, i) => { SPIEL_WRITERS.kit(rt, k, add, i + 1); rt.hook.los.push(call(`kit_${i + 1}`)); });
+    if (sp.sieg.an) { SPIEL_WRITERS.sieg(rt, sp.sieg, add); rt.hook.los.push(call('sieg/start')); }
+    for (const key of ['schutzzeit', 'zeitlimit', 'anzeige', 'kills', 'ortung', 'verboten']) SPIEL_WRITERS[key](rt, sp[key], add);
+});
+
+const SPIEL_WRITERS = {
+    /* ---------- Spielmodus und Teams ---------- */
+    teams(rt, b, add) {
+        if (b.modus !== 'teams') { add('teams', tr('Jeder gegen jeden'), [tellAll(L('Jeder gegen jeden!', 'Free for all!'), 'gold')]); return; }
+        const max = isNum(b.maxGroesse) && N(b.maxGroesse) > 0 ? Math.round(N(b.maxGroesse)) : 2147483647;
+        const T = b.teams.map(t => ({ t, id: teamId(b, t), sc: sc(`team.${t.id}`) }));
+        add('teams', tr('Teams anlegen und Spieler zuteilen'), [
+            T.map(({ t, id }) => [
+                `team add ${id} ${textComp(pick(t.name) || t.id, t.farbe)}`,
+                `team modify ${id} color ${t.farbe}`,
+                `team modify ${id} friendlyFire ${b.freundbeschuss ? 'true' : 'false'}`,
+                `team modify ${id} seeFriendlyInvisibles ${b.unsichtbareSehen ? 'true' : 'false'}`,
+                `team modify ${id} nametagVisibility ${b.namensschild || 'always'}`,
+                `team modify ${id} collisionRule ${b.kollision || 'always'}`,
+                b.praefix ? `team modify ${id} prefix ${textComp(`[${pick(t.name) || t.id}] `, t.farbe)}` : null
+            ]),
+            // zufällig: alle neu verteilen · per Befehl: wer schon in einem Team ist, bleibt dort
+            b.aufteilung === 'zufall' ? T.map(({ id }) => `team empty ${id}`) : null,
+            `execute as ${dpPlayers(',sort=random')} at @s run ${fnIdCall('spiel/teams/zuteilen')}`,
+            T.map(({ t, id }) => `tellraw @a[team=${id}] [${chatPrefix()},${textComp(L('Du spielst im Team ', 'You are in team '), 'yellow')},${textComp(pick(t.name) || t.id, t.farbe, ',bold:true')}]`)
+        ]);
+        add('teams/zuteilen', tr('Spieler dem kleinsten Team zuteilen (wer schon ein Team hat, bleibt)'), [
+            T.map(({ id }) => `execute if entity @s[team=${id}] run return 0`),
+            T.map(({ id, sc: s }) => `execute store result score ${s} if entity @a[team=${id}]`),
+            `scoreboard players set ${sc('min')} 2147483647`,
+            T.map(({ sc: s }) => `execute if score ${s} matches ..${max - 1} run scoreboard players operation ${sc('min')} < ${s}`),
+            T.map(({ id, sc: s }) => `execute if score ${s} matches ..${max - 1} if score ${s} = ${sc('min')} run return run team join ${id} @s`),
+            // alle Teams voll
+            `gamemode spectator @s`,
+            `scoreboard players set @s ${dpObj('s')} 3`,
+            tellAll(L('Alle Teams sind voll – du schaust zu.', 'All teams are full – you are spectating.'), 'red', '@s')
+        ]);
+        rt.hook.endgueltig.push(...T.map(({ id }) => `team remove ${id}`));
+    },
+
+    /* ---------- Rundenmodus (Serie) ---------- */
+    runde(rt, b, add) {
+        const ns = dpNamespace();
+        const PU = dpObj('punkte'), KI = dpObj('rkills');
+        const p = b.punkte;
+        const anzahl = Math.max(1, Math.round(num(b.anzahl, 3)));
+        rt.hook.objectives.push(`scoreboard objectives add ${PU} dummy ${textComp(L('Punkte', 'Points'), 'gold')}`, `scoreboard objectives add ${KI} playerKillCount`);
+        add('runde', tr('Serie einstellen'), [
+            `scoreboard players set ${sc('serie')} 1`,
+            `scoreboard players set ${sc('serie_max')} ${anzahl}`,
+            `scoreboard players set ${sc('p_sieg')} ${Math.round(num(p.sieg, 0))}`,
+            `scoreboard players set ${sc('p_kill')} ${Math.round(num(p.kill, 0))}`,
+            `scoreboard players set ${sc('p_ueberleben')} ${Math.round(num(p.ueberleben, 0))}`,
+            // erste Runde der Serie: Punkte auf 0
+            `execute if score ${sc('runde')} matches ..1 run scoreboard players reset * ${PU}`,
+            `scoreboard players add ${dpPlayers()} ${PU} 0`,
+            `scoreboard players reset * ${KI}`,
+            state.spiel.anzeige.seitenleiste ? null : `scoreboard objectives setdisplay sidebar ${PU}`,
+            `tellraw @a [${chatPrefix()},${textComp(L('Runde ', 'Round '), 'gold')},{score:{name:"#runde",objective:"${dpObj()}"},color:"gold"},${textComp(L(' von ', ' of ') + anzahl, 'gold')}]`
+        ]);
+        if (num(p.kill, 0)) {
+            rt.hook.takt.push(`execute as @a[scores={${KI}=1..}] run ${fnIdCall('spiel/runde/kills')}`);
+            add('runde/kills', tr('Punkte für Kills'), [
+                `scoreboard players operation ${sc('k')} = @s ${KI}`,
+                `scoreboard players operation ${sc('k')} *= ${sc('p_kill')}`,
+                `scoreboard players operation @s ${PU} += ${sc('k')}`,
+                `scoreboard players reset @s ${KI}`
+            ]);
+        }
+        const pause = Math.max(1, Math.round(num(b.pause, 30)));
+        rt.hook.rundenende.push(`execute if score ${sc('serie')} matches 1 if score ${sc('runde')} < ${sc('serie_max')} run return run ${fnIdCall('spiel/runde/naechste')}`,
+            `execute if score ${sc('serie')} matches 1 run ${fnIdCall('spiel/runde/gesamtsieger')}`);
+        add('runde/naechste', tr('Nächste Runde der Serie nach der Pause'), [
+            `function ${fnId('intern/aufraeumen')}`,
+            tellAll(L(`Nächste Runde in ${pause} Sekunden …`, `Next round in ${pause} seconds …`), 'gold'),
+            `schedule function ${fnId('start')} ${pause}s replace`
+        ]);
+        add('runde/gesamtsieger', tr('Serie vorbei: Gesamtsieger ansagen'), [
+            `scoreboard players set ${sc('max')} -2147483648`,
+            `scoreboard players operation ${sc('max')} > @a ${PU}`,
+            `execute as @a if score @s ${PU} = ${sc('max')} run tag @s add ${ns}_gesamtsieger`,
+            `title @a title ${textComp(L('Gesamtsieg', 'Overall winner'), 'gold', ',bold:true')}`,
+            `title @a subtitle [{selector:"@a[tag=${ns}_gesamtsieger]",color:"yellow"},${textComp(' – ', 'gray')},{score:{name:"#max",objective:"${dpObj()}"},color:"yellow"},${textComp(L(' Punkte', ' points'), 'yellow')}]`,
+            `tellraw @a [${chatPrefix()},${textComp(L('Gesamtsieg: ', 'Overall winner: '), 'gold')},{selector:"@a[tag=${ns}_gesamtsieger]"}]`,
+            `tag @a remove ${ns}_gesamtsieger`,
+            `scoreboard players set ${sc('serie')} 0`
+        ]);
+        rt.hook.schedules.push('start');
+        rt.hook.endgueltig.push(`scoreboard players set ${sc('serie')} 0`);
+    },
+
+    /* ---------- Startausrüstung ---------- */
+    kit(rt, b, add, n) {
+        const geben = [
+            b.leeren ? 'clear @s' : null,
+            b.items.filter(x => x.item?.id && availIn('items', x.item.id)).map(x => {
+                const c = Math.max(1, Math.round(num(x.item.count, 1)));
+                if (x.slot === 'auto') return `give @s ${itemArg(x.item)}${c !== 1 ? ' ' + c : ''}`;
+                return `item replace entity @s ${SLOT_CMD[x.slot] || x.slot} with ${itemArg(x.item)}${c !== 1 ? ' ' + c : ''}`;
+            }),
+            b.effekte.filter(e => e.id).map(e => effectCmd('@s', e))
+        ];
+        add(`kit_${n}/geben`, tr`Kit ${n} an einen Spieler geben (@s)`, geben);
+        add(`kit_${n}`, tr`Kit ${n} an alle geben`, [`execute as ${targetSel(b.fuer)} run ${fnIdCall(`spiel/kit_${n}/geben`)}`]);
+    },
+
+    /* ---------- Spielregeln, Schwierigkeit, Hunger ---------- */
+    regeln(rt, b, add) {
+        const ns = dpNamespace();
+        const set = [], save = [], restore = [];
+        const rule = (key, an) => {
+            const name = DP_VERSION.gamerule(key);
+            if (!name) return;
+            const mem = sc(`gr.${key}`);
+            save.push(`execute store result score ${mem} run gamerule ${name}`);
+            set.push(`gamerule ${name} ${DP_VERSION.regelWert(key, an)}`);
+            if (GAMERULES[key].zahl && vAtLeast('1.21.11')) {
+                restore.push(`execute store result storage ${ns}:tmp v int 1 run scoreboard players get ${mem}`, `${fnIdCall(`spiel/regeln/gr_${key}`)} with storage ${ns}:tmp`);
+                add(`regeln/gr_${key}`, tr`Regel ${name} zurücksetzen`, [`$gamerule ${name} $(v)`]);
+            } else {
+                restore.push(`execute if score ${mem} matches 1.. run gamerule ${name} true`, `execute if score ${mem} matches ..0 run gamerule ${name} false`);
+            }
+        };
+        for (const [key, v] of Object.entries(b.werte)) if (v === 'an' || v === 'aus') rule(key, v === 'an');
+        if (b.tageszeit === 'fest') { rule('zeit', false); set.push(`time set ${Math.round(num(b.zeit, 6000))}`); }
+        if (b.wetter === 'klar') { rule('wetter', false); set.push('weather clear'); }
+        if (b.schwierigkeit) {
+            save.push(`execute store result score ${sc('diff')} run difficulty`);
+            set.push(`difficulty ${b.schwierigkeit}`);
+            restore.push(...['peaceful', 'easy', 'normal', 'hard'].map((d, i) => `execute if score ${sc('diff')} matches ${i} run difficulty ${d}`));
+        }
+        const reset = b.spielerReset ? [
+            'effect clear @a',
+            'effect give @a minecraft:instant_health 1 20 true',
+            'effect give @a minecraft:saturation 1 20 true',
+            'execute as @a run attribute @s minecraft:movement_speed modifier remove ' + ns + ':festhalten',
+            b.spielmodus ? `gamemode ${b.spielmodus} ${dpPlayers()}` : `gamemode survival ${dpPlayers(',gamemode=spectator')}`
+        ] : (b.spielmodus ? [`gamemode ${b.spielmodus} ${dpPlayers()}`] : []);
+        add('regeln', tr('Spielregeln setzen'), [
+            b.zuruecksetzen ? `execute unless score ${sc('gr.gemerkt')} matches 1 run ${fnIdCall('spiel/regeln/merken')}` : null,
+            set, reset
+        ]);
+        if (b.zuruecksetzen) {
+            add('regeln/merken', tr('Werte von vor der Runde merken'), [save, `scoreboard players set ${sc('gr.gemerkt')} 1`]);
+            rt.hook.stop.push(`execute if score ${sc('gr.gemerkt')} matches 1 run ${fnIdCall('spiel/regeln/zurueck')}`);
+            add('regeln/zurueck', tr('Spielregeln wie vor der Runde'), [restore, `scoreboard players set ${sc('gr.gemerkt')} 0`]);
+        }
+        // Hunger aus: dauerhaft satt
+        if (!b.hunger) {
+            rt.hook.takt.push(`effect give ${dpPlayers()} minecraft:saturation infinite 0 true`);
+            rt.hook.stop.push('effect clear @a minecraft:saturation');
+        }
+    },
+
+    /* ---------- Leben, Respawn, Sieg ---------- */
+    sieg(rt, b, add) {
+        const ns = dpNamespace();
+        const sp = state.spiel;
+        const S = dpObj('s'), LE = dpObj('leben'), TO = dpObj('tode'), PU = dpObj('punkte');
+        const leben = Math.max(1, Math.round(num(b.leben, 1)));
+        const teams = b.art === 'team' ? allTeams() : [];
+        const plat = blockById(b.plattformen);
+        const serie = sp.runde.modus === 'serie';
+        rt.hook.objectives.push(`scoreboard objectives add ${LE} dummy ${textComp(L('Leben', 'Lives'), 'red')}`, `scoreboard objectives add ${TO} deathCount`);
+        add('sieg/start', tr('Siegprüfung einschalten'), [
+            `scoreboard players set ${dpPlayers()} ${LE} ${leben}`,
+            `scoreboard players reset * ${TO}`,
+            b.art === 'team'
+                ? [teams.map(({ b: mb, t }) => `execute store result score ${sc('st.' + t.id)} if entity ${dpPlayers(`,team=${teamId(mb, t)}`)}`),
+                    `scoreboard players set ${sc('start_n')} 0`,
+                    teams.map(({ t }) => `execute if score ${sc('st.' + t.id)} matches 1.. run scoreboard players add ${sc('start_n')} 1`)]
+                : `execute store result score ${sc('start_n')} if entity ${dpPlayers()}`,
+            `scoreboard players set ${sc('sieg_aktiv')} 1`
+        ]);
+        rt.hook.los.push(`scoreboard players set ${sc('sieg_aktiv')} 0`);
+        rt.hook.takt.push(`execute if score ${sc('sieg_aktiv')} matches 1 as ${dpPlayers('', `${TO}=1..`)} run ${fnIdCall('spiel/sieg/tod')}`,
+            `execute as @e[type=minecraft:player,tag=${ns}_tot] run ${fnIdCall('spiel/sieg/respawn')}`);
+        const survive = serie ? [`execute as ${dpPlayers()} run scoreboard players operation @s ${PU} += ${sc('p_ueberleben')}`] : [];
+        add('sieg/tod', tr('Ein Spieler ist gestorben'), [
+            `scoreboard players reset @s ${TO}`,
+            `scoreboard players remove @s ${LE} 1`,
+            `execute if score @s ${LE} matches 1.. run tag @s add ${ns}_tot`,
+            `execute if score @s ${LE} matches 1.. run tellraw @s [${chatPrefix()},${textComp(L('Du hast noch ', 'Lives left: '), 'yellow')},{score:{name:"@s",objective:"${LE}"},color:"red"},${textComp(L(' Leben.', ''), 'yellow')}]`,
+            `execute if score @s ${LE} matches 1.. run return 0`,
+            // ausgeschieden
+            `scoreboard players set @s ${S} 2`,
+            `gamemode spectator @s`,
+            `tellraw @a [${chatPrefix()},{selector:"@s",color:"red"},${textComp(L(' ist ausgeschieden.', ' has been eliminated.'), 'gray')}]`,
+            survive
+        ]);
+        const schutz = Math.max(0, Math.round(num(b.schutzRespawn, 0)));
+        add('sieg/respawn', tr('Nach dem Respawn: Plattform, Kit, Schutz'), [
+            `tag @s remove ${ns}_tot`,
+            b.respawn !== 'welt' && plat ? `function ${fnId(`bausteine/${plat.id}/platzieren`)}` : null,
+            kitCalls(k => k.beiRespawn),
+            sp.ortung.art === 'kompass' ? fnIdCall('spiel/kompass/geben') : null,
+            schutz ? [`effect give @s minecraft:resistance ${schutz} 4 true`, `effect give @s minecraft:glowing ${schutz} 0 true`,
+                `title @s actionbar ${textComp(L(`${schutz} Sekunden Schutz`, `${schutz} seconds of protection`), 'aqua')}`] : null
+        ]);
+        // Sieg prüfen
+        const winners = b.art === 'team' ? null : `@a[scores={${S}=1}]`;
+        const ansage = pick(b.ansage) || '{sieger}';
+        const announce = (name, color) => {
+            const comp = textWith(ansage, 'gold', true, { sieger: st => (name ? textComp(name, color, ',bold:true') : `{selector:${JSON.stringify(winners)}${st}}`) });
+            return [`title @a title ${comp}`, `tellraw @a [${chatPrefix()},${comp}]`, 'execute as @a at @s run playsound minecraft:ui.toast.challenge_complete master @s ~ ~ ~ 1 1'];
+        };
+        const pointsWin = serie ? sel => `execute as ${sel} run scoreboard players operation @s ${PU} += ${sc('p_sieg')}` : () => null;
+        const end = [`scoreboard players set ${sc('sieg_aktiv')} 0`, dpEvent(rt, 'sieg'), `schedule function ${fnId('intern/rundenende')} ${Math.max(1, Math.round(num(b.feiern, 10)))}s replace`];
+        if (b.art === 'team') {
+            rt.hook.takt.push(`execute if score ${sc('sieg_aktiv')} matches 1 run ${fnIdCall('spiel/sieg/pruefen')}`);
+            add('sieg/pruefen', tr('Ist nur noch ein Team übrig?'), [
+                `scoreboard players set ${sc('teams_da')} 0`,
+                teams.map(({ b: mb, t }) => [`execute store result score ${sc('st.' + t.id)} if entity ${dpPlayers(`,team=${teamId(mb, t)}`)}`,
+                    `execute if score ${sc('st.' + t.id)} matches 1.. run scoreboard players add ${sc('teams_da')} 1`]),
+                `execute if score ${sc('start_n')} matches 2.. if score ${sc('teams_da')} matches ..1 run ${fnIdCall('spiel/sieg/gewonnen')}`
+            ]);
+            add('sieg/gewonnen', tr('Ein Team hat gewonnen'), [
+                teams.map(({ t }) => `execute if score ${sc('st.' + t.id)} matches 1.. run ${fnIdCall(`spiel/sieg/team_${t.id}`)}`),
+                `execute if score ${sc('teams_da')} matches 0 run title @a title ${textComp(L('Unentschieden', 'Draw'), 'gray', ',bold:true')}`,
+                end
+            ]);
+            teams.forEach(({ b: mb, t }) => add(`sieg/team_${t.id}`, tr`Team ${t.id} hat gewonnen`, [
+                announce(pick(t.name) || t.id, t.farbe), pointsWin(`@a[team=${teamId(mb, t)},scores={${S}=1..2}]`)]));
+        } else {
+            rt.hook.takt.push(`execute if score ${sc('sieg_aktiv')} matches 1 store result score ${sc('lebend_n')} if entity ${dpPlayers()}`,
+                `execute if score ${sc('sieg_aktiv')} matches 1 if score ${sc('start_n')} matches 2.. if score ${sc('lebend_n')} matches ..1 run ${fnIdCall('spiel/sieg/gewonnen')}`);
+            add('sieg/gewonnen', tr('Ein Spieler hat gewonnen'), [
+                `execute if score ${sc('lebend_n')} matches 1 run ${fnIdCall('spiel/sieg/ansage')}`,
+                `execute if score ${sc('lebend_n')} matches 0 run title @a title ${textComp(L('Unentschieden', 'Draw'), 'gray', ',bold:true')}`,
+                pointsWin(dpPlayers()),
+                end
+            ]);
+            add('sieg/ansage', tr('Sieger ansagen'), announce(null));
+        }
+        // Wer während der Runde dazukommt
+        rt.hook.nachzuegler.push(...(b.nachzuegler === 'mitspielen' ? [
+            `scoreboard players set @s ${S} 1`,
+            `execute if score ${sc('sieg_aktiv')} matches 1 run scoreboard players set @s ${LE} ${leben}`,
+            sp.modus.modus === 'teams' ? fnIdCall('spiel/teams/zuteilen') : null,
+            plat ? `function ${fnId(`bausteine/${plat.id}/platzieren`)}` : null,
+            ...kitCalls(() => true),
+            sp.ortung.art === 'kompass' ? fnIdCall('spiel/kompass/geben') : null,
+            tellAll(L('Du steigst in die laufende Runde ein.', 'You join the running round.'), 'yellow', '@s')
+        ].filter(Boolean) : [
+            `scoreboard players set @s ${S} 3`,
+            `gamemode spectator @s`,
+            tellAll(L('Eine Runde läuft – du schaust bis zur nächsten zu.', 'A round is running – you are spectating until the next one.'), 'yellow', '@s')
+        ]));
+        rt.hook.schedules.push('intern/rundenende');
+        rt.hook.stop.push(`tag @a remove ${ns}_tot`, `scoreboard players set ${sc('sieg_aktiv')} 0`);
+    },
+
+    /* ---------- Schutzzeit (PvP später) ---------- */
+    schutzzeit(rt, z, add) {
+        if (!z.an) return;
+        const sek = Math.max(1, Math.round(num(z.sekunden, 120)));
+        const pvp = DP_VERSION.gamerule('pvp');
+        const zeit = sek >= 120 && sek % 60 === 0 ? L(`${sek / 60} Minuten`, `${sek / 60} minutes`) : L(`${sek} Sekunden`, `${sek} seconds`);
+        const regelnPvp = state.spiel.regeln.an ? state.spiel.regeln.werte.pvp : '';
+        add('schutzzeit', tr('Schutzzeit beginnt'), [
+            pvp ? [`execute store result score ${sc('pvp_vorher')} run gamerule ${pvp}`, `gamerule ${pvp} false`]
+                // vor 1.21.9 gibt es die Regel nicht: Widerstand V schützt vor jedem Schaden
+                : `effect give ${dpPlayers()} minecraft:resistance ${sek} 4 true`,
+            tellAll(L(`Schutzzeit: ${zeit} lang kein PvP.`, `Grace period: no PvP for ${zeit}.`), 'aqua')
+        ]);
+        add('schutzzeit_ende', tr('Schutzzeit vorbei'), [
+            pvp && regelnPvp !== 'aus' ? `gamerule ${pvp} true` : null,
+            `title @a title ${textComp(L('PvP an!', 'PvP on!'), 'red', ',bold:true')}`,
+            'execute as @a at @s run playsound minecraft:entity.ender_dragon.growl master @s ~ ~ ~ 0.6 1.2'
+        ]);
+        rt.hook.los.push(fnIdCall('spiel/schutzzeit'));
+        rt.hook.takt.push(`execute if score ${sc('zeit')} matches ${SPIEL_TICKS(sek)} run ${fnIdCall('spiel/schutzzeit_ende')}`);
+        // Regel nach der Runde wie vorher (sofern die Spielregeln sie nicht selbst zurücksetzen)
+        if (pvp && !(regelnPvp && state.spiel.regeln.zuruecksetzen)) {
+            rt.hook.stop.push(`execute if score ${sc('pvp_vorher')} matches 1.. run gamerule ${pvp} true`, `execute if score ${sc('pvp_vorher')} matches 0 run gamerule ${pvp} false`);
+        }
+    },
+
+    /* ---------- Zeitlimit und Sudden Death ---------- */
+    zeitlimit(rt, z, add) {
+        const A = state.spiel.anzeige;
+        if (!z.an) return;
+        const ns = dpNamespace();
+        const ticks = SPIEL_TICKS(num(z.minuten, 15) * 60);
+        const S = dpObj('s'), KO = dpObj('zkills');
+        const feiern = Math.max(1, Math.round(num(state.spiel.sieg.feiern, 10)));
+        const endRound = [`scoreboard players set ${sc('sieg_aktiv')} 0`, `scoreboard players set ${sc('zl_aktiv')} 0`, `schedule function ${fnId('intern/rundenende')} ${feiern}s replace`];
+        rt.hook.los.push(`scoreboard players set ${sc('zl_aktiv')} 1`);
+        dpEvent(rt, 'sieg', [`scoreboard players set ${sc('zl_aktiv')} 0`]);
+        rt.hook.takt.push(`execute if score ${sc('zl_aktiv')} matches 1 if score ${sc('zeit')} matches ${ticks} run ${fnIdCall('spiel/zeitlimit')}`);
+        rt.hook.schedules.push('intern/rundenende');
+        // Bossbar mit Restzeit
+        if (A.bossbarZeit) {
+            const bb = `${ns}:zeit`;
+            rt.hook.los.push(`bossbar remove ${bb}`, `bossbar add ${bb} ${textComp(L('Restzeit', 'Time left'))}`, `bossbar set ${bb} color yellow`,
+                `bossbar set ${bb} max ${Math.round(ticks / 20)}`, `bossbar set ${bb} players @a`);
+            rt.hook.takt.push(`execute if score ${sc('zl_aktiv')} matches 1 run ${fnIdCall('spiel/zeitlimit/anzeige')}`);
+            add('zeitlimit/anzeige', tr('Bossbar: Restzeit'), [
+                `scoreboard players set ${sc('rest')} ${ticks}`,
+                `scoreboard players operation ${sc('rest')} -= ${sc('zeit')}`,
+                `scoreboard players set ${sc('zwanzig')} 20`,
+                `scoreboard players operation ${sc('rest')} /= ${sc('zwanzig')}`,
+                `execute store result bossbar ${bb} value run scoreboard players get ${sc('rest')}`,
+                // angefangene Minuten aufrunden (4:58 → „5 Min.“)
+                `scoreboard players operation ${sc('rest_min')} = ${sc('rest')}`,
+                `scoreboard players add ${sc('rest_min')} 59`,
+                `scoreboard players set ${sc('sechzig')} 60`,
+                `scoreboard players operation ${sc('rest_min')} /= ${sc('sechzig')}`,
+                `execute if score ${sc('rest')} matches 60.. run bossbar set ${bb} name [${textComp(L('Restzeit: ', 'Time left: '))},{score:{name:"#rest_min",objective:"${dpObj()}"}},${textComp(L(' Min.', ' min'))}]`,
+                `execute if score ${sc('rest')} matches ..59 run bossbar set ${bb} name [${textComp(L('Restzeit: ', 'Time left: '), 'red')},{score:{name:"#rest",objective:"${dpObj()}"},color:"red"},${textComp(L(' Sek.', ' s'), 'red')}]`
+            ]);
+            rt.hook.stop.push(`bossbar remove ${bb}`);
+            dpEvent(rt, 'sieg', [`bossbar set ${bb} visible false`]);
+        }
+        const title = (t, c) => `title @a title ${textComp(t, c, ',bold:true')}`;
+        if (z.ende === 'unentschieden') {
+            add('zeitlimit', tr('Zeit abgelaufen: unentschieden'), [title(L('Zeit abgelaufen', 'Time is up'), 'gold'),
+                `title @a subtitle ${textComp(L('Unentschieden', 'Draw'), 'gray')}`, endRound]);
+            return;
+        }
+        if (z.ende === 'kills') {
+            // Sieger nach Kills in dieser Runde (bei Teams: Summe je Team)
+            rt.hook.objectives.push(`scoreboard objectives add ${KO} playerKillCount`);
+            rt.hook.los.push(`scoreboard players reset * ${KO}`);
+            const teams = spielTeams();
+            add('zeitlimit', tr('Zeit abgelaufen: Sieger nach Kills'), [
+                title(L('Zeit abgelaufen', 'Time is up'), 'gold'),
+                `scoreboard players add @a ${KO} 0`,
+                teams.length ? [
+                    teams.map(t => [`scoreboard players set ${sc('tk.' + t.id)} 0`, `execute as @a[team=${teamId(null, t)}] run scoreboard players operation ${sc('tk.' + t.id)} += @s ${KO}`]),
+                    `scoreboard players set ${sc('max')} -1`,
+                    teams.map(t => `scoreboard players operation ${sc('max')} > ${sc('tk.' + t.id)}`),
+                    teams.map(t => `execute if score ${sc('tk.' + t.id)} = ${sc('max')} run tellraw @a [${chatPrefix()},${textComp(L('Sieger nach Kills: Team ', 'Winner by kills: team '), 'gold')},${textComp(pick(t.name) || t.id, t.farbe, ',bold:true')},${textComp(' – ', 'gray')},{score:{name:"#max",objective:"${dpObj()}"},color:"yellow"}]`)
+                ] : [
+                    `scoreboard players set ${sc('max')} -1`,
+                    `scoreboard players operation ${sc('max')} > @a[scores={${S}=1..2}] ${KO}`,
+                    `execute as @a[scores={${S}=1..2}] if score @s ${KO} = ${sc('max')} run tag @s add ${ns}_zsieger`,
+                    `title @a subtitle [{selector:"@a[tag=${ns}_zsieger]",color:"yellow"},${textComp(' – ', 'gray')},{score:{name:"#max",objective:"${dpObj()}"},color:"yellow"},${textComp(' Kills', 'yellow')}]`,
+                    `tellraw @a [${chatPrefix()},${textComp(L('Sieger nach Kills: ', 'Winner by kills: '), 'gold')},{selector:"@a[tag=${ns}_zsieger]"}]`,
+                    `tag @a remove ${ns}_zsieger`
+                ],
+                'execute as @a at @s run playsound minecraft:ui.toast.challenge_complete master @s ~ ~ ~ 1 1',
+                endRound]);
+            return;
+        }
+        // Sudden Death: die Runde läuft weiter, bis die Siegbedingung greift
+        const wb = c => `execute in minecraft:overworld run worldborder ${c}`;
+        add('zeitlimit', tr('Zeit abgelaufen: Sudden Death'), [
+            title(L('Sudden Death!', 'Sudden death!'), 'dark_red'),
+            `title @a subtitle ${textComp([z.leuchten ? L('Alle leuchten', 'Everyone glows') : '', z.grenze ? L('Die Grenze schrumpft', 'The border shrinks') : '', z.keineRegen ? L('Keine Heilung', 'No healing') : ''].filter(Boolean).join(' · '), 'red')}`,
+            'execute as @a at @s run playsound minecraft:entity.wither.spawn master @s ~ ~ ~ 0.7 1',
+            z.leuchten ? `effect give ${dpPlayers()} minecraft:glowing infinite 0 true` : null,
+            z.grenze ? wb(`set ${Math.max(1, num(z.groesse, 50))} ${DP_VERSION.wbZeit(num(z.dauer, 60))}`) : null,
+            z.keineRegen && DP_VERSION.gamerule('regen') ? `gamerule ${DP_VERSION.gamerule('regen')} false` : null,
+            `scoreboard players set ${sc('zl_aktiv')} 0`,
+            state.spiel.sieg.an ? null : tellAll(L('Ohne Siegbedingung endet die Runde erst mit „Runde stoppen“.', 'Without a win condition the round only ends with “stop”.'), 'gray')
+        ]);
+        if (z.leuchten) rt.hook.stop.push('effect clear @a minecraft:glowing');
+        if (z.keineRegen && DP_VERSION.gamerule('regen') && !(state.spiel.regeln.an && state.spiel.regeln.zuruecksetzen && state.spiel.regeln.werte.regen)) {
+            rt.hook.stop.push(`gamerule ${DP_VERSION.gamerule('regen')} true`);
+        }
+    },
+
+    /* ---------- Anzeige: Seitenleiste und Spielerliste ---------- */
+    anzeige(rt, a) {
+        const objFor = {
+            kills: [dpObj('a_kills'), 'playerKillCount', L('Kills', 'Kills'), 'gold'],
+            tode: [dpObj('a_tode'), 'deathCount', L('Tode', 'Deaths'), 'red'],
+            leben: [dpObj('leben'), null, null],
+            punkte: [dpObj('punkte'), null, null],
+            uebrig: [dpObj('a_uebrig'), 'dummy', L('Übrig', 'Left'), 'green']
+        };
+        const used = new Set();
+        for (const [slot, val] of [['sidebar', a.seitenleiste], ['list', a.liste]]) {
+            const o = objFor[val];
+            if (!o) continue;
+            if (o[1] && !used.has(val)) {
+                used.add(val);
+                rt.hook.objectives.push(`scoreboard objectives add ${o[0]} ${o[1]} ${textComp(o[2], o[3])}`);
+                if (val !== 'uebrig') rt.hook.los.push(`scoreboard players reset * ${o[0]}`, `scoreboard players add ${dpPlayers()} ${o[0]} 0`);
+            }
+            rt.hook.los.push(`scoreboard objectives setdisplay ${slot} ${o[0]}`);
+            rt.hook.stop.push(`scoreboard objectives setdisplay ${slot}`);
+        }
+        // Übrige Spieler je Team als Zeilen der Anzeige (Namen der Teams)
+        if (used.has('uebrig')) {
+            const teams = spielTeams();
+            rt.hook.los.push(`scoreboard players reset * ${dpObj('a_uebrig')}`);
+            rt.hook.takt.push(...teams.map(t => `execute store result score ${JSON.stringify(pick(t.name) || t.id)} ${dpObj('a_uebrig')} if entity ${dpPlayers(`,team=${teamId(null, t)}`)}`));
+        }
+    },
+
+    /* ---------- Belohnung für Kills, Kopfgeld ---------- */
+    kills(rt, k, add) {
+        if (!k.an) return;
+        const ns = dpNamespace();
+        const KB = dpObj('kb');
+        const adv = (name, predicate, fn) => rt.add(`data/${ns}/advancement/${name}.json`, JSON.stringify({
+            // wie bei Loot-Tables (loot/export.js): ab 26.3 eine Bedingung mit „type“, davor eine Liste mit „condition“
+            criteria: { kill: { trigger: 'minecraft:player_killed_entity', conditions: { entity: state.fmt === 'modern'
+                ? { type: 'minecraft:entity_properties', entity: 'this', predicate }
+                : [{ condition: 'minecraft:entity_properties', entity: 'this', predicate }] } } },
+            rewards: { function: fnId(fn) }
+        }, null, 2) + '\n');
+        // Entity-Prädikat: ab 26.2 als Komponenten („minecraft:entity_type“), davor „type“/„nbt“ (wie loot/export.js)
+        const neu = ['modern', 'v26_2'].includes(state.fmt);
+        const playerPred = nbt => (neu ? { 'minecraft:entity_type': 'minecraft:player', ...(nbt ? { 'minecraft:nbt': nbt } : {}) } : { type: 'minecraft:player', ...(nbt ? { nbt } : {}) });
+        adv('kill', playerPred(), 'spiel/kill');
+        add('kill', tr('Belohnung für einen Kill (@s = wer getötet hat)'), [
+            `advancement revoke @s only ${ns}:kill`,
+            `execute unless score ${sc('laeuft')} matches 2 run return 0`,
+            k.heilen ? ['effect give @s minecraft:instant_health 1 1 true', 'effect give @s minecraft:saturation 1 4 true'] : null,
+            k.items.filter(x => x.item?.id && availIn('items', x.item.id)).map(x => giveItemCmd('@s', x)),
+            k.effekte.filter(e => e.id).map(e => effectCmd('@s', e)),
+            'playsound minecraft:entity.experience_orb.pickup master @s ~ ~ ~ 1 1'
+        ]);
+        rt.hook.stop.push(`advancement revoke @a only ${ns}:kill`);
+        if (!k.kopfgeld) return;
+        // Kopfgeld: wer die meisten Kills hat (mindestens X), wird gesucht – wer ihn erwischt, bekommt mehr
+        const tag = `${ns}_gesucht`;
+        const ab = Math.max(1, Math.round(num(k.kopfgeldAb, 3)));
+        rt.hook.objectives.push(`scoreboard objectives add ${KB} playerKillCount`);
+        rt.hook.los.push(`scoreboard players reset * ${KB}`, `tag @a remove ${tag}`);
+        adv('kopfgeld', playerPred(`{Tags:["${tag}"]}`), 'spiel/kopfgeld');
+        rt.hook.takt.push(fnIdCall('spiel/kopfgeld/pruefen'));
+        add('kopfgeld/pruefen', tr('Wer ist gesucht? (meiste Kills)'), [
+            `scoreboard players set ${sc('kb_max')} 0`,
+            `scoreboard players operation ${sc('kb_max')} > ${dpPlayers()} ${KB}`,
+            `execute as @a[tag=${tag}] unless score @s ${KB} = ${sc('kb_max')} run tag @s remove ${tag}`,
+            `execute as @a[tag=${tag},scores={${dpObj('s')}=2..}] run tag @s remove ${tag}`,
+            `execute if score ${sc('kb_max')} matches ${ab}.. unless entity @a[tag=${tag}] as ${dpPlayers()} if score @s ${KB} = ${sc('kb_max')} run ${fnIdCall('spiel/kopfgeld/neu')}`,
+            k.kopfgeldLeuchten ? `effect give @a[tag=${tag}] minecraft:glowing 2 0 true` : null
+        ]);
+        add('kopfgeld/neu', tr('Neues Kopfgeld ausrufen (@s)'), [
+            `tag @s add ${tag}`,
+            `tellraw @a [${chatPrefix()},${textComp(L('Kopfgeld auf ', 'Bounty on '), 'gold')},{selector:"@s",color:"red",bold:true},${textComp(L(' – wer ihn erwischt, wird belohnt!', ' – whoever gets them is rewarded!'), 'gold')}]`
+        ]);
+        add('kopfgeld', tr('Kopfgeld kassiert (@s = wer den Gesuchten getötet hat)'), [
+            `advancement revoke @s only ${ns}:kopfgeld`,
+            `execute unless score ${sc('laeuft')} matches 2 run return 0`,
+            k.kopfgeldItems.filter(x => x.item?.id && availIn('items', x.item.id)).map(x => giveItemCmd('@s', x)),
+            `tellraw @a [${chatPrefix()},{selector:"@s",color:"yellow"},${textComp(L(' hat das Kopfgeld kassiert!', ' collected the bounty!'), 'gold')}]`,
+            'execute as @a at @s run playsound minecraft:entity.player.levelup master @s ~ ~ ~ 1 1'
+        ]);
+        rt.hook.stop.push(`tag @a remove ${tag}`, `advancement revoke @a only ${ns}:kopfgeld`);
+    },
+
+    /* ---------- Ortung von Gegnern ---------- */
+    ortung(rt, o, add) {
+        if (!o.art) return;
+        const ns = dpNamespace();
+        const ab = SPIEL_TICKS(Math.max(0, num(o.ab, 0)) * 60);
+        if (o.art === 'leuchten') {
+            const alle = SPIEL_TICKS(Math.max(5, num(o.alle, 60)));
+            const dauer = Math.max(1, Math.round(num(o.dauer, 5)));
+            rt.hook.los.push(`scoreboard players set ${sc('ort')} 0`);
+            rt.hook.takt.push(`execute if score ${sc('zeit')} matches ${ab}.. run scoreboard players add ${sc('ort')} ${TAKT}`,
+                `execute if score ${sc('ort')} matches ${alle}.. run ${fnIdCall('spiel/ortung')}`);
+            add('ortung', tr('Alle Spieler kurz leuchten lassen'), [
+                `scoreboard players set ${sc('ort')} 0`,
+                `effect give ${dpPlayers()} minecraft:glowing ${dauer} 0 true`,
+                `title @a actionbar ${textComp(L('Alle Spieler sind kurz sichtbar!', 'All players are visible for a moment!'), 'yellow')}`
+            ]);
+            return;
+        }
+        // Kompass: zeigt auf den nächsten Gegner (Schnellleiste 9), wird im Takt nachgeführt
+        const name = L('Gegner-Kompass', 'Enemy compass');
+        const item = `minecraft:compass[minecraft:custom_data={${ns}_kompass:1b},minecraft:custom_name=${textComp(name, 'gold', ',italic:false')}]`;
+        const has = `items entity @s hotbar.8 minecraft:compass[minecraft:custom_data~{${ns}_kompass:1b}]`;
+        add('kompass/geben', tr('Gegner-Kompass geben (@s)'), [`item replace entity @s hotbar.8 with ${item}`]);
+        rt.hook.takt.push(`execute if score ${sc('zeit')} matches ${ab} run execute as ${dpPlayers()} run ${fnIdCall('spiel/kompass/geben')}`,
+            `execute if score ${sc('zeit')} matches ${ab}.. as ${dpPlayers()} if ${has} at @s run ${fnIdCall('spiel/kompass')}`);
+        const teams = spielTeams();
+        const enemy = extra => `@p[distance=0.01..,scores={${dpObj('s')}=1},gamemode=!spectator${extra}]`;
+        const find = extra => [
+            `execute store result storage ${ns}:tmp k.x int 1 run data get entity ${enemy(extra)} Pos[0]`,
+            `execute store result storage ${ns}:tmp k.y int 1 run data get entity ${enemy(extra)} Pos[1]`,
+            `execute store result storage ${ns}:tmp k.z int 1 run data get entity ${enemy(extra)} Pos[2]`,
+            `data modify storage ${ns}:tmp k.d set from entity ${enemy(extra)} Dimension`
+        ];
+        add('kompass', tr('Kompass auf den nächsten Gegner richten (@s)'), [
+            `data remove storage ${ns}:tmp k`,
+            teams.length
+                ? teams.map(t => `execute if entity @s[team=${teamId(null, t)}] run ${fnIdCall(`spiel/kompass/suche_${t.id}`)}`)
+                : find(''),
+            `execute if data storage ${ns}:tmp k.x run ${fnIdCall('spiel/kompass/setzen')} with storage ${ns}:tmp k`
+        ]);
+        teams.forEach(t => add(`kompass/suche_${t.id}`, tr`Nächsten Gegner von Team ${t.id} suchen`, find(`,team=!${teamId(null, t)}`)));
+        add('kompass/setzen', tr('Kompass-Ziel setzen'), [
+            // Item-Funktion inline: ab 26.3 mit „type“, davor mit „function“ (auf Servern geprüft)
+            `$item modify entity @s hotbar.8 {${state.fmt === 'modern' ? 'type' : 'function'}:"minecraft:set_components",components:{"minecraft:lodestone_tracker":{target:{pos:[I;$(x),$(y),$(z)],dimension:"$(d)"},tracked:false}}}`
+        ]);
+        rt.hook.stop.push(`clear @a minecraft:compass[minecraft:custom_data~{${ns}_kompass:1b}]`);
+    },
+
+    /* ---------- Verbotene Items ---------- */
+    verboten(rt, v) {
+        const ids = [...new Set(v.items.map(strip).filter(id => ITEMS.has(id) && availIn('items', id)))];
+        if (!ids.length) return;
+        rt.hook.takt.push(...ids.flatMap(id => [`clear ${dpPlayers()} minecraft:${id}`, `kill @e[type=minecraft:item,nbt={Item:{id:"minecraft:${id}"}}]`]));
+    }
+};
+
+const fnIdCall = path => `function ${fnId(path)}`;
+// Kits geben (mit Team-Bedingung), z. B. nach dem Respawn
+function kitCalls(filter) {
+    return state.spiel.kits.map((k, i) => [k, i + 1]).filter(([k]) => filter(k)).map(([k, n]) => {
+        if (!k.fuer) return fnIdCall(`spiel/kit_${n}/geben`);
+        const found = allTeams().find(x => x.t.id === k.fuer);
+        return found ? `execute if entity @s[team=${teamId(found.b, found.t)}] run ${fnIdCall(`spiel/kit_${n}/geben`)}` : null;
+    });
+}

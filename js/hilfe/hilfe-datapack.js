@@ -123,20 +123,60 @@ Sehen können sie nur Spieler im Auslöse-Bereich, und nur, solange Wellen laufe
 
 Beim Rundenende werden alle Event-Mobs entfernt – ohne Beute fallen zu lassen.`,
 
-    bausteine: tr`**Bausteine** sind die Teile einer Runde, die weder Loot noch Mob sind. Jeder wird einzeln gebaut und im Zusammenbau auf die Zeitleiste (den Ablauf) gezogen – erst dann wirkt er.
+    bausteine: tr`**Bausteine** sind Dinge, die zu einem bestimmten Zeitpunkt der Runde passieren. Jeder wird einzeln gebaut und im Zusammenbau auf die Zeitleiste (den Ablauf) gezogen – erst dann wirkt er.
 
-Beispiel für eine Runde: Spielregeln → Teams → Startplattformen → Kit → Countdown → Siegbedingung, nach 5 Minuten die Weltgrenze.`,
+Beispiel: beim Start Startplattformen und Countdown, nach dem Countdown die Weltgrenze, nach 5 Minuten eine Nachricht.
+
+Was für die ganze Runde gilt – Teams, Kit, Spielregeln, Leben und Sieg, Zeitlimit … –, steht im Zusammenbau unter **Spiel-Einstellungen**.`,
+
+    spiel: tr`Die **Spiel-Einstellungen** gelten für die ganze Runde und sind ab dem Start aktiv – du musst sie nicht in den Ablauf ziehen. Beim Start in dieser Reihenfolge: Spielregeln (Spieler zurücksetzen) → Teams → Serie → Kits → Siegprüfung; danach der Ablauf (z. B. Startplattformen und Countdown).
+
+Jeder Kasten ist ein Thema. Die grüne Marke zeigt, was eingeschaltet ist.`,
+
+    hunger: tr`Ohne **Hunger** bleiben alle Spieler während der Runde satt (dauerhafte Sättigung). So geht es nur ums Kämpfen, nicht ums Essen.`,
+
+    schutzzeit: tr`In der **Schutzzeit** können sich Spieler am Anfang nicht gegenseitig schaden – Zeit zum Ausrüsten und Verteilen. Danach erscheint „PvP an!“.
+
+Ab Minecraft 1.21.9 nutzt das Datapack die Spielregel „pvp“ (Mobs können weiter Schaden machen). In älteren Versionen gibt es die Regel nicht; dort schützt stattdessen Widerstand V vor jedem Schaden.`,
+
+    zeitlimit: tr`Die Runde endet spätestens nach dieser Zeit (gezählt ab Rundenstart):
+
+• **Sudden Death**: alle leuchten, auf Wunsch schrumpft die Grenze und niemand heilt sich mehr – bis die Siegbedingung greift
+• **Sieger nach Kills**: wer die meisten Kills hat, gewinnt (bei Teams zählen alle Kills des Teams)
+• **Unentschieden**: die Runde endet ohne Sieger
+
+Gewinnt vorher jemand, ist das Zeitlimit hinfällig. Die Restzeit kann als Bossbar oben am Bildschirm stehen.`,
+
+    anzeigeSpiel: tr`Was rechts am Bildschirm (Seitenleiste) und in der Spielerliste (Tab-Taste) steht:
+
+• **Kills**, **Tode**: in dieser Runde
+• **Leben**: mit der Siegbedingung
+• **Punkte**: bei einer Serie
+• **Übrige Spieler je Team**: wie viele aus jedem Team noch im Spiel sind
+
+Nach der Runde wird die Anzeige wieder geleert.`,
+
+    killBelohnung: tr`Wer einen anderen Spieler tötet, bekommt sofort eine Belohnung: Heilung, Items und Effekte – z. B. ein Goldapfel oder ein paar Pfeile.
+
+**Kopfgeld**: Der Spieler mit den meisten Kills (ab einer Mindestzahl) wird gesucht und leuchtet auf Wunsch. Wer ihn erwischt, bekommt zusätzlich das Kopfgeld. Das Datapack erkennt Kills über Fortschritte (Advancements), die sofort wieder zurückgesetzt werden.`,
+
+    ortung: tr`Damit sich niemand ewig versteckt:
+
+• **Alle leuchten kurz**: ab einer Minute in der Runde alle X Sekunden für ein paar Sekunden – jeder sieht jeden durch Wände
+• **Kompass**: jeder bekommt einen Kompass in Schnellleisten-Platz 9, der immer auf den nächsten Gegner zeigt (bei Teams nur auf andere Teams)`,
+
+    verboten: tr`Items, die es in der Runde nicht geben soll – z. B. Enderperlen, Totems oder Elytren. Das Datapack nimmt sie Spielern regelmäßig ab und löscht liegen gelassene. In Truhen bleiben sie liegen: Nimm sie dafür aus deinen Loot-Tables heraus.`,
 
     b_modus: tr`**Jeder gegen jeden** oder **Teams**. Bei Teams legst du Namen, Farben, die höchste Teamgröße und Freundbeschuss fest.
 
-• **Zufällig**: alle Spieler werden beim Aufruf gleichmäßig verteilt.
+• **Zufällig**: alle Spieler werden beim Start gleichmäßig verteilt.
 • **Per Befehl**: du teilst vor dem Start selbst zu (/team join …); wer kein Team hat, wird zufällig verteilt.`,
 
     b_runde: tr`**Einzelne Runde**: du startest sie von Hand, sie endet mit dem Sieg.
 
 **Serie**: mehrere Runden am Stück. Nach jeder Runde wird alles zurückgesetzt, nach der Pause beginnt die nächste. Punkte gibt es für Rundensiege, Kills und fürs Überleben (je Gegner, der vor dir ausscheidet); am Ende wird der Gesamtsieger angesagt.`,
 
-    b_kit: tr`Die **Startausrüstung**: Items mit Verzauberungen, Rüstung und Effekte. Klick ein Item an, um Verzauberungen, Namen und mehr einzustellen. Mit „Für“ gibst du das Kit nur einem Team – für jedes Team ein eigenes Kit, einfach den Baustein duplizieren.`,
+    b_kit: tr`Die **Startausrüstung**: Items mit Verzauberungen, Rüstung und Effekte. Klick ein Item an, um Verzauberungen, Namen und mehr einzustellen. Mit „Für“ gibst du das Kit nur einem Team – für jedes Team ein eigenes Kit, mit „+ Kit“ oder ⧉.`,
 
     b_plattformen: tr`Startplattformen sind Positionen, auf die die Spieler beim Aufruf teleportiert werden – jeder auf eine eigene.
 
@@ -153,7 +193,7 @@ Im Ablauf wählst du, ob du nur die Startgröße setzt, eine einzelne Phase star
 
     b_nachricht: tr`Eine Nachricht an alle (oder ein Team): als großer Titel mit Untertitel, im Chat oder in der Actionbar, mit Farbe und Ton. Gib den Text auf Deutsch und Englisch ein – ins Datapack kommt die Sprache aus den Datapack-Einstellungen.`,
 
-    b_regeln: tr`Spielregeln, die beim Aufruf gesetzt werden – z. B. natürliches Mob-Spawnen aus (wichtig bei Spawn-Gebieten), feste Tageszeit, kein Feuer, Spielmodus Abenteuer. „unverändert“ lässt die Regel, wie sie ist.
+    b_regeln: tr`Spielregeln, die beim Rundenstart gesetzt werden – z. B. natürliches Mob-Spawnen aus (wichtig bei Spawn-Gebieten), feste Tageszeit, kein Feuer, Spielmodus Abenteuer. „unverändert“ lässt die Regel, wie sie ist.
 
 Mit „Nach der Runde die Regeln wie vorher“ merkt sich das Datapack die alten Werte und stellt sie am Ende wieder her.`,
 
@@ -165,7 +205,7 @@ Mit „Nach der Runde die Regeln wie vorher“ merkt sich das Datapack die alten
 • **Respawn**: wo man mit Leben übrig wieder erscheint.
 • **Wer zu spät kommt**: schaut zu oder steigt mit Team, Plattform und Kit ein.
 
-Die Prüfung startet, wenn der Baustein im Ablauf aufgerufen wird.`,
+Die Prüfung läuft ab Rundenstart. Mit „Schutz nach dem Respawn“ sind Wiederbelebte ein paar Sekunden unverwundbar.`,
 
     kitRespawn: tr`Spieler mit Leben übrig bekommen dieses Kit nach jedem Respawn erneut (bei „Inventar leeren“ wird vorher geleert). Wirkt zusammen mit der Siegbedingung.`,
 
@@ -258,7 +298,7 @@ GUIDE_STEPS.unshift({ key: 'start', title: tr('Überblick: die Bereiche'), icon:
     h('div', { class: 'g-steps' },
         guideBox('1', tr('Loot-Tables'), tr('Beute für Truhen, Regale, Töpfe … – einzeln bauen, testen und als JSON herunterladen.')),
         guideBox('2', tr('Mobs'), tr('Eigene Mobs als Vorlagen, mit Varianten (stark, Boss). Auch als /summon, Spawn-Ei oder Spawner.')),
-        guideBox('3', tr('Bausteine'), tr('Teams, Kit, Startplattformen, Countdown, Weltgrenze, Nachrichten, Spielregeln, Effekte, Siegbedingung.')),
+        guideBox('3', tr('Bausteine'), tr('Was zu einem Zeitpunkt passiert: Startplattformen, Countdown, Weltgrenze, Nachrichten, Effekte.')),
         guideBox('4', tr('Ereignisse'), tr('Mob-Spawns, Angriffswellen und Raids: Burg-Verteidigung, Dorf-Raid, Hinterhalt – mit eigenen und normalen Mobs.')),
         guideBox('5', tr('Karte'), tr('Die Welt von oben: Gebiete zeichnen, Loot-Stellen zuordnen, Plattformen setzen und die Runde planen.')),
         guideBox('6', tr('Zusammenbau'), tr('Hier wird die Runde daraus: welche Truhe was bekommt, wo Mobs erscheinen, was wann passiert – und der Download des Datapacks.'))),
@@ -298,10 +338,11 @@ GUIDE_STEPS.push(
         h('p', { class: 'muted' }, tr('Links schaltest du Ebenen ein und aus, wählst die Dimension und lädst ein Kartenbild. Strg/⌘ + Z macht jeden Schritt rückgängig.'))
     ] },
     { key: 'assembly', title: tr('Zusammenbau'), icon: 'crafting_table', body: () => [
-        h('p', null, tr('Im Zusammenbau entsteht die Runde. Er hat zwei Teile:')),
+        h('p', null, tr('Im Zusammenbau entsteht die Runde. Er hat drei Teile:')),
         h('div', { class: 'g-steps' },
-            guideBox('1', tr('Loot-Stellen'), tr('CSV aus dem Server-Panel oder tools/lootscan.py importieren, Kategorien (Burg, Mine …) mit Loot-Tables anlegen und zuordnen.')),
-            guideBox('2', tr('Ablauf der Runde'), tr('Bausteine und Aktionen auf eine Zeitleiste ziehen: was beim Start, nach X Minuten oder bei einem Ereignis passiert.'))),
+            guideBox('1', tr('Spiel-Einstellungen'), tr('Was für die ganze Runde gilt: Teams, Kit, Spielregeln, Leben und Sieg, Schutzzeit, Zeitlimit, Anzeige, Belohnungen, Ortung, verbotene Items.')),
+            guideBox('2', tr('Loot-Stellen'), tr('CSV aus dem Server-Panel oder tools/lootscan.py importieren, Kategorien (Burg, Mine …) mit Loot-Tables anlegen und zuordnen.')),
+            guideBox('3', tr('Ablauf der Runde'), tr('Bausteine und Aktionen auf eine Zeitleiste ziehen: was beim Start, nach X Minuten oder bei einem Ereignis passiert.'))),
         h('p', null, tr('Links stellst du Name, Namespace und die Sprache der Ansagen ein. Rechts prüft der Generator alles – rote Einträge müssen weg, bevor das Datapack heruntergeladen werden kann.'))
     ] },
     { key: 'server', title: tr('Auf den Server bringen'), icon: 'chest_minecart', body: () => [

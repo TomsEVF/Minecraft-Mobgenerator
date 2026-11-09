@@ -28,7 +28,7 @@ function ablaufEvents() {
     const out = [];
     for (const g of state.welt.gebiete || []) g.wellen.forEach((w, i) => out.push([`${g.id}_w${i + 1}`, tr`${g.name || g.id}: Welle ${i + 1} besiegt`]));
     for (const b of state.bausteine || []) if (b.typ === 'countdown') out.push([`countdown_${b.id}`, tr`Countdown „${b.name}“ fertig`]);
-    if ((state.bausteine || []).some(b => b.typ === 'sieg')) out.push(['sieg', tr('Runde gewonnen')]);
+    if (state.spiel?.sieg?.an) out.push(['sieg', tr('Runde gewonnen')]);
     return out;
 }
 
@@ -106,8 +106,8 @@ DATAPACK_PARTS.push(rt => {
     }
     // Hinweise
     if (!(state.ablauf || []).length) rt.problems.push(['warn', tr('Der Ablauf ist leer – beim Start passiert außer den Spawn-Gebieten nichts.')]);
-    const regelnAus = (state.ablauf || []).some(a => a.aktion === 'baustein' && blockById(a.baustein)?.typ === 'regeln' && blockById(a.baustein).werte.mobSpawn === 'aus');
+    const regelnAus = state.spiel?.regeln?.an && state.spiel.regeln.werte.mobSpawn === 'aus';
     if ((state.welt.gebiete || []).length && !regelnAus) {
-        rt.problems.push(['warn', tr('Es gibt Spawn-Gebiete, aber natürliches Mob-Spawnen ist in der Runde nicht ausgeschaltet. Nimm einen Baustein „Spielregeln“ mit „Natürliches Mob-Spawnen: aus“ in den Ablauf.')]);
+        rt.problems.push(['warn', tr('Es gibt Spawn-Gebiete, aber natürliches Mob-Spawnen ist in der Runde nicht ausgeschaltet. Stell in den Spiel-Einstellungen unter „Spielregeln“ „Natürliches Mob-Spawnen“ auf „aus“.')]);
     }
 });

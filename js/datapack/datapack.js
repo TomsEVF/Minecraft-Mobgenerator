@@ -24,6 +24,8 @@ const DP_VERSION = {
     },
     // Feuer: früher An/Aus (doFireTick), ab 1.21.11 ein Radius (0 = aus, 128 = Standard)
     feuerWert: an => (vAtLeast('1.21.11') ? (an ? 128 : 0) : String(!!an)),
+    // Wert einer Ja/Nein-Regel – „disableRaids“ hieß bis 1.21.10 andersherum (ab 1.21.11: „raids“); auf Servern geprüft
+    regelWert: (key, an) => (key === 'feuer' ? DP_VERSION.feuerWert(an) : String(GAMERULES[key]?.umgekehrt && !vAtLeast('1.21.11') ? !an : !!an)),
     // Zeitangaben bei „worldborder set … <Zeit>“ und „warning time“: bis 1.21.10 Sekunden, ab 1.21.11 Ticks (mit „s“ = Sekunden)
     wbZeit: sek => (vAtLeast('1.21.11') ? `${Math.max(0, Math.round(sek))}s` : `${Math.max(0, Math.round(sek))}`)
 };
@@ -38,7 +40,19 @@ const GAMERULES = {
     sofortRespawn: { alt: 'doImmediateRespawn', neu: 'immediate_respawn', label: tr('Sofort wiederbeleben (ohne Todesbildschirm)') },
     todesNachrichten: { alt: 'showDeathMessages', neu: 'show_death_messages', label: tr('Todesnachrichten im Chat') },
     griefing: { alt: 'mobGriefing', neu: 'mob_griefing', label: tr('Mobs verändern Blöcke (Creeper, Endermen …)') },
-    fallschaden: { alt: 'fallDamage', neu: 'fall_damage', label: tr('Fallschaden') }
+    fallschaden: { alt: 'fallDamage', neu: 'fall_damage', label: tr('Fallschaden') },
+    feuerSchaden: { alt: 'fireDamage', neu: 'fire_damage', label: tr('Feuerschaden') },
+    ertrinken: { alt: 'drowningDamage', neu: 'drowning_damage', label: tr('Ertrinken') },
+    erfrieren: { alt: 'freezeDamage', neu: 'freeze_damage', label: tr('Erfrieren (Pulverschnee)') },
+    tnt: { alt: 'tntExplodes', neu: 'tnt_explodes', label: tr('TNT explodiert') },
+    phantome: { alt: 'doInsomnia', neu: 'spawn_phantoms', label: tr('Phantome') },
+    patrouillen: { alt: 'doPatrolSpawning', neu: 'spawn_patrols', label: tr('Plünderer-Patrouillen') },
+    raids: { alt: 'disableRaids', neu: 'raids', umgekehrt: true, label: tr('Überfälle (Raids) durch Böses Omen') },
+    haendler: { alt: 'doTraderSpawning', neu: 'spawn_wandering_traders', label: tr('Fahrende Händler') },
+    mobBeute: { alt: 'doMobLoot', neu: 'mob_drops', label: tr('Mobs lassen Beute fallen') },
+    blockDrops: { alt: 'doTileDrops', neu: 'block_drops', label: tr('Abgebaute Blöcke droppen') },
+    ortungsleiste: { alt: 'locatorBar', neu: 'locator_bar', ab: '1.21.6', label: tr('Ortungsleiste (zeigt, wo andere Spieler sind)') },
+    erfolge: { alt: 'announceAdvancements', neu: 'show_advancement_messages', label: tr('Fortschritte im Chat') }
 };
 
 function buildDatapack() {

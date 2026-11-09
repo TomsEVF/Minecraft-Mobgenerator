@@ -7,7 +7,8 @@
  *   datapack     Name, Namespace, Beschreibung, Sprache der Ansagen
  *   lootTables   wie bisher (im Code: state.tables)
  *   mobs         Mob-Vorlagen [{ id, name, mob, varianten, event }]
- *   bausteine    Spielbausteine [{ id, typ, name, … }]
+ *   spiel        Spiel-Einstellungen für die ganze Runde (Teams, Kit, Regeln, Sieg, Zeitlimit …)
+ *   bausteine    Spielbausteine für Zeitpunkte [{ id, typ, name, … }]
  *   welt         Karte, Loot-Stellen, Kategorien, Spawn-Gebiete
  *   ablauf       Zeitleiste der Runde
  *
@@ -89,6 +90,8 @@ function hydrateProject(target, src = {}) {
     target.welt.ausblenden = { arten: Array.isArray(ab?.arten) ? ab.arten : [], leer: Array.isArray(ab?.leer) ? ab.leer : [] };
     if (typeof hydrateGebiet === 'function') target.welt.gebiete = target.welt.gebiete.filter(g => g && typeof g === 'object').map(hydrateGebiet);
     target.ablauf = (Array.isArray(src.ablauf) ? src.ablauf : []).filter(a => a && a.aktion).map(a => (typeof newAblaufEntry === 'function' ? withDefaults(newAblaufEntry(a.aktion), a) : a));
+    // Spiel-Einstellungen; ältere Projekte hatten sie als Bausteine im Ablauf
+    if (typeof hydrateSpiel === 'function') target.spiel = src.spiel ? hydrateSpiel(src.spiel) : migrateSpiel(target);
     return target;
 }
 
@@ -110,6 +113,7 @@ function projectJson() {
         currentTable: state.current,
         mobs: state.mobs,
         currentMob: state.currentMob,
+        spiel: state.spiel,
         bausteine: state.bausteine,
         // das Kartenbild liegt nicht im Browser-Speicher, sondern in IndexedDB – in die Datei kommt es eingebettet
         welt: { ...state.welt, karte: state.welt.karte ? { ...state.welt.karte, bild: (typeof karteBild !== 'undefined' && karteBild) || undefined } : null },
@@ -155,6 +159,7 @@ function applyProject(json) {
     saveState();
     toast(tr`Projekt geladen – ${state.tables.length} Loot-Table(s), ${state.mobs.length} Mob(s)`);
     noteMigratedDisplay();
+    noteSpielMigration();
     return true;
 }
 

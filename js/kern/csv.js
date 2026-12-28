@@ -71,7 +71,7 @@ const Csv = (() => {
     // Schlüssel zum Abgleich: Ort (bei Item-Rahmen zusätzlich die UUID)
     const key = s => `${s.dimension}|${s.x}|${s.y}|${s.z}|${s.uuid || ''}`;
 
-    /** Neue Liste mit der alten abgleichen: Bekanntes behält seine Kategorie, Neues und Verschwundenes wird markiert.
+    /** Neue Liste mit der alten abgleichen: Bekanntes behält Tags und Kategorie, Neues und Verschwundenes wird markiert.
      *  vorgabe(stelle) → Kategorie für neue Stellen (z. B. je Art) */
     function merge(alt, neu, vorgabe = () => '') {
         const old = new Map(alt.map(s => [key(s), s]));
@@ -82,8 +82,13 @@ const Csv = (() => {
             const k = key(s);
             seen.add(k);
             const o = old.get(k);
-            // Kategorie und „ausgeblendet“ (falls von Hand gesetzt) bleiben
-            if (o) { out.push({ ...s, kategorie: o.kategorie, status: '', ...('ausgeblendet' in o ? { ausgeblendet: o.ausgeblendet } : {}) }); bekannt++; }
+            // Was von Hand an der Stelle hängt, bleibt: Kategorie, Tags und „ausgeblendet“
+            if (o) {
+                const neuS = { ...s, kategorie: o.kategorie, status: '' };
+                for (const f of ['ausgeblendet', 'tags', 'ohneTags']) if (f in o) neuS[f] = o[f];
+                out.push(neuS);
+                bekannt++;
+            }
             else { out.push({ ...s, kategorie: vorgabe(s), status: alt.length ? 'neu' : '' }); neuN++; }
         }
         let weg = 0;

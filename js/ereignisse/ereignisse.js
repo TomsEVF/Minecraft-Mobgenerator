@@ -37,6 +37,19 @@ function parsePoints(text) {
         .filter(Boolean).map(m => ({ x: Math.floor(+m[1]), y: Math.floor(+m[2]), z: Math.floor(+m[3]) }));
 }
 
+// Raum für ein Spawn-Gebiet „Raum“ wählen
+function raumWahl(g, ch, redraw) {
+    const raeume = state.welt.raeume || [];
+    if (!raeume.length) return h('div', { class: 'hint explain-inline' }, tr('Noch keine Räume. Räume erkennst oder zeichnest du auf der Karte mit dem Werkzeug „Raum“.'));
+    const r = raumById(g.raum);
+    return h('div', null,
+        field(tr('Raum'), selectInput(g, 'raum', [['', tr('– Raum wählen –')], ...raeume.map(x => [x.id, x.name || x.id])], { ch, after: redraw, style: 'max-width:340px' })),
+        h('div', { class: 'hint explain-inline' }, r
+            ? (r.plaetze.length ? tr`Mobs erscheinen auf einem der ${r.plaetze.length} Spawnplätze im Raum – nicht zu nah an Spielern.`
+                : tr('Der Raum hat noch keine Spawnplätze – bis dahin erscheinen die Mobs auf der Oberfläche darüber.'))
+            : tr('Wähle den Raum, in dem die Mobs erscheinen.')));
+}
+
 // Gebiet zum Bearbeiten öffnen (z. B. von der Karte aus)
 function openGebietEditor(id) {
     evUI.cur = id;
@@ -44,17 +57,54 @@ function openGebietEditor(id) {
     showView('events');
 }
 
+// Regeln, die die Wellen dieses Gebiets starten
+const gebietRegeln = g => (state.regeln || []).filter(r => r.dann.some(d => d.art === 'wellen' && d.gebiet === g.id));
+
 function gebietSummary(g) {
-    const trig = TRIGGERS.find(t => t[0] === g.ausloeser.art)?.[1] || '';
     const mobs = g.wellen.reduce((s, w) => s + wellenMobCount(w), 0);
-    return `${g.wellen.length} ${g.wellen.length === 1 ? tr('Welle') : tr('Wellen')} · ${mobs} Mobs · ${trig}`;
+    const regeln = gebietRegeln(g);
+    const wann = g.ausloeser.art === 'takt' ? tr('endlos im Takt') : regeln.length ? wennText(regeln[0]) + (regeln.length > 1 ? tr` (+${regeln.length - 1})` : '') : tr('nur per Knopf');
+    return `${g.wellen.length} ${g.wellen.length === 1 ? tr('Welle') : tr('Wellen')} · ${mobs} Mobs · ${wann}`;
+}
+
+// ID eines Gebiets ändern: Verweise in Regeln mitnehmen
+function gebietUmbenennen(old, neu) {
+    for (const r of state.regeln || []) {
+        if (r.ort.art === 'gebiet' && r.ort.gebiet === old) r.ort.gebiet = neu;
+        for (const d of r.dann) if (d.art === 'wellen' && d.gebiet === old) d.gebiet = neu;
+        const m = String(r.wenn.ereignis || '').match(/^(.+)_(w\d+|fertig)$/);
+        if (r.wenn.art === 'ereignis' && m && m[1] === old) r.wenn.ereignis = `${neu}_${m[2]}`;
+    }
+}
+// Regeln, die von einem Gebiet abhängen (für die Rückfrage beim Löschen)
+const gebietBenutzer = g => (state.regeln || []).filter(r => (r.ort.art === 'gebiet' && r.ort.gebiet === g.id) || r.dann.some(d => d.art === 'wellen' && d.gebiet === g.id)
+    || (r.wenn.art === 'ereignis' && String(r.wenn.ereignis).startsWith(g.id + '_')));
+
+// Wann geht es los? Modus und die Regeln, die das Gebiet starten
+function gebietWann(g, redraw) {
+    const a = g.ausloeser;
+    const regeln = gebietRegeln(g);
+    const neu = (wenn, label) => h('button', { class: 'btn btn-small', onclick: () => { regelFuerGebiet(g, wenn); redraw(); toast(tr`Regel „${label}“ angelegt`); } }, label);
+    return [
+        seg(a, 'art', GEBIET_MODI, { ch: evChanged, after: redraw }),
+        a.art === 'takt' ? field(tr('Alle … Sekunden, solange ein Spieler im Bereich ist'), numInput(a, 'takt', { min: 1, step: 1, width: 90, ch: evChanged }),
+            tr('Jeder Takt spawnt die nächste Welle (nach der letzten wieder Welle 1). Die Mobs davor müssen nicht tot sein.')) : [
+            h('div', { class: 'hint explain-inline', style: 'margin:8px 0' }, tr('Was die Wellen startet, sagen Regeln (Runde → Regeln oder auf der Karte) oder ein Tag. Im Server-Panel gibt es außerdem den Knopf „Welle auslösen“.')),
+            regeln.length ? h('ul', { class: 'regel-mini' }, regeln.map(r => h('li', null, h('b', null, regelName(r)), ' – ', wennText(r),
+                h('button', { class: 'link-btn', style: 'margin-left:6px', onclick: () => openRegel(r.id) }, tr('bearbeiten'))))) : h('div', { class: 'hint', style: 'color:var(--gold)' }, tr('Noch keine Regel – das Gebiet startet nur per Knopf.')),
+            h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap;margin:8px 0 14px' },
+                h('span', { class: 'hint' }, tr('Neue Regel:')),
+                neu('betritt', tr('Wer den Bereich betritt, startet sie')),
+                neu('glocke', tr('Glocke im Bereich läuten')),
+                neu('zeit', tr('Nach 5 Minuten')))
+        ]
+    ];
 }
 
 function gebietBody(g, redraw) {
     const a = g.ausloeser;
     const ch = evChanged;
     const tb = triggerBox(g);
-    const others = state.welt.gebiete.filter(x => x !== g);
     return [
         // Name, ID, Farbe, Dimension
         h('div', { class: 'grid-3' },
@@ -63,8 +113,7 @@ function gebietBody(g, redraw) {
                 onchange: ev => {
                     const old = g.id;
                     g.id = uniqueId(state.welt.gebiete, ev.target.value || g.name, g);
-                    for (const x of state.welt.gebiete) if (x.ausloeser.ereignis.gebiet === old) x.ausloeser.ereignis.gebiet = g.id;
-                    for (const x of state.ablauf || []) if (x.gebiet === old) x.gebiet = g.id;
+                    gebietUmbenennen(old, g.id);
                     evUI.cur = g.id; saveEvUI();
                     redraw();
                 } }), tr`/function ${dpNamespace()}:gebiete/${g.id}/ausloesen`),
@@ -74,7 +123,7 @@ function gebietBody(g, redraw) {
         // Wo
         h('div', { class: 'section-label' }, tr('Wo erscheinen die Mobs?'), infoBtn(HELP_DP.wo, tr('Wo')),
             h('button', { class: 'btn btn-small', style: 'margin-left:auto;text-transform:none;letter-spacing:0', onclick: () => showGebietOnMap(g) }, tr('🗺 Auf der Karte zeigen'))),
-        seg(g, 'art', [['punkte', tr('Feste Spawnpunkte')], ['rechteck', tr('Fläche: Rechteck')], ['kreis', tr('Fläche: Kreis')]], { ch, after: redraw }),
+        seg(g, 'art', [['punkte', tr('Feste Spawnpunkte')], ['rechteck', tr('Fläche: Rechteck')], ['kreis', tr('Fläche: Kreis')], ['raum', tr('Raum')]], { ch, after: redraw }),
         h('div', { style: 'margin:10px 0 14px' },
             g.art === 'punkte' ? pointsEditor(g, redraw) : null,
             g.art === 'rechteck' ? h('div', { class: 'row', style: 'flex-wrap:wrap;gap:14px' },
@@ -83,33 +132,20 @@ function gebietBody(g, redraw) {
             g.art === 'kreis' ? h('div', { class: 'row', style: 'flex-wrap:wrap;gap:14px' },
                 field(tr('Mitte (X, Z)'), h('div', { class: 'range-input' }, numInput(g.kreis, 'x', { step: 1, width: 90, ch }), numInput(g.kreis, 'z', { step: 1, width: 90, ch }))),
                 field(tr('Radius'), numInput(g.kreis, 'r', { min: 1, step: 1, width: 80, ch }), tr('Blöcke'))) : null,
-            g.art !== 'punkte' ? h('div', { class: 'hint explain-inline' }, tr('Mobs erscheinen an einer zufälligen Stelle auf der Oberfläche – nicht im Wasser und nicht zu nah an Spielern.')) : null),
+            g.art === 'raum' ? raumWahl(g, ch, redraw) : null,
+            g.art === 'rechteck' || g.art === 'kreis' ? h('div', { class: 'hint explain-inline' }, tr('Mobs erscheinen an einer zufälligen Stelle auf der Oberfläche – nicht im Wasser und nicht zu nah an Spielern.')) : null),
 
         // Auslöse-Bereich
         h('div', { class: 'section-label' }, tr('Auslöse-Bereich'), infoBtn(HELP_DP.bereich, tr('Auslöse-Bereich'))),
-        h('div', { class: 'row', style: 'flex-wrap:wrap;gap:14px' },
+        g.art === 'raum' ? h('div', { class: 'hint', style: 'margin-bottom:8px' }, tr('Der Auslöse-Bereich ist der Raum selbst: Wer drin ist, zählt.')) : h('div', { class: 'row', style: 'flex-wrap:wrap;gap:14px' },
             field(tr('Rand um das Gebiet'), numInput(a, 'rand', { min: 0, step: 1, width: 80, ch }), tr('Blöcke (Vorgabe 8)')),
             field(tr('Höhe von … bis (optional)'), h('div', { class: 'range-input' }, numInput(a, 'yVon', { step: 1, width: 100, ch, placeholder: tr('ganz unten') }), h('span', null, tr('bis')), numInput(a, 'yBis', { step: 1, width: 100, ch, placeholder: tr('ganz oben') })),
                 tr('Damit z. B. ein Dungeon unter der Erde nicht durch Spieler darüber ausgelöst wird'))),
         tb ? h('div', { class: 'hint', style: 'margin:-4px 0 12px' }, tr`Bereich: X ${tb.x1} … ${tb.x2}, Y ${tb.y1} … ${tb.y2}, Z ${tb.z1} … ${tb.z2}`) : null,
 
         // Wann
-        h('div', { class: 'section-label' }, tr('Wann geht es los?'), infoBtn(HELP_DP.wann, tr('Auslöser'))),
-        field(null, selectInput(a, 'art', TRIGGERS, { ch, after: redraw, style: 'max-width:340px' })),
-        a.art === 'naehe' ? h('div', { class: 'row', style: 'flex-wrap:wrap;gap:14px' },
-            field(tr('Punkt'), xyzInput(a.punkt)),
-            field(tr('Abstand'), numInput(a, 'radius', { min: 1, step: 1, width: 80, ch }), tr('Blöcke'))) : null,
-        a.art === 'zeit' ? field(tr('Sekunden nach Rundenstart'), numInput(a, 'zeit', { min: 0, step: 1, width: 100, ch }), tr('300 = 5 Minuten')) : null,
-        a.art === 'ereignis' ? h('div', { class: 'row', style: 'flex-wrap:wrap;gap:14px' },
-            field(tr('Wenn in Gebiet'), selectInput(a.ereignis, 'gebiet', [['', tr('– Gebiet wählen –')], ...others.map(x => [x.id, x.name || x.id])], { ch, after: redraw })),
-            field(tr('Welle besiegt ist'), selectInput(a.ereignis, 'welle', (gebietById(a.ereignis.gebiet)?.wellen || [newWelle()]).map((w, k) => [String(k + 1), tr`Welle ${k + 1}`]), { ch: () => { a.ereignis.welle = +a.ereignis.welle; ch(); } }))) : null,
-        a.art === 'takt' ? field(tr('Alle … Sekunden, solange ein Spieler im Bereich ist'), numInput(a, 'takt', { min: 1, step: 1, width: 90, ch }),
-            tr('Jeder Takt spawnt die nächste Welle (nach der letzten wieder Welle 1). Die Mobs davor müssen nicht tot sein.')) : null,
-        a.art === 'knopf' ? h('div', { class: 'hint' }, tr('Nur von Hand: im Server-Panel oder mit '), h('code', null, `/function ${dpNamespace()}:gebiete/${g.id}/ausloesen`)) : null,
-        a.art === 'glocke' ? h('div', { class: 'hint' }, tr('Startet, sobald ein Spieler im Auslöse-Bereich eine Glocke läutet (Rechtsklick). Glocken stehen z. B. in Dörfern – ideal für einen Raid.')) : null,
-        a.art !== 'takt' ? h('div', { class: 'row', style: 'gap:14px;flex-wrap:wrap;margin:6px 0 14px' },
-            seg(a, 'wiederholen', [[false, tr('Einmal pro Runde')], [true, tr('Wiederholbar')]], { ch, after: redraw }),
-            a.wiederholen ? h('div', { class: 'range-input' }, h('span', null, tr('Abkühlzeit')), numInput(a, 'abkuehlung', { min: 0, step: 1, width: 80, ch }), h('span', null, tr('Sekunden nach der letzten Welle'))) : null) : null,
+        h('div', { class: 'section-label' }, tr('Wann geht es los?'), infoBtn(HELP_DP.wann, tr('Wann geht es los?'))),
+        gebietWann(g, redraw),
 
         // Wellen
         h('div', { class: 'section-label' }, tr('Wellen'), infoBtn(HELP_DP.wellen, tr('Wellen'))),
@@ -210,13 +246,13 @@ function welleCard(g, w, k, redraw) {
 function belohnungEditor(g, redraw) {
     const b = g.belohnung;
     const ch = evChanged;
-    const kats = state.welt.kategorien || [];
+    const kats = lootQuellen();
     const lt = b.lootTable;
     return h('div', null,
         field(null, selectInput(b, 'art', REWARDS, { ch, after: redraw, style: 'max-width:340px' })),
         b.art === 'kategorie' ? (kats.length
-            ? field(tr('Kategorie'), selectInput(b, 'kategorie', [['', tr('– wählen –')], ...kats.map(k => [k.id, k.name])], { ch }))
-            : h('div', { class: 'hint' }, tr('Lege zuerst unter „Loot-Stellen“ eine Kategorie an.'))) : null,
+            ? field(tr('Tag||Etikett'), selectInput(b, 'kategorie', [['', tr('– wählen –')], ...kats.map(k => [k.id, k.name])], { ch }))
+            : h('div', { class: 'hint' }, tr('Lege zuerst einen Tag an, der Loot verteilt.'))) : null,
         b.art && b.art !== 'kategorie' ? h('div', null,
             field(tr('Loot-Table'), h('div', { class: 'row', style: 'flex-wrap:wrap' },
                 h('select', { value: lt.mode === 'library' ? lt.value : '#custom', style: 'max-width:320px', onchange: ev => {
@@ -424,8 +460,8 @@ function renderEventsList() {
                 } }, '⧉'),
                 h('button', { class: 'icon-btn', title: tr('Löschen'), onclick: ev => {
                     ev.stopPropagation();
-                    const deps = list.filter(x => x !== g && x.ausloeser.art === 'ereignis' && x.ausloeser.ereignis.gebiet === g.id).map(x => x.name);
-                    const msg = deps.length ? tr`Gebiet „${g.name}“ löschen?\n\nDiese Gebiete werden durch seine Wellen ausgelöst und verlieren ihren Auslöser:\n${deps.map(n => '• ' + n).join('\n')}` : tr`Gebiet „${g.name}“ löschen?`;
+                    const deps = gebietBenutzer(g).map(regelName);
+                    const msg = deps.length ? tr`Gebiet „${g.name}“ löschen?\n\nDiese Regeln benutzen es und zeigen danach ins Leere:\n${deps.map(n => '• ' + n).join('\n')}` : tr`Gebiet „${g.name}“ löschen?`;
                     if (!confirm(msg)) return;
                     list.splice(i, 1);
                     evRedraw();
@@ -447,7 +483,7 @@ function renderEventsEditor() {
     const el = $('#events-editor');
     if (!el) return;
     if (!datapackSupported()) {
-        el.replaceChildren(explain(tr`Der Datapack-Teil (Zusammenbau und Bausteine) funktioniert ab Minecraft ${DP_MIN_VERSION}. Wähle in den Einstellungen (⚙ oben rechts) eine neuere Version – Loot-Tables und Mobs gehen weiterhin für jede Version.`));
+        el.replaceChildren(explain(tr`Der Datapack-Teil (Tags, Runde und Bausteine) funktioniert ab Minecraft ${DP_MIN_VERSION}. Wähle in den Einstellungen (Menü oben links) eine neuere Version – Loot-Tables und Mobs gehen weiterhin für jede Version.`));
         return;
     }
     const g = curGebiet();
@@ -490,11 +526,10 @@ function renderEventsOutput() {
         h('div', { class: 'cmd-list' }, [[tr('Auslösen (nächste Welle)'), `/function ${ns}:gebiete/${g.id}/ausloesen`], [tr('Zurücksetzen'), `/function ${ns}:gebiete/${g.id}/zuruecksetzen`]]
             .map(([l, c]) => h('div', null, h('div', { class: 'hint', style: 'margin-bottom:3px' }, l),
                 h('div', { class: 'cmd' }, h('code', null, c), h('button', { class: 'icon-btn', title: tr('Kopieren'), onclick: () => copyText(c) }, '⧉'))))),
-        h('div', { class: 'hint', style: 'margin-top:8px' }, tr('Gebiete sind ab dem Rundenstart aktiv. Im Server-Panel erscheint „Welle auslösen“ als Knopf; im Ablauf (Zusammenbau) kannst du ein Gebiet auch zu einem Zeitpunkt auslösen.')));
+        h('div', { class: 'hint', style: 'margin-top:8px' }, tr('Die Wellen starten Regeln („Dann: Wellen starten“). Im Server-Panel erscheint außerdem „Welle auslösen“ als Knopf.')));
 }
 
 function initEvents() {
     viewRenderers.events = renderEvents;
-    $('#tab-icon-events').append(icon('spawner', { eager: true }));
 }
 

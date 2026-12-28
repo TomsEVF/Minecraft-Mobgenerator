@@ -9,12 +9,15 @@
  *   mobs         Mob-Vorlagen [{ id, name, mob, varianten, event }]
  *   spiel        Spiel-Einstellungen für die ganze Runde (Teams, Kit, Regeln, Sieg, Zeitlimit …)
  *   bausteine    Spielbausteine für Zeitpunkte [{ id, typ, name, … }]
- *   welt         Karte, Loot-Stellen, Kategorien, Spawn-Gebiete
- *   ablauf       Zeitleiste der Runde
+ *   welt         Weltmodell (Kurzinfo; die Daten in IndexedDB, in der Datei als modellZip), Loot-Stellen,
+ *                Tags (welt/tags.js), Spawn-Gebiete, Räume, Biome als Orte (welt/biome.js), Zonen und Notizen
+ *   regeln       Logik der Runde: Ort · Wenn · Nur wenn · Dann · Wie oft (datapack/regeln.js)
+ *   geschichte   Hintergrundgeschichte und die Ideen und Entwürfe daraus (geschichte/geschichte.js) – nur im Projekt
  *
  * Alles liegt im selben Zustand `state` aus loot/loot.js und wird mit ihm im Browser gespeichert.
- * Verweise laufen über IDs: Kategorie → Loot-Table (state.tables[].id), Welle → Mob (mobs[].id),
- * Ablauf → Baustein (bausteine[].id). Umbenennen bricht so nichts.
+ * Verweise laufen über IDs: Tag → Loot-Table (state.tables[].id), Welle → Mob (mobs[].id),
+ * Regel → Baustein, Gebiet, Raum, Zone, Biom. Umbenennen bricht so nichts.
+ * Ältere Projekte hatten eine Zeitleiste („ablauf“) und Auslöser je Gebiet – beim Laden werden daraus Regeln.
  *
  * Alte Projektdateien (*.lootproject.json, app „loot-table-builder“) lassen sich weiter öffnen;
  * gespeichert wird immer im Format 2 (*.datapack.json).
@@ -24,11 +27,15 @@ const DP_MIN_VERSION = '1.21.5';
 const NS_RE = /^[a-z0-9_.-]+$/;
 
 function newDatapackSettings() {
-    return { name: 'PvP-Event', namespace: 'pvp_event', beschreibung: '', sprache: LANG };
+    return { name: 'PvP-Event', namespace: 'pvp_event', beschreibung: '', sprache: LANG, testhilfen: false, panelOhne: [] };
 }
 
 function newWelt() {
-    return { karte: null, lootStellen: [], kategorien: [], gruppenVorgabe: {}, ausblenden: { arten: [], leer: [] }, gebiete: [], planung: [], kartenExport: {}, maxMobs: 60 };
+    return { modell: null, lootStellen: [], kategorien: [], gruppenVorgabe: {}, ausblenden: { arten: [], leer: [] }, gebiete: [], raeume: [], biome: [], tags: [], mobTags: {}, filter: [], raumAnzeige: false, ortsname: newOrtsname(), planung: [], maxMobs: 60, mobplan: null };
+}
+
+function newGeschichte() {
+    return { text: '', wunsch: '', arten: ['ort', 'mob', 'loot', 'ereignis'], menge: 'mittel', ideen: [] };
 }
 
 function newMobEntry(mobState, name = '') {
@@ -36,7 +43,7 @@ function newMobEntry(mobState, name = '') {
         id: '', name, mob: mobState,
         varianten: [],
         // Voreinstellungen für Event-Mobs (abschaltbar)
-        event: { persistent: true, noPickup: true }
+        event: { persistent: true, noPickup: true, team: '', boss: newBoss() }
     };
 }
 
@@ -79,23 +86,47 @@ function hydrateProject(target, src = {}) {
     target.bausteine = (Array.isArray(src.bausteine) ? src.bausteine : []).map(b => (typeof hydrateBlock === 'function' ? hydrateBlock(b) : b)).filter(Boolean);
     target.currentBlock = target.bausteine.some(b => b.id === src.currentBlock) ? src.currentBlock : (target.bausteine[0]?.id || null);
     target.welt = withDefaults(newWelt(), src.welt || {});
-    if (target.welt.karte && target.welt.karte.bild) { target.welt.karte = { ...target.welt.karte }; delete target.welt.karte.bild; }
+    // frühere Kartenbilder (Bild-Import, Karten-Export mit Ebenen) gibt es nicht mehr – ersetzt durch das Weltmodell
+    delete target.welt.karte; delete target.welt.kartenExport; delete target.welt.hoehlen; delete target.welt.modellZip;
+    if (target.welt.modell && (typeof target.welt.modell !== 'object' || !Number.isFinite(+target.welt.modell.x1))) target.welt.modell = null;
     if (typeof newKategorie === 'function') target.welt.kategorien = target.welt.kategorien.filter(k => k && k.id).map(k => withDefaults(newKategorie(), k));
     target.welt.lootStellen = target.welt.lootStellen.filter(s => s && Number.isFinite(+s.x));
     // Planungs-Elemente der Karte (Notizen, Zonen, Wege) – nur im Projekt, nicht im Datapack
     target.welt.planung = (Array.isArray(target.welt.planung) ? target.welt.planung : []).filter(n => n && ['notiz', 'zone', 'weg'].includes(n.typ))
-        .map(n => ({ ...n, id: n.id || uid(), dim: n.dim || 'minecraft:overworld', punkte: n.typ === 'weg' ? (n.punkte || []) : undefined }));
-    // Karten-Export des Panels (Bilder eingebettet nur in der Projektdatei, sonst in IndexedDB);
-    // der frühere Höhlen-Import ist durch die Schichten ersetzt
-    target.welt.kartenExport = typeof kartenExportFromFile === 'function' ? kartenExportFromFile(target.welt.kartenExport) : {};
-    delete target.welt.hoehlen;
+        .map(n => ({ ...n, id: n.id || uid(), dim: n.dim || 'minecraft:overworld', punkte: n.typ === 'weg' ? (n.punkte || []) : undefined,
+            // Zonen: Höhe von … bis (leer = ganze Höhe) und Spawnplätze darin (aus dem Weltmodell)
+            ...(n.typ === 'zone' ? { yVon: n.yVon ?? '', yBis: n.yBis ?? '', info: String(n.info || ''), gefahr: n.gefahr ?? '', ohneName: !!n.ohneName, plaetzeZahl: n.plaetzeZahl ?? '', plaetze: Array.isArray(n.plaetze) ? n.plaetze : [] } : {}) }));
     if (!target.welt.gruppenVorgabe || typeof target.welt.gruppenVorgabe !== 'object' || Array.isArray(target.welt.gruppenVorgabe)) target.welt.gruppenVorgabe = {};
     const ab = target.welt.ausblenden;
     target.welt.ausblenden = { arten: Array.isArray(ab?.arten) ? ab.arten : [], leer: Array.isArray(ab?.leer) ? ab.leer : [] };
     if (typeof hydrateGebiet === 'function') target.welt.gebiete = target.welt.gebiete.filter(g => g && typeof g === 'object').map(hydrateGebiet);
-    target.ablauf = (Array.isArray(src.ablauf) ? src.ablauf : []).filter(a => a && a.aktion).map(a => (typeof newAblaufEntry === 'function' ? withDefaults(newAblaufEntry(a.aktion), a) : a));
+    if (typeof hydrateRaum === 'function') {
+        const raeume = (Array.isArray(target.welt.raeume) ? target.welt.raeume : []).filter(r => r && typeof r === 'object').map(hydrateRaum);
+        raeume.forEach((r, i) => { r.id = uniqueId(raeume.slice(0, i), r.id || r.name || 'raum'); });
+        target.welt.raeume = raeume;
+    }
+    target.welt.raumAnzeige = !!target.welt.raumAnzeige;
+    // Biome als Orte (welt/biome.js)
+    if (typeof hydrateBiome === 'function') target.welt.biome = hydrateBiome(target.welt.biome);
+    // Mob-Plan (welt/mobs.js): was mit den gescannten Entities passiert, und neue Mobs von der Karte
+    if (typeof hydrateMobplan === 'function') target.welt.mobplan = hydrateMobplan(target.welt.mobplan);
+    // Tags (welt/tags.js); Kategorien und „ausblenden nach Art“ aus älteren Projekten werden zu Tags
+    if (typeof hydrateTags === 'function') hydrateTags(target.welt);
+    // alte Zeitleiste: nur noch zum Umstellen (Spiel-Einstellungen, dann Regeln)
+    target.ablauf = (Array.isArray(src.ablauf) ? src.ablauf : []).filter(a => a && a.aktion)
+        .map(a => ({ wann: 'zeit', bei: 0, ereignis: '', baustein: '', phase: '', gebiet: '', ...a }));
     // Spiel-Einstellungen; ältere Projekte hatten sie als Bausteine im Ablauf
     if (typeof hydrateSpiel === 'function') target.spiel = src.spiel ? hydrateSpiel(src.spiel) : migrateSpiel(target);
+    if (typeof hydrateRegel === 'function') {
+        const regeln = (Array.isArray(src.regeln) ? src.regeln : []).filter(r => r && typeof r === 'object').map(hydrateRegel);
+        regeln.forEach((r, i) => { r.id = uniqueId(regeln.slice(0, i), r.id || r.name || 'regel'); });
+        target.regeln = regeln;
+        const vorher = regeln.length;
+        regelnMigrieren(target);
+        if (target.regeln.length > vorher) regelMigration.push(target.regeln.length - vorher);
+    }
+    delete target.ablauf;
+    target.geschichte = hydrateGeschichte(src.geschichte);
     return target;
 }
 
@@ -119,10 +150,10 @@ function projectJson() {
         currentMob: state.currentMob,
         spiel: state.spiel,
         bausteine: state.bausteine,
-        // das Kartenbild liegt nicht im Browser-Speicher, sondern in IndexedDB – in die Datei kommt es eingebettet
-        welt: { ...state.welt, karte: state.welt.karte ? { ...state.welt.karte, bild: (typeof karteBild !== 'undefined' && karteBild) || undefined } : null,
-            kartenExport: typeof kartenExportForFile === 'function' ? kartenExportForFile() : state.welt.kartenExport },
-        ablauf: state.ablauf
+        // das Weltmodell liegt nicht im Browser-Speicher, sondern in IndexedDB – in die Datei kommt die ZIP (Base64)
+        welt: { ...state.welt, modellZip: state.welt.modell && typeof wmFuerDatei === 'function' ? wmFuerDatei() : undefined },
+        regeln: state.regeln,
+        geschichte: state.geschichte
     };
 }
 
@@ -140,32 +171,41 @@ const isFormat2 = json => json && json.format === PROJECT_FORMAT && Array.isArra
 // Hat das aktuelle Projekt Inhalte, die beim Ersetzen verloren gingen?
 function projectHasContent() {
     return state.tables.some(t => t.pools.some(p => p.entries.length)) || state.mobs.length > 1 ||
-        state.bausteine.length > 0 || state.welt.lootStellen.length > 0 || state.welt.gebiete.length > 0 ||
-        state.welt.kategorien.length > 0 || state.ablauf.length > 0;
+        state.bausteine.length > 0 || state.welt.lootStellen.length > 0 || state.welt.gebiete.length > 0 || (state.welt.raeume || []).length > 0 ||
+        state.welt.kategorien.length > 0 || (state.welt.tags || []).length > 0 || (state.welt.biome || []).length > 0 || (state.regeln || []).length > 0 ||
+        !!state.geschichte?.text.trim() || (state.geschichte?.ideen || []).length > 0;
 }
 
 // Projektdatei im Format 2 öffnen (ersetzt das aktuelle Projekt)
 function applyProject(json, ask = true) {
     if (ask && projectHasContent() && !confirm(tr`Projekt „${json.datapack?.name || '?'}“ öffnen?\n\nDein aktuelles Projekt wird dabei ersetzt. Speichere es vorher, wenn du es behalten willst.`)) return false;
     setVersion(json.version || state.version);
-    // eingebettetes Kartenbild herausnehmen und in IndexedDB ablegen
-    if (typeof MapStore !== 'undefined') {
-        const bild = json.welt?.karte?.bild || null;
-        karteBild = bild;
-        if (bild) MapStore.set('karte', bild); else MapStore.del('karte');
-        if (json.welt?.karte) delete json.welt.karte.bild;
-    }
+    // eingebettetes Weltmodell herausnehmen und laden (in IndexedDB ablegen)
+    const modellZip = json.welt?.modellZip || null;
+    if (typeof wmAusDatei === 'function') wmAusDatei(json.welt?.modell ? modellZip : null);
     state.tables = (json.lootTables || []).map(hydrate);
     if (!state.tables.length) state.tables.push(newTable());
     state.current = state.tables.some(t => t.id === json.currentTable) ? json.currentTable : state.tables[0].id;
     hydrateProject(state, json);
     if (!state.mobs.length) addMobEntry(newMobState(), false);
     if (typeof setMobFromEntry === 'function') setMobFromEntry();
+    tagsNeu();
+    verlaufLeeren();
     saveState();
     toast(tr`Projekt geladen – ${state.tables.length} Loot-Table(s), ${state.mobs.length} Mob(s)`);
     noteMigratedDisplay();
     noteSpielMigration();
+    noteRegelMigration();
     return true;
+}
+
+// Hinweis, wenn aus Ablauf und Gebiets-Auslösern Regeln wurden
+const regelMigration = [];
+function noteRegelMigration() {
+    if (!regelMigration.length) return;
+    const n = regelMigration.reduce((a, b) => a + b, 0);
+    regelMigration.length = 0;
+    toast(tr`Aus dem Ablauf und den Auslösern der Gebiete wurden ${n} Regeln (Runde → Regeln).`);
 }
 
 /* ---------- Neues Projekt, Kopie ---------- */
@@ -174,13 +214,8 @@ function newProject() {
     const go = save => {
         if (save) saveProjectFile();
         m.close();
-        // Kartenbilder des alten Projekts aus IndexedDB entfernen
-        if (typeof MapStore !== 'undefined') {
-            for (const [dim, d] of Object.entries(state.welt.kartenExport || {})) for (const datei of exportDateien(d)) MapStore.del(ebeneKey(dim, datei));
-            ebenenBilder.clear();
-        }
         applyProject({ format: PROJECT_FORMAT, version: state.version, lootTables: [], datapack: { sprache: state.datapack.sprache } }, false);
-        if (typeof mapUI !== 'undefined') Object.assign(mapUI, { sel: new Set(), undo: [], redo: [], vb: null, stufe: 0, weg: null, mess: null, fitStep: 0 });
+        if (typeof mapUI !== 'undefined') Object.assign(mapUI, { sel: new Set(), vb: null, stufe: 0, weg: null, mess: null });
         syncVersionSelect();
         renderAllViews();
         toast(tr('Neues Projekt angelegt'));
@@ -232,7 +267,8 @@ function lootTableUsage(tableIdInternal) {
         if (uses(e.mob.chest)) out.push(tr`Mob „${mobEntryLabel(e)}“ (Truhe)`);
         for (const v of e.varianten || []) if (uses(v.loot)) out.push(tr`Mob „${mobEntryLabel(e)}“, Variante „${v.name}“ (Drops)`);
     }
-    for (const k of state.welt?.kategorien || []) if (uses(k.lootTable)) out.push(tr`Kategorie „${k.name}“`);
+    for (const t of state.welt?.tags || []) if (t.tut.some(w => w.art === 'loot' && uses(w.lootTable))) out.push(tr`Tag „${t.name}“`);
+    for (const k of state.welt?.kategorien || []) if (uses(k.lootTable)) out.push(tr`Tag „${k.name}“`);
     for (const g of state.welt?.gebiete || []) {
         if (g.belohnung?.art && g.belohnung.art !== 'kategorie' && uses(g.belohnung.lootTable)) out.push(tr`Gebiet „${g.name}“ (Belohnung)`);
     }

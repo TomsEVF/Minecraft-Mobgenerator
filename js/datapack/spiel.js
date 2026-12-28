@@ -4,7 +4,7 @@
  * Spiel-Einstellungen – Datenmodell und Datapack-Funktionen
  *
  * Alles, was für die ganze Runde gilt, steht einmal in state.spiel und ist ab dem Rundenstart aktiv
- * (kein Eintrag im Ablauf nötig). Die Oberfläche steht in zusammenbau/spiel.js.
+ * (keine Regel nötig). Die Oberfläche steht in zusammenbau/spiel.js.
  *
  *   modus       Jeder gegen jeden oder Teams (+ Namensschilder, Kollision, Präfix)   spiel/teams
  *   runde       einzelne Runde oder Serie mit Punkten                                 spiel/runde
@@ -18,6 +18,8 @@
  *   ortung      Leuchten in Abständen oder Kompass auf den nächsten Gegner             spiel/ortung, spiel/kompass…
  *   verboten    Items, die in der Runde entfernt werden
  *   lobby       Lobby ohne Runde: Lobby-Punkt, Kit wählen und „bereit“ per /trigger, Start wenn alle bereit sind   lobby/…
+ *   start       Startpaket: auf die (in der Welt gebauten) Startplattformen, Countdown, einmaliger Gleiter (unsichtbare
+ *               Elytra), Landung → Kit und Landeschutz, PvP erst X s nachdem alle gelandet sind      spiel/start/…
  *
  * Früher waren Spielmodus/Teams, Rundenmodus, Kit, Spielregeln und Siegbedingung Bausteine im Ablauf –
  * alte Projekte werden beim Laden umgestellt (migrateSpiel).
@@ -44,15 +46,27 @@ function newSpiel() {
         kills: { an: false, heilen: true, items: [], effekte: [], kopfgeld: false, kopfgeldAb: 3, kopfgeldLeuchten: true, kopfgeldItems: [] },
         ortung: { art: '', ab: 10, alle: 60, dauer: 5 },
         verboten: { items: [] },
-        lobby: { an: false, punkt: null, min: 2, countdown: 10 }
+        lobby: { an: false, punkt: null, min: 2, countdown: 10, kitFenster: true },
+        // Startpaket: plattformen = ID eines Bausteins „Startplattformen“ (die Plattformen stehen schon in der Welt)
+        start: { an: false, plattformen: '', countdown: 10, festhalten: true, abenteuer: true, gleiter: true, fallschirm: true,
+            landeschutz: 5, kitNachLandung: true, pvpNach: 30, warten: 90 }
     };
 }
-// titel: Name des Kits in der Lobby (z. B. „Krieger“), zweisprachig
-const newSpielKit = () => { const { id, typ, name, ...k } = newBlock('kit'); return { ...k, titel: { de: '', en: '' } }; };
+// titel: Name des Kits in der Lobby (z. B. „Krieger“), info: Beschreibung im Auswahlfenster – beides zweisprachig
+// wann: 'start' (Rundenstart, Landung, Nachzügler) · 'respawn' (nur dann, z. B. ein Notpaket) · 'beides'
+const newSpielKit = () => { const { id, typ, name, ...k } = newBlock('kit'); return { ...k, titel: { de: '', en: '' }, info: { de: '', en: '' } }; };
+const KIT_WANN = [['start', tr('Zum Start')], ['beides', tr('Zum Start und nach jedem Respawn')], ['respawn', tr('Nur nach dem Respawn')]];
+const kitZumStart = k => k.wann !== 'respawn', kitZumRespawn = k => k.wann !== 'start';
+// früher: Haken „auch nach jedem Respawn“ (beiRespawn)
+function hydrateKit(k) {
+    const { beiRespawn, ...out } = withDefaults(newSpielKit(), k);
+    if (beiRespawn && out.wann === 'start') out.wann = 'beides';
+    return out;
+}
 
 function hydrateSpiel(src) {
     const out = withDefaults(newSpiel(), src || {});
-    out.kits = (Array.isArray(src?.kits) ? src.kits : []).map(k => withDefaults(newSpielKit(), k));
+    out.kits = (Array.isArray(src?.kits) ? src.kits : []).map(hydrateKit);
     out.verboten.items = (out.verboten.items || []).filter(Boolean);
     return out;
 }
@@ -61,7 +75,7 @@ function hydrateSpiel(src) {
 const spielMigration = [];
 function migrateSpiel(target) {
     const sp = newSpiel();
-    // ganz neues Projekt (nichts im Ablauf, keine Bausteine): Vorgaben
+    // ganz neues Projekt (keine alten Bausteine): Vorgaben
     if (!(target.bausteine || []).length && !(target.ablauf || []).length) return sp;
     const used = new Set((target.ablauf || []).filter(a => a.aktion === 'baustein').map(a => a.baustein));
     const of = typ => (target.bausteine || []).filter(b => b.typ === typ);
@@ -72,7 +86,7 @@ function migrateSpiel(target) {
     if (m) { sp.modus = { ...sp.modus, ...strip(m) }; notes.push(m.name); }
     const r = pickBlock('runde');
     if (r) { sp.runde = { ...sp.runde, ...strip(r) }; notes.push(r.name); }
-    sp.kits = of('kit').filter(k => used.has(k.id)).map(k => { notes.push(k.name); return withDefaults(newSpielKit(), strip(k)); });
+    sp.kits = of('kit').filter(k => used.has(k.id)).map(k => { notes.push(k.name); return hydrateKit(strip(k)); });
     const g = pickBlock('regeln');
     if (g) { sp.regeln = { ...sp.regeln, ...strip(g), an: true }; notes.push(g.name); } else sp.regeln.an = false;
     const s = pickBlock('sieg');
@@ -94,11 +108,11 @@ function noteSpielMigration() {
     const m = openModal({
         title: tr('Spiel-Einstellungen übernommen'),
         body: h('div', null,
-            h('p', null, tr('Spielmodus & Teams, Rundenmodus, Startausrüstung, Spielregeln und Siegbedingung sind jetzt keine Bausteine mehr, sondern stehen einmal zentral im Zusammenbau unter „Spiel-Einstellungen“ – automatisch ab Rundenstart aktiv. Diese Bausteine aus deinem Ablauf wurden übernommen:')),
+            h('p', null, tr('Spielmodus & Teams, Rundenmodus, Startausrüstung, Spielregeln und Siegbedingung sind jetzt keine Bausteine mehr, sondern stehen einmal zentral im Bereich „Runde“ – automatisch ab Rundenstart aktiv. Diese Bausteine aus deinem Ablauf wurden übernommen:')),
             h('ul', null, list.map(x => h('li', null, x))),
-            h('p', { class: 'hint' }, tr('Bausteine, die nicht im Ablauf standen, wurden nicht übernommen. Countdown, Startplattformen, Weltgrenze, Nachrichten und Effekte bleiben Bausteine.'))),
+            h('p', { class: 'hint' }, tr('Bausteine, die in keinem Ablauf standen, wurden nicht übernommen. Countdown, Startplattformen, Weltgrenze, Nachrichten und Effekte bleiben Bausteine.'))),
         foot: [h('button', { class: 'btn', onclick: () => m.close() }, tr('Verstanden')),
-            h('button', { class: 'btn btn-primary', onclick: () => { m.close(); showView('assembly'); asmOpen.add('spiel'); renderAsmMain(); } }, tr('Ansehen →'))]
+            h('button', { class: 'btn btn-primary', onclick: () => { m.close(); openRunde('modus'); } }, tr('Ansehen →'))]
     });
 }
 
@@ -128,6 +142,7 @@ function checkSpiel(problems) {
         const L0 = tr`Kit ${i + 1}`;
         if (!k.items.length && !k.effekte.length) warn(L0, tr('Das Kit ist leer.'));
         k.items.forEach(x => { if (!availIn('items', x.item.id)) err(L0, tr`„${itemName(x.item.id)}“ gibt es ${missingIn('items', x.item.id)}.`); });
+        if (k.wann === 'respawn' && !(sp.sieg.an && Math.round(num(sp.sieg.leben, 1)) > 1)) warn(L0, tr('Es ist nur für den Respawn, aber mit einem Leben steigt niemand wieder ein.'));
         if (k.fuer && !allTeams().some(x => x.t.id === k.fuer)) err(L0, tr`Das Team „${k.fuer}“ gibt es nicht.`);
     });
     if (sp.regeln.an && sp.regeln.werte.pvp && !DP_VERSION.gamerule('pvp')) warn(tr('Spielregeln'), tr`Die Regel „PvP“ gibt es erst ab 1.21.9 – sie wird in ${versionLabel()} weggelassen.`);
@@ -152,6 +167,17 @@ function checkSpiel(problems) {
     if (K.an) [...K.items, ...K.kopfgeldItems].forEach(x => { if (!availIn('items', x.item.id)) err(tr('Kills'), tr`„${itemName(x.item.id)}“ gibt es ${missingIn('items', x.item.id)}.`); });
     if (sp.ortung.art === 'kompass' && !availIn('items', 'compass')) err(tr('Ortung'), tr('Kompass fehlt.'));
     sp.verboten.items.forEach(id => { if (!ITEMS.has(strip(id))) warn(tr('Verbotene Items'), tr`„${id}“ ist kein bekanntes Item.`); });
+    const ST = sp.start;
+    if (ST.an) {
+        const plat = blockById(ST.plattformen);
+        if (!plat || plat.typ !== 'plattformen') err(tr('Startpaket'), tr('Wähle die Startplattformen (Baustein „Startplattformen“).'));
+        if (!vAtLeast('1.21.11')) err(tr('Startpaket'), tr`Gleiter und Landung brauchen Minecraft 1.21.11 oder neuer – gewählt ist ${versionLabel()}.`);
+        if (sp.schutzzeit.an) warn(tr('Startpaket'), tr('Die Schutzzeit läuft zusätzlich ab Rundenstart – das Startpaket schaltet PvP selbst erst nach der Landung ein.'));
+        if (ST.gleiter && !ST.kitNachLandung && sp.kits.some(k => k.items.some(x => x.slot === 'chest')))
+            warn(tr('Startpaket'), tr('Ein Kit legt etwas in den Brust-Platz, bevor geflogen wird – der Gleiter ersetzt es. Stell „Kit nach der Landung“ ein.'));
+        if (sp.regeln.an && sp.regeln.werte.pvp === 'aus') warn(tr('Startpaket'), tr('PvP ist in den Spielregeln ganz aus – das Startpaket schaltet es nicht ein.'));
+        if (plat && blocksInRegeln().has(plat.id)) warn(tr('Startpaket'), tr`Die Startplattformen „${plat.name}“ stehen auch in einer Regel – die Spieler werden zweimal verteilt.`);
+    }
     if (sp.lobby.an) {
         if (!sp.lobby.punkt) err(tr('Lobby'), tr('Der Lobby-Punkt fehlt – setze ihn in den Spiel-Einstellungen oder auf der Karte.'));
         if (!(num(sp.lobby.min, 0) >= 1)) err(tr('Lobby'), tr('Gib an, ab wie vielen Spielern gestartet wird.'));
@@ -174,14 +200,18 @@ DATAPACK_PARTS.push(rt => {
     if (sp.regeln.an) { SPIEL_WRITERS.regeln(rt, sp.regeln, add); rt.hook.los.push(call('regeln')); }
     SPIEL_WRITERS.teams(rt, sp.modus, add); rt.hook.los.push(call('teams'));
     if (sp.runde.modus === 'serie') { SPIEL_WRITERS.runde(rt, sp.runde, add); rt.hook.los.push(call('runde')); }
-    sp.kits.forEach((k, i) => { SPIEL_WRITERS.kit(rt, k, add, i + 1); rt.hook.los.push(call(`kit_${i + 1}`)); });
+    // mit Startpaket („Kit nach der Landung“) gibt es das Kit erst bei der Landung
+    const kitBeimStart = !(sp.start.an && sp.start.kitNachLandung);
+    sp.kits.forEach((k, i) => { SPIEL_WRITERS.kit(rt, k, add, i + 1); if (kitBeimStart && kitZumStart(k)) rt.hook.los.push(call(`kit_${i + 1}`)); });
     if (sp.sieg.an) { SPIEL_WRITERS.sieg(rt, sp.sieg, add); rt.hook.los.push(call('sieg/start')); }
-    for (const key of ['schutzzeit', 'zeitlimit', 'anzeige', 'kills', 'ortung', 'verboten']) SPIEL_WRITERS[key](rt, sp[key], add);
+    for (const key of ['schutzzeit', 'zeitlimit', 'anzeige', 'kills', 'ortung', 'verboten', 'start']) SPIEL_WRITERS[key](rt, sp[key], add);
     if (sp.lobby.an) SPIEL_WRITERS.lobby(rt, sp.lobby);
 });
 
 // Kits, die Spieler in der Lobby wählen ([kit, Nummer]) – nur mit eingeschalteter Lobby
 const lobbyKits = () => (state.spiel.lobby?.an ? state.spiel.kits.map((k, i) => [k, i + 1]).filter(([k]) => k.waehlbar) : []);
+// Auswahl als Fenster: Dialoge gibt es ab 1.21.6, davor bleibt es beim Chat
+const kitFensterAn = () => !!state.spiel.lobby?.kitFenster && vAtLeast('1.21.6') && lobbyKits().length > 0;
 const kitName = (k, n) => pick(k.titel) || L(`Kit ${n}`, `Kit ${n}`);
 // Bedingung „hat dieses Kit gewählt“ vor einem Befehl (leer, wenn das Kit nicht wählbar ist)
 const kitWahlIf = (k, n) => (k.waehlbar && state.spiel.lobby?.an ? `if score @s ${dpObj('kit')} matches ${n} ` : '');
@@ -304,8 +334,10 @@ const SPIEL_WRITERS = {
                 restore.push(`execute if score ${mem} matches 1.. run gamerule ${name} true`, `execute if score ${mem} matches ..0 run gamerule ${name} false`);
             }
         };
-        for (const [key, v] of Object.entries(b.werte)) if (v === 'an' || v === 'aus') rule(key, v === 'an');
+        for (const [key, v] of Object.entries(b.werte)) if ((v === 'an' || v === 'aus') && !(key === 'zeit' && b.tageszeit)) rule(key, v === 'an');
         if (b.tageszeit === 'fest') { rule('zeit', false); set.push(`time set ${Math.round(num(b.zeit, 6000))}`); }
+        // Uhrzeit nur zum Start: danach läuft der Tag weiter (auch wenn er vorher angehalten war)
+        if (b.tageszeit === 'start') { rule('zeit', true); set.push(`time set ${Math.round(num(b.zeit, 0))}`); }
         if (b.wetter === 'klar') { rule('wetter', false); set.push('weather clear'); }
         if (b.schwierigkeit) {
             save.push(`execute store result score ${sc('diff')} run difficulty`);
@@ -389,21 +421,38 @@ const SPIEL_WRITERS = {
         const survive = serie ? [`execute as ${dpPlayers()} run scoreboard players operation @s ${PU} += ${sc('p_ueberleben')}`] : [];
         add('sieg/tod', tr('Ein Spieler ist gestorben'), [
             `scoreboard players reset @s ${TO}`,
+            // von einem Spieler getötet: sofort raus, egal wie viele Leben noch da sind (Ursache: datapack/tode.js)
+            siegNachUrsache() ? `execute if score @s ${dpObj('durch')} matches 1 run return run ${fnIdCall('spiel/sieg/raus')}` : null,
             `scoreboard players remove @s ${LE} 1`,
             `execute if score @s ${LE} matches 1.. run tag @s add ${ns}_tot`,
             `execute if score @s ${LE} matches 1.. run tellraw @s [${chatPrefix()},${textComp(L('Du hast noch ', 'Lives left: '), 'yellow')},{score:{name:"@s",objective:"${LE}"},color:"red"},${textComp(L(' Leben.', ''), 'yellow')}]`,
             `execute if score @s ${LE} matches 1.. run return 0`,
-            // ausgeschieden
+            fnIdCall('spiel/sieg/raus')
+        ]);
+        add('sieg/raus', tr('Ein Spieler (@s) ist ausgeschieden'), [
+            `scoreboard players set @s ${LE} 0`,
+            `tag @s remove ${ns}_tot`,
             `scoreboard players set @s ${S} 2`,
             `gamemode spectator @s`,
             `tellraw @a [${chatPrefix()},{selector:"@s",color:"red"},${textComp(L(' ist ausgeschieden.', ' has been eliminated.'), 'gray')}]`,
             survive
         ]);
+        // Regel „Leben ändern“ für alle: gilt auch für Spieler, die gerade offline sind oder erst später dazukommen
+        if (lebenFuerAlle()) {
+            const NR = dpObj('leben_nr');
+            rt.hook.objectives.push(`scoreboard objectives add ${NR} dummy`);
+            rt.hook.los.push(`scoreboard players set ${sc('leben_nr')} 0`, `scoreboard players reset * ${NR}`);
+            rt.hook.takt.push(`execute if score ${sc('leben_nr')} matches 1.. run ${fnIdCall('spiel/sieg/leben_soll')}`);
+            add('sieg/leben_soll', tr('Leben für alle setzen, die die neue Zahl noch nicht haben'), [
+                `execute as ${dpPlayers()} unless score @s ${NR} = ${sc('leben_nr')} run scoreboard players operation @s ${LE} = ${sc('leben_soll')}`,
+                `scoreboard players operation ${dpPlayers()} ${NR} = ${sc('leben_nr')}`
+            ]);
+        }
         const schutz = Math.max(0, Math.round(num(b.schutzRespawn, 0)));
         add('sieg/respawn', tr('Nach dem Respawn: Plattform, Kit, Schutz'), [
             `tag @s remove ${ns}_tot`,
             b.respawn !== 'welt' && plat ? `function ${fnId(`bausteine/${plat.id}/platzieren`)}` : null,
-            kitCalls(k => k.beiRespawn),
+            kitCalls(kitZumRespawn),
             sp.ortung.art === 'kompass' ? fnIdCall('spiel/kompass/geben') : null,
             schutz ? [`effect give @s minecraft:resistance ${schutz} 4 true`, `effect give @s minecraft:glowing ${schutz} 0 true`,
                 `title @s actionbar ${textComp(L(`${schutz} Sekunden Schutz`, `${schutz} seconds of protection`), 'aqua')}`] : null
@@ -449,7 +498,7 @@ const SPIEL_WRITERS = {
             `execute if score ${sc('sieg_aktiv')} matches 1 run scoreboard players set @s ${LE} ${leben}`,
             sp.modus.modus === 'teams' ? fnIdCall('spiel/teams/zuteilen') : null,
             plat ? `function ${fnId(`bausteine/${plat.id}/platzieren`)}` : null,
-            ...kitCalls(() => true),
+            ...kitCalls(kitZumStart),
             sp.ortung.art === 'kompass' ? fnIdCall('spiel/kompass/geben') : null,
             tellAll(L('Du steigst in die laufende Runde ein.', 'You join the running round.'), 'yellow', '@s')
         ].filter(Boolean) : [
@@ -608,16 +657,11 @@ const SPIEL_WRITERS = {
         if (!k.an) return;
         const ns = dpNamespace();
         const KB = dpObj('kb');
-        const adv = (name, predicate, fn) => rt.add(`data/${ns}/advancement/${name}.json`, JSON.stringify({
-            // wie bei Loot-Tables (loot/export.js): ab 26.3 eine Bedingung mit „type“, davor eine Liste mit „condition“
-            criteria: { kill: { trigger: 'minecraft:player_killed_entity', conditions: { entity: state.fmt === 'modern'
-                ? { type: 'minecraft:entity_properties', entity: 'this', predicate }
-                : [{ condition: 'minecraft:entity_properties', entity: 'this', predicate }] } } },
-            rewards: { function: fnId(fn) }
-        }, null, 2) + '\n');
-        // Entity-Prädikat: ab 26.2 als Komponenten („minecraft:entity_type“), davor „type“/„nbt“ (wie loot/export.js)
-        const neu = ['modern', 'v26_2'].includes(state.fmt);
-        const playerPred = nbt => (neu ? { 'minecraft:entity_type': 'minecraft:player', ...(nbt ? { 'minecraft:nbt': nbt } : {}) } : { type: 'minecraft:player', ...(nbt ? { nbt } : {}) });
+        // wie bei Loot-Tables (loot/export.js): ab 26.3 eine Bedingung mit „type“, davor eine Liste mit „condition“
+        const adv = (name, predicate, fn) => fortschritt(rt, name, 'minecraft:player_killed_entity', { entity: state.fmt === 'modern'
+            ? { type: 'minecraft:entity_properties', entity: 'this', predicate }
+            : [{ condition: 'minecraft:entity_properties', entity: 'this', predicate }] }, fn);
+        const playerPred = spielerPraedikat;
         adv('kill', playerPred(), 'spiel/kill');
         add('kill', tr('Belohnung für einen Kill (@s = wer getötet hat)'), [
             `advancement revoke @s only ${ns}:kill`,
@@ -717,7 +761,7 @@ const SPIEL_WRITERS = {
         const call = path => `function ${fnId('lobby/' + path)}`;
         const BE = dpObj('bereit'), KW = dpObj('kitwahl'), KIT = dpObj('kit');
         const IN = `${ns}_lobby`, OK = `${ns}_bereit`;
-        const kits = lobbyKits();
+        const kits = lobbyKits(), FENSTER = 999;     // /trigger … set 999: Fenster (noch einmal) öffnen
         const p = lb.punkt || { dim: 'minecraft:overworld', x: 0, y: 64, z: 0 };
         const min = Math.max(1, Math.round(num(lb.min, 2)));
         const cd = Math.max(1, Math.round(num(lb.countdown, 10)));
@@ -737,11 +781,13 @@ const SPIEL_WRITERS = {
             'gamemode adventure @s',
             'effect give @s minecraft:resistance infinite 4 true',
             'effect give @s minecraft:saturation infinite 0 true',
-            call('menue')
+            call('menue'),
+            kitFensterAn() ? call('kitfenster') : null
         ]);
         add('menue', tr('Auswahl im Chat zeigen'), [
             `tellraw @s [${chatPrefix()},${textComp(L('Willkommen in der Lobby! ', 'Welcome to the lobby! '), 'yellow')},${click(L('[Bereit]', '[Ready]'), 'green', `/trigger ${BE}`, L('Klicken: bereit / nicht mehr bereit', 'Click: ready / not ready'))}]`,
-            kits.length ? `tellraw @s [${textComp(L('Kit wählen: ', 'Choose a kit: '), 'gray')}${kits.map(([k, n]) => `,${click(`[${kitName(k, n)}]`, 'aqua', `/trigger ${KW} set ${n}`, L('Dieses Kit nehmen', 'Take this kit'))},${textComp(' ')}`).join('')}]` : null,
+            kitFensterAn() ? `tellraw @s [${click(L('[Kit wählen]', '[Choose a kit]'), 'aqua', `/trigger ${KW} set ${FENSTER}`, L('Öffnet das Auswahlfenster', 'Opens the selection window'))}]`
+                : kits.length ? `tellraw @s [${textComp(L('Kit wählen: ', 'Choose a kit: '), 'gray')}${kits.map(([k, n]) => `,${click(`[${kitName(k, n)}]`, 'aqua', `/trigger ${KW} set ${n}`, L('Dieses Kit nehmen', 'Take this kit'))},${textComp(' ')}`).join('')}]` : null,
             tellAll(L(`Die Runde startet, sobald alle bereit sind (mindestens ${min} Spieler).`, `The round starts once everyone is ready (at least ${min} players).`), 'gray', '@s')
         ]);
         add('bereit', tr('Bereit umschalten'), [
@@ -754,7 +800,19 @@ const SPIEL_WRITERS = {
             `tag @s remove ${OK}`,
             `tellraw @a [${chatPrefix()},{selector:"@s",color:"yellow"},${textComp(L(' ist nicht mehr bereit.', ' is not ready anymore.'), 'gray')}]`
         ]);
+        if (kitFensterAn()) {
+            const zeile = ([k, n]) => {
+                const it = k.items.find(x => x.item?.id && availIn('items', x.item.id))?.item, info = pick(k.info).trim();
+                const text = `[${textComp(kitName(k, n), 'aqua', ',bold:true')}${info ? `,${textComp('\n' + info, 'gray', ',bold:false')}` : ''}]`;
+                return it ? `{type:"minecraft:item",item:${itemSnbt({ ...it, count: 1 })},description:{contents:${text},width:220},show_decorations:false}` : `{type:"minecraft:plain_message",contents:${text},width:260}`;
+            };
+            const knopf = ([k, n]) => `{label:${textComp(kitName(k, n))},width:150,action:{type:"minecraft:run_command",command:"/trigger ${KW} set ${n}"}}`;
+            add('kitfenster', tr('Auswahlfenster für die Kits öffnen (@s)'), [
+                `dialog show @s {type:"minecraft:multi_action",title:${textComp(L('Kit wählen', 'Choose a kit'))},body:[${kits.map(zeile).join(',')}],actions:[${kits.map(knopf).join(',')}],columns:${kits.length > 3 ? 2 : 1},pause:false,after_action:"close"}`
+            ]);
+        }
         add('kit', tr('Kit wählen'), [
+            kitFensterAn() ? [`execute if score @s ${KW} matches ${FENSTER} run ${call('kitfenster')}`] : null,
             kits.map(([k, n]) => [`execute if score @s ${KW} matches ${n} run scoreboard players set @s ${KIT} ${n}`,
                 `execute if score @s ${KW} matches ${n} run tellraw @s [${chatPrefix()},${textComp(L('Dein Kit: ', 'Your kit: '), 'gray')},${textComp(kitName(k, n), 'aqua', ',bold:true')}]`]),
             `scoreboard players set @s ${KW} 0`
@@ -803,6 +861,131 @@ const SPIEL_WRITERS = {
         if (kits.length) rt.hook.nachzuegler.unshift(`execute unless score @s ${KIT} matches 1.. run scoreboard players set @s ${KIT} ${kits[0][1]}`);
         rt.hook.load.push(`execute unless score ${sc('laeuft')} matches 1.. run ${call('oeffnen')}`);
         rt.hook.endgueltig.push(call('oeffnen'));
+    },
+
+    /* ---------- Startpaket: Plattformen → Countdown → Gleiter → Landung → PvP ----------
+     * Phasen in #start_phase: 1 Countdown (festgehalten) · 2 Flug · 3 alle gelandet, PvP-Countdown · 4 PvP an.
+     * Fliegende tragen das Tag <ns>_flug. Gelandet ist, wer abgehoben hat (≥ 1 s in der Luft oder gleitet) und dann auf
+     * dem Boden oder im Wasser ist: Gleiter weg (für immer – er wird nur beim Absprung verteilt), Landeschutz, Kit.
+     * Während des Flugs Widerstand V (kein Schaden, auch nicht beim Aufprall), PvP per Spielregel aus. Fällt jemand
+     * ohne zu gleiten, bremst ein Fallschirm (Sanfter Fall). Wer nach „warten“ Sekunden noch fliegt, hält PvP nicht auf. */
+    start(rt, st, add) {
+        if (!st.an) return;
+        const ns = dpNamespace();
+        const call = path => fnIdCall('spiel/start/' + path);
+        const plat = blockById(st.plattformen);
+        const FL = `${ns}_flug`, AB = `${ns}_abgehoben`, LU = dpObj('luft');
+        const pvp = DP_VERSION.gamerule('pvp');
+        const regelnPvp = state.spiel.regeln.an ? state.spiel.regeln.werte.pvp : '';
+        const cdTicks = Math.max(1, Math.round(num(st.countdown, 10))) * 20;
+        const schutz = Math.max(0, Math.round(num(st.landeschutz, 5)));
+        const pvpNach = SPIEL_TICKS(Math.max(0, num(st.pvpNach, 30)));
+        const warten = SPIEL_TICKS(Math.max(5, num(st.warten, 90)));
+        const gleiter = `minecraft:feather[minecraft:custom_data={${JSON.stringify(ns)}:{gleiter:1b}},minecraft:glider={},minecraft:equippable={slot:"chest"},`
+            + `minecraft:max_stack_size=1,minecraft:enchantments={"minecraft:binding_curse":1,"minecraft:vanishing_curse":1},minecraft:enchantment_glint_override=false,`
+            + `minecraft:item_name=${textComp(L('Gleiter', 'Glider'), 'aqua')},minecraft:tooltip_display={hidden_components:["minecraft:enchantments"]}]`;
+        const gleiterWeg = sel => `clear ${sel} *[minecraft:custom_data~{${JSON.stringify(ns)}:{gleiter:1b}}]`;
+        const festhalten = mod => [`execute as ${dpPlayers()} run attribute @s minecraft:movement_speed modifier ${mod}`,
+            `execute as ${dpPlayers()} run attribute @s minecraft:jump_strength modifier ${mod}`];
+        const loslassen = [`execute as @a run attribute @s minecraft:movement_speed modifier remove ${ns}:festhalten`,
+            `execute as @a run attribute @s minecraft:jump_strength modifier remove ${ns}:festhalten`];
+        // ab 26.3 heißt das Feld „type“ – mit „condition“ startet der Server dort gar nicht
+        const art = state.fmt === 'modern' ? 'type' : 'condition';
+        const flag = f => ({ [art]: 'minecraft:entity_properties', entity: 'this', predicate: { flags: { [f]: true } } });
+        rt.add(`data/${ns}/predicate/start/gelandet.json`, JSON.stringify({ [art]: 'minecraft:any_of', terms: [flag('is_on_ground'), flag('is_in_water')] }, null, 2) + '\n');
+        rt.add(`data/${ns}/predicate/start/gleitet.json`, JSON.stringify(flag('is_fall_flying'), null, 2) + '\n');
+        const P = name => `${ns}:start/${name}`;
+        rt.hook.objectives.push(`scoreboard objectives add ${LU} dummy`, `scoreboard players set ${sc('zwanzig')} 20`);
+
+        add('start', tr('Startpaket: auf die Plattformen, Countdown'), [
+            `scoreboard players set ${sc('start_phase')} 1`,
+            `scoreboard players set ${sc('start_t')} 0`,
+            `tag @a remove ${FL}`, `tag @a remove ${AB}`, `scoreboard players reset * ${LU}`,
+            pvp ? [`execute store result score ${sc('pvp_vorher')} run gamerule ${pvp}`, `gamerule ${pvp} false`] : null,
+            st.abenteuer ? `gamemode adventure ${dpPlayers()}` : null,
+            plat ? `function ${fnId(`bausteine/${plat.id}`)}` : null,
+            `effect give ${dpPlayers()} minecraft:resistance infinite 4 true`,
+            st.festhalten ? festhalten(`add ${ns}:festhalten -1 add_multiplied_total`) : null,
+            'title @a times 0 25 5',
+            `title ${dpPlayers()} title ${textComp(String(cdTicks / 20), 'gold', ',bold:true')}`,
+            `title ${dpPlayers()} subtitle ${textComp(L('Gleich geht es los – spring dann ab und gleite!', 'Get ready – then jump off and glide!'), 'yellow')}`
+        ]);
+        add('start/takt', tr('Startpaket: Prüfschleife'), [
+            `scoreboard players add ${sc('start_t')} ${TAKT}`,
+            `execute if score ${sc('start_phase')} matches 1 run return run ${call('countdown')}`,
+            `execute as @a[tag=${FL}] run ${call('spieler')}`,
+            `execute if score ${sc('start_phase')} matches 2 run ${call('warten')}`,
+            `execute if score ${sc('start_phase')} matches 3 if score ${sc('start_t')} matches ${pvpNach}.. run ${call('pvp')}`,
+            // nie wieder: wer nicht fliegt, hat keinen Gleiter
+            gleiterWeg(`@a[tag=!${FL}]`)
+        ]);
+        add('start/countdown', tr('Startpaket: Countdown anzeigen'), [
+            `scoreboard players operation ${sc('start_m')} = ${sc('start_t')}`,
+            `scoreboard players operation ${sc('start_m')} %= ${sc('zwanzig')}`,
+            `scoreboard players set ${sc('start_s')} ${cdTicks}`,
+            `scoreboard players operation ${sc('start_s')} -= ${sc('start_t')}`,
+            `scoreboard players operation ${sc('start_s')} /= ${sc('zwanzig')}`,
+            `execute if score ${sc('start_m')} matches 0 if score ${sc('start_s')} matches 1.. run title ${dpPlayers()} title [{score:{name:"#start_s",objective:"${dpObj()}"},color:"gold",bold:true}]`,
+            `execute if score ${sc('start_m')} matches 0 if score ${sc('start_s')} matches 1.. as ${dpPlayers()} at @s run playsound minecraft:block.note_block.hat master @s ~ ~ ~ 1 1`,
+            `execute if score ${sc('start_t')} matches ${cdTicks}.. run ${call('absprung')}`
+        ]);
+        add('start/absprung', tr('Startpaket: Countdown vorbei – Gleiter verteilen'), [
+            `scoreboard players set ${sc('start_phase')} 2`,
+            `scoreboard players set ${sc('start_t')} 0`,
+            st.festhalten ? loslassen : null,
+            `title ${dpPlayers()} title ${textComp(L('Los!', 'Go!'), 'green', ',bold:true')}`,
+            `title ${dpPlayers()} subtitle ${textComp(st.gleiter ? L('Spring ab und drück im Fallen die Leertaste', 'Jump off and press space while falling') : L('Spring ab!', 'Jump off!'), 'yellow')}`,
+            `execute as ${dpPlayers()} at @s run playsound minecraft:block.note_block.pling master @s ~ ~ ~ 1 2`,
+            `execute as ${dpPlayers()} run ${call('abflug')}`
+        ]);
+        add('start/abflug', tr('Startpaket: ein Spieler (@s) bekommt seinen Gleiter'), [
+            `tag @s add ${FL}`,
+            `scoreboard players set @s ${LU} 0`,
+            st.gleiter ? `item replace entity @s armor.chest with ${gleiter}` : null
+        ]);
+        add('start/spieler', tr('Startpaket: ein fliegender Spieler (@s)'), [
+            `execute if predicate ${P('gelandet')} run scoreboard players set @s ${LU} 0`,
+            `execute unless predicate ${P('gelandet')} run scoreboard players add @s ${LU} 1`,
+            `execute if score @s ${LU} matches 2.. run tag @s add ${AB}`,
+            `execute if predicate ${P('gleitet')} run tag @s add ${AB}`,
+            `execute if entity @s[tag=${AB}] if predicate ${P('gelandet')} run return run ${call('landen')}`,
+            st.fallschirm ? `execute if entity @s[tag=${AB}] if score @s ${LU} matches 3.. unless predicate ${P('gleitet')} run effect give @s minecraft:slow_falling 1 0 true` : null
+        ]);
+        add('start/landen', tr('Startpaket: ein Spieler (@s) ist gelandet'), [
+            `tag @s remove ${FL}`, `tag @s remove ${AB}`,
+            gleiterWeg('@s'),
+            'effect clear @s minecraft:slow_falling',
+            'effect clear @s minecraft:resistance',
+            schutz ? `effect give @s minecraft:resistance ${schutz} 4 true` : null,
+            st.kitNachLandung ? kitCalls(kitZumStart) : null,
+            `title @s actionbar ${textComp(schutz ? L(`Gelandet! ${schutz} Sekunden Schutz`, `Landed! ${schutz} seconds of protection`) : L('Gelandet!', 'Landed!'), 'aqua')}`,
+            dpEvent(rt, 'start_gelandet')
+        ]);
+        add('start/warten', tr('Startpaket: sind alle gelandet?'), [
+            `execute store result score ${sc('start_n')} if entity @a[tag=${FL}]`,
+            `execute if score ${sc('start_n')} matches 0 run return run ${call('alle_gelandet')}`,
+            `execute if score ${sc('start_t')} matches ${warten}.. run ${call('alle_gelandet')}`
+        ]);
+        add('start/alle_gelandet', tr('Startpaket: alle gelandet (oder Wartezeit vorbei)'), [
+            `scoreboard players set ${sc('start_phase')} 3`,
+            `scoreboard players set ${sc('start_t')} 0`,
+            pvpNach > 0 && regelnPvp !== 'aus' ? tellAll(L(`Alle gelandet – PvP in ${Math.round(pvpNach / 20)} Sekunden!`, `Everyone landed – PvP in ${Math.round(pvpNach / 20)} seconds!`), 'gold') : null,
+            dpEvent(rt, 'start_alle_gelandet'),
+            pvpNach > 0 ? null : call('pvp')
+        ]);
+        add('start/pvp', tr('Startpaket: PvP an'), [
+            `scoreboard players set ${sc('start_phase')} 4`,
+            pvp && regelnPvp !== 'aus' ? [`gamerule ${pvp} true`, `title @a title ${textComp(L('PvP an!', 'PvP on!'), 'red', ',bold:true')}`,
+                'execute as @a at @s run playsound minecraft:entity.ender_dragon.growl master @s ~ ~ ~ 0.6 1.2'] : null,
+            dpEvent(rt, 'start_pvp')
+        ]);
+        rt.hook.los.push(fnIdCall('spiel/start'));
+        rt.hook.takt.push(`execute if score ${sc('start_phase')} matches 1.. run ${call('takt')}`);
+        rt.hook.stop.push(`scoreboard players set ${sc('start_phase')} 0`, gleiterWeg('@a'), `effect clear @a[tag=${FL}] minecraft:resistance`,
+            `effect clear @a[tag=${FL}] minecraft:slow_falling`, `tag @a remove ${FL}`, `tag @a remove ${AB}`, ...(st.festhalten ? loslassen : []));
+        if (pvp && !(regelnPvp && state.spiel.regeln.zuruecksetzen) && !state.spiel.schutzzeit.an) {
+            rt.hook.stop.push(`execute if score ${sc('pvp_vorher')} matches 1.. run gamerule ${pvp} true`, `execute if score ${sc('pvp_vorher')} matches 0 run gamerule ${pvp} false`);
+        }
     },
 
     /* ---------- Verbotene Items ---------- */

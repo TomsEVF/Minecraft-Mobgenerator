@@ -213,9 +213,26 @@ const ATTR_INFO = {
 };
 
 /* ---------- Zustand ---------- */
+// Angriffsschaden, den ein Item in der Haupthand dazugibt (in allen Versionen gleich)
+const WAFFEN_SCHADEN = (() => {
+    const out = { mace: 5, trident: 8 };
+    const stufen = { wooden: [3, 6, 1, 1.5, 0], golden: [3, 6, 1, 1.5, 0], stone: [4, 8, 2, 2.5, 1], copper: [4, 8, 2, 2.5, 1], iron: [5, 8, 3, 3.5, 2], diamond: [6, 8, 4, 4.5, 3], netherite: [7, 9, 5, 5.5, 4] };
+    for (const [stoff, werte] of Object.entries(stufen)) ['sword', 'axe', 'pickaxe', 'shovel', 'spear'].forEach((art, i) => { out[`${stoff}_${art}`] = werte[i]; });
+    return out;
+})();
+const waffenSchaden = m => (m.equip.mainhand?.id && availIn('items', m.equip.mainhand.id) ? WAFFEN_SCHADEN[strip(m.equip.mainhand.id)] || 0 : 0);
+// „3 + 7 (Netheritschwert) = 10 pro Treffer“ – leer, wenn keine Waffe dazukommt
+function schadenText(m) {
+    const md = MOB_BY_ID.get(m.id), waffe = waffenSchaden(m), a = m.attrs.find(x => shortAttr(x.id) === 'attack_damage' && x.base !== '');
+    const eigen = a ? Number(a.base) : attrDefault(md, 'attack_damage');
+    if (!waffe || eigen == null) return '';
+    const w = itemName(m.equip.mainhand.id);
+    return m.schadenGesamt && a ? tr`${fmtNum(eigen)} pro Treffer, ${w} schon eingerechnet` : tr`${fmtNum(eigen)} + ${fmtNum(waffe)} (${w}) = ${fmtNum(eigen + waffe)} pro Treffer`;
+}
+
 function newItem(id) {
     return { id, count: 1, ench: [], name: { text: '', color: '', bold: false, italic: false }, lore: [], unbreakable: false,
-        glint: '', color: '', trim: { material: '', pattern: '' }, damage: '' };
+        glint: '', color: '', trim: { material: '', pattern: '' }, damage: '', potion: '', title: '', author: '', pages: [] };
 }
 
 function newMobState(id = 'zombie') {
@@ -231,6 +248,7 @@ function newMobState(id = 'zombie') {
         equip: {},
         drop: {},
         attrs: [],
+        schadenGesamt: false,     // eingestellter Schaden ist der Gesamtschaden, die Waffe kommt nicht dazu
         effects: [],
         passengers: [],
         mount: '',
@@ -426,6 +444,9 @@ function itemComponents(it) {
         const dmg = Math.round(info.maxDamage * (1 - Math.min(100, Math.max(0, Number(it.damage))) / 100));
         if (dmg > 0) c.push(`"minecraft:damage":${dmg}`);
     }
+    if (it.potion && POTION_ITEMS.has(strip(it.id)) && availIn('potions', it.potion)) c.push(`"minecraft:potion_contents":{potion:${q(nsId(it.potion))}}`);
+    const buch = buchKomponente(it);
+    if (buch) c.push(`"${buch[0]}":${buch[1]}`);
     return c;
 }
 
@@ -586,7 +607,9 @@ function buildMobNbt(opts = {}) {
     const maxDefault = attrDefault(m, 'max_health') ?? 20;
     if (mob.health !== '' && hp > maxDefault && maxHealthId && !attrs.some(a => a.id === maxHealthId)) attrs.push({ id: maxHealthId, base: hp });
     if (attrs.length && has('attributes')) {
-        push('attributes', '[' + attrs.map(a => `{id:${q(nsId(a.id))},base:${fnum(Number(a.base), 'd')}}`).join(',') + ']');
+        // Gesamtschaden: Minecraft zählt die Waffe dazu, also vorher abziehen (auch unter 0 – erst die Summe zählt)
+        const wert = a => Number(a.base) - (mob.schadenGesamt && shortAttr(a.id) === 'attack_damage' ? waffenSchaden(mob) : 0);
+        push('attributes', '[' + attrs.map(a => `{id:${q(nsId(a.id))},base:${fnum(wert(a), 'd')}}`).join(',') + ']');
     }
     // Effekte
     const eff = mob.effects.filter(e => e.id && regOptions('mob_effect').some(([id]) => id === e.id));
@@ -637,8 +660,16 @@ function buildMobNbt(opts = {}) {
         else parts.push(`Tags:[${q(CHEST_TAG)}]`);
     }
     // Eigenes NBT
-    const extra = mob.extra.trim().replace(/^\{|\}$/g, '').trim();
-    if (extra) parts.push(extra);
+    // Eigene Einträge: Listen, die es schon gibt (Tags, Attribute …), werden ergänzt, sonst gilt der eigene Wert.
+    // Kaputtes NBT bleibt weg – mobWarnings meldet es und der Export bleibt gesperrt.
+    for (const [k, v] of nbtInhalt(mob.extra).teile) {
+        const i = parts.findIndex(p => p.startsWith(snbtKey(k) + ':'));
+        const liste = x => /^\[(?![BIL];)/.test(x) && x.endsWith(']');
+        const alt = i >= 0 ? parts[i].slice(snbtKey(k).length + 1) : '';
+        if (i < 0) parts.push(`${snbtKey(k)}:${v}`);
+        else if (['Tags', 'attributes', 'active_effects'].includes(k) && liste(alt) && liste(v)) parts[i] = `${snbtKey(k)}:[${[alt.slice(1, -1).trim(), v.slice(1, -1).trim()].filter(Boolean).join(',')}]`;
+        else parts[i] = `${snbtKey(k)}:${v}`;
+    }
 
     if (opts.withId) parts.unshift(`id:${q(nsId(m.id))}`);
     return parts;
@@ -804,7 +835,7 @@ function renderMobList() {
     el.replaceChildren(
         typeof mobLibraryPanel === 'function' ? mobLibraryPanel() : null,
         h('h2', null, h('span', { class: 'step-no' }, '1'), tr('Mob wählen'), infoBtn(HELP_MOB.list, tr('Mob wählen'))),
-        explain(tr`${total} Mobs gibt es in ${versionLabel()}. Neuere Mobs erscheinen automatisch, wenn du in den Einstellungen (⚙ oben rechts) eine passende Version wählst.`),
+        explain(tr`${total} Mobs gibt es in ${versionLabel()}. Neuere Mobs erscheinen automatisch, wenn du in den Einstellungen (Menü oben links) eine passende Version wählst.`),
         input,
         h('div', { class: 'seg mob-cats' }, MOB_CATS.map(([k, l]) => h('button', {
             type: 'button', class: mobCat === k ? 'on' : '', onclick: () => { mobCat = k; renderMobList(); }
@@ -860,7 +891,7 @@ function renderMobEditor() {
             h('span', { class: 'badge' }, m.avail[0] > 0 ? tr('Seit ') + VERSIONS[m.avail[0]].id : tr('Seit vor 1.21')),
             h('span', { class: 'badge' }, m.egg && availIn('items', m.egg) ? tr('Hat Spawn-Ei') : tr('Kein Spawn-Ei')))));
     sections.push(explain(h('span', { class: 'step-no' }, '2'), h('span', null, h('b', null, tr('Mob einstellen: ')),
-        tr('Öffne die Bereiche und stelle ein, was du brauchst – alles andere bleibt wie im normalen Spiel. Rechts entsteht sofort der fertige Befehl.'))));
+        tr('Öffne die Bereiche und stelle ein, was du brauchst – alles andere bleibt wie im normalen Spiel. Der fertige Befehl steht unter „Ausgabe zeigen“.'))));
 
     // 1. Name & Aussehen
     const hasBaby = fm.has('IsBaby') || fm.has('Age');
@@ -1091,6 +1122,7 @@ function openMobItemEditor(slot, target, opts = {}) {
     const ch = () => { mobChanged(); drawPreview(); };
     const drawPreview = () => preview.replaceChildren(h('div', { class: 'mc-tooltip' },
         h('div', { style: `color:${it.name.text ? mcColor(it.name.color, '#FFFFFF') : '#FFFFFF'};${it.name.bold ? 'font-weight:700;' : ''}${it.name.italic ? 'font-style:italic;' : ''}` }, it.name.text || itemName(it.id)),
+        it.potion && POTION_ITEMS.has(strip(it.id)) ? h('div', { style: 'color:#5555FF' }, POTIONS.get(it.potion) || it.potion) : null,
         ...it.ench.filter(e => e.id).map(e => h('div', { style: 'color:#AAAAAA' }, `${enchName(e.id)} ${roman(Number(e.lvl) || 1)}`)),
         ...it.lore.filter(l => l.text).map(l => h('div', { style: `color:${mcColor(l.color, '#AAAAAA')};${l.italic ? 'font-style:italic' : ''}` }, l.text)),
         it.unbreakable ? h('div', { style: 'color:#5555FF' }, tr('Unzerbrechlich')) : null,
@@ -1129,6 +1161,8 @@ function openMobItemEditor(slot, target, opts = {}) {
     body.append(h('div', { class: 'editor' },
         h('div', null,
             info && info.maxStack > 1 && !opts.noCount ? field(tr('Anzahl'), numInput(it, 'count', { min: 1, max: 99, step: 1, width: 90, ch })) : null,
+            POTION_ITEMS.has(strip(it.id)) ? field(tr('Trank-Effekt'), trankWahl(it, ch), null, HELP.potion) : null,
+            BUCH_ITEMS.has(strip(it.id)) && !opts.keinBuch ? [buchFelder(it, ch), h('hr', { class: 'sep' })] : null,
             isEnchantable(it.id) ? [h('div', { class: 'field-label', style: 'margin-bottom:6px' }, tr('Verzauberungen'), infoBtn(HELP.ench, tr('Verzauberungen'))), enchBox, h('hr', { class: 'sep' })] : null,
             field(tr('Name'), h('div', { class: 'list-row', style: 'margin:0' },
                 h('input', { type: 'text', value: it.name.text, placeholder: itemName(it.id), style: 'flex:1;min-width:160px', oninput: ev => { it.name.text = ev.target.value; ch(); } }),
@@ -1171,7 +1205,7 @@ function attributeEditor() {
                     h('select', { value: a.id, onchange: ev => { a.id = ev.target.value; mobChanged(); draw(); } },
                         (sorted.some(o => o[0] === a.id) ? sorted : [[a.id, a.id + tr(' (hat dieser Mob nicht)')], ...sorted]).map(([id, l]) => h('option', { value: id }, l))),
                     h('input', { type: 'number', step: 'any', value: a.base, min: inf?.[0], max: inf?.[1], style: 'width:110px',
-                        oninput: ev => { a.base = ev.target.value === '' ? '' : +ev.target.value; mobChanged(); } }),
+                        oninput: ev => { a.base = ev.target.value === '' ? '' : +ev.target.value; mobChanged(); }, onchange: () => { if (shortAttr(a.id) === 'attack_damage') draw(); } }),
                     h('span', { class: 'hint' }, [attrDefault(m, a.id) != null ? tr`Standard ${fmtNum(attrDefault(m, a.id))}` : null, inf ? `${inf[0]} – ${inf[1]}` : null].filter(Boolean).join(' · ')),
                     h('button', { class: 'icon-btn', title: tr('Entfernen'), onclick: () => { mob.attrs.splice(i, 1); mobChanged(); draw(); } }, '🗑'));
             }),
@@ -1179,10 +1213,22 @@ function attributeEditor() {
                 const used = new Set(mob.attrs.map(a => a.id));
                 const next = sorted.find(([id]) => !used.has(id) && shortAttr(id) === 'movement_speed') || sorted.find(([id]) => !used.has(id));
                 if (next) { mob.attrs.push({ id: next[0], base: '' }); mobChanged(); draw(); }
-            } }, tr('+ Attribut')));
+            } }, tr('+ Attribut')),
+            schadenEditor() || '');
     };
     draw();
     return wrap;
+}
+
+// Gesamtschaden mit Waffe: Hinweis und Schalter unter den Attributen
+function schadenEditor() {
+    const m = curMob(), hat = mobAttrOptions(m).some(([id]) => shortAttr(id) === 'attack_damage');
+    if (!hat || !(waffenSchaden(mob) || mob.schadenGesamt)) return null;
+    const text = h('div', { class: 'hint' }), zeige = () => { text.textContent = schadenText(mob); };
+    zeige();
+    return h('div', { class: 'field', style: 'margin-top:12px' },
+        checkInput(mob, 'schadenGesamt', tr('Eingestellter Schaden ist der Gesamtschaden (Waffe nicht dazuzählen)'), { ch: () => { mobChanged(); zeige(); }, help: HELP_MOB.schadenGesamt }), text,
+        mob.schadenGesamt && !mob.attrs.some(a => shortAttr(a.id) === 'attack_damage') ? h('div', { class: 'hint' }, tr('Stell dafür das Attribut „Angriffsschaden“ ein, hier oder in einer Variante.')) : null);
 }
 
 /* ---------- Effekte ---------- */
@@ -1471,42 +1517,18 @@ function mobWarnings(cmd) {
         else if (!slotNames[slot]) out.push(['warn', tr`${mobName(m)} kann nichts im Platz „${slot}“ tragen – „${itemName(it.id)}“ wird weggelassen.`]);
         else if (slotFilter(m, slot) && !slotFilter(m, slot)(strip(it.id))) out.push(['warn', tr`„${itemName(it.id)}“ passt bei ${mobName(m)} nicht in „${slotNames[slot]}“ – wird weggelassen.`]);
     }
-    if (mob.extra.trim() && /[{}]/.test(mob.extra) && (mob.extra.match(/\{/g) || []).length !== (mob.extra.match(/\}/g) || []).length) {
-        out.push(['err', tr('Eigenes NBT: Die geschweiften Klammern sind nicht ausgeglichen.')]);
+    const eigen = nbtInhalt(mob.extra);
+    if (eigen.fehler) out.push(['err', tr`Eigenes NBT: ${befehlFehlerText(eigen.text, eigen.fehler)}`]);
+    else if (cmd) {
+        const e = befehlPruefen(cmd);
+        if (e) out.push(['err', tr`Minecraft versteht den Befehl nicht: ${befehlFehlerText(cmd, e)}`]);
     }
     if (mob.base.NoAI && (mob.rot.yaw === '' && mob.rot.pitch === '')) out.push(['ok', tr('Tipp: Mit „Keine KI“ kannst du unter „Name & Aussehen“ die Blickrichtung festlegen.')]);
     return out;
 }
 
-/* ---------- Ansicht wechseln (Loot-Tables, Mobs, Bausteine, Ereignisse, Karte, Zusammenbau) ---------- */
-const VIEWS = ['loot', 'mob', 'blocks', 'events', 'map', 'assembly'];
-// Wird beim Öffnen eines Bereichs aufgerufen (bausteine/bausteine.js und zusammenbau/zusammenbau.js tragen sich hier ein)
-const viewRenderers = { loot: () => { renderSettings(); refresh(); }, mob: () => renderMobView() };
-function showView(name) {
-    if (!VIEWS.includes(name)) name = 'loot';
-    for (const v of VIEWS) {
-        $('#view-' + v).hidden = v !== name;
-        $('#tab-' + v).classList.toggle('on', v === name);
-    }
-    try { localStorage.setItem('tools.view', name); } catch { /* egal */ }
-    if (name === 'loot') renderLibrary();   // „Verwendet in“ kann sich in anderen Bereichen geändert haben
-    else if (viewRenderers[name]) viewRenderers[name]();
-    window.scrollTo(0, 0);
-}
-const currentView = () => VIEWS.find(v => !$('#view-' + v).hidden) || 'loot';
-// Alles neu zeichnen (nach dem Laden eines Projekts)
-function renderAllViews() {
-    renderSettings();
-    refresh();
-    const v = currentView();
-    if (v !== 'loot' && viewRenderers[v]) viewRenderers[v]();
-}
-
 function initMob() {
     loadMobState();
-    $('#tab-icon-loot').append(icon('chest', { eager: true }));
-    $('#tab-icon-mob').append(icon('zombie_spawn_egg', { eager: true }));
-    for (const v of VIEWS) $('#tab-' + v).addEventListener('click', () => showView(v));
     $('#mob-new').addEventListener('click', newMobTemplate);
     $('#mob-save').addEventListener('click', () => {
         downloadFile(functionIds().name + '.mob.json', JSON.stringify({ app: 'mob-generator', version: state.version, mob }, null, 2));
@@ -1528,12 +1550,4 @@ function initMob() {
         copyText(c);
         if (mob.out.type === 'summon' && followUpCommands().length) setTimeout(() => toast(tr('Befehl 1 kopiert – die Befehle 2 und 3 für die Truhe stehen rechts.')), 2500);
     });
-    versionListeners.push(() => { const v = currentView(); if (v !== 'loot' && viewRenderers[v]) viewRenderers[v](); });
-}
-
-// Zuletzt geöffneten Bereich wieder zeigen (nachdem alle Bereiche bereit sind, siehe main.js)
-function showLastView() {
-    let view = 'loot';
-    try { view = localStorage.getItem('tools.view') || 'loot'; } catch { /* egal */ }
-    showView(view);
 }

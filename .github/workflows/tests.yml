@@ -1,0 +1,31 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: JavaScript-Syntax
+        run: for f in js/*.js js/*/*.js tools/sprache/*.mjs tools/mcp/*.mjs tests/*.mjs; do node --check "$f" || exit 1; done
+
+      - name: Tests (Datapack, Loot-Tables, CSV, Projekt, Übersetzungen)
+        run: npm test
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.9'   # tools/lootscan.py verspricht Python 3.9+
+
+      - name: Python-Werkzeuge übersetzen
+        run: python -m compileall -q tools
+
+      - name: lootscan.py startet mit Python 3.9
+        run: python tools/lootscan.py --help

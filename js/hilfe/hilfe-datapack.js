@@ -1,6 +1,6 @@
 'use strict';
 
-/* Erklärtexte („?“-Knöpfe) für Datapack, Bausteine und Zusammenbau – Format wie in hilfe/hilfe.js */
+/* Erklärtexte („?“-Knöpfe) für Karte, Tags, Runde, Bausteine und Export – Format wie in hilfe/hilfe.js */
 const HELP_DP = {
     settings: tr`Ein **Datapack** ist ein Ordner bzw. eine ZIP-Datei im Welt-Ordner deines Servers (world/datapacks/). Es kann Loot-Tables, Funktionen (Befehlslisten) und mehr enthalten – ganz ohne Mods oder Plugins.
 
@@ -12,7 +12,24 @@ const HELP_DP = {
 
 Willst du beide Sprachen anbieten, exportiere das Datapack zweimal und lege das passende auf den Server.`,
 
-    export: tr`Rechts siehst du, was im Datapack landet, und ob alles zusammenpasst.
+    testhilfen: tr`Für den Probelauf auf dem Server. Mit dem Haken kommen zusätzliche Funktionen ins Datapack:
+
+• **/function <namespace>:test/an** schaltet das **Protokoll** ein: Im Chat steht dann, welche Regel wann auslöst, welche an welchem „Nur wenn“ scheitert und welche Ereignisse passieren. Das sehen nur Spieler mit dem Tag <namespace>_debug. Selbst aufgerufen gilt es für dich, aus dem Panel oder der Konsole für alle.
+• Dazu erscheint die **Liste aller Regeln**: Ein Klick löst eine Regel sofort aus, ohne „Wenn“, „Nur wenn“ und „Wie oft“ (dafür brauchst du Operator-Rechte). Es muss eine Runde laufen.
+• **/function <namespace>:test/aus** schaltet das Protokoll ab.
+• Im Server-Panel kommen Test-Knöpfe dazu, in der Gruppe „Test“.
+
+Nimm den Haken vor der echten Runde heraus und lade das Datapack neu herunter.`,
+
+    kartenpruefung: tr`Die Karte prüft laufend, ob alles passt, und zeigt Probleme als Marker am Ort. Klick auf eine Zeile springt hin.
+
+• **Rot**: blockiert den Export, z. B. ein Gebiet ohne Mobs
+• **Gelb**: Warnung, z. B. eine Regel, die zu viele Chunks lädt, oder eine Loot-Stelle, die im letzten Scan fehlte
+• **Blau**: Loot-Stelle, die nichts bekommt – ihr fehlt ein Tag mit Loot (abschaltbar)
+
+Mit dem **Welt-Export** prüft sie auch die Welt selbst: Steckt ein Spawnpunkt oder eine Plattform in der Wand? Reicht die Kopfhöhe für den größten Mob? Ist Boden darunter? Hat ein Raum Spawnplätze? Steht am Schalter wirklich ein Schalter? Das gilt für den Stand des Exports – hast du danach gebaut, lade die Welt neu.`,
+
+    export: tr`Hier siehst du, was im Datapack landet, und ob alles zusammenpasst.
 
 • **Rote Einträge** sind Fehler – dann wird kein Datapack erzeugt, weil es im Spiel nicht laden oder nicht funktionieren würde.
 • **Gelbe Einträge** sind Hinweise – das Datapack funktioniert, aber vielleicht nicht so, wie du denkst.
@@ -25,7 +42,7 @@ Die ZIP-Datei legst du unentpackt in world/datapacks/ und führst /reload aus.`,
 • **⧉** dupliziert eine Vorlage, z. B. um daraus eine ähnliche zu bauen.
 • **🗑** löscht sie. Wird sie noch in einer Welle benutzt, fragt der Generator nach.
 
-Spawn-Ei, Spawner und /summon gibt es weiterhin rechts – auch für Vorlagen, die im Datapack benutzt werden.`,
+Spawn-Ei, Spawner und /summon stehen unter „Ausgabe zeigen“ – auch für Vorlagen, die im Datapack benutzt werden.`,
 
     mobName: tr`Der Name der Vorlage ist nur für dich (z. B. „Burgwache“). Den Namen über dem Kopf des Mobs stellst du unter „Name & Aussehen“ ein.
 
@@ -53,8 +70,8 @@ Jede Variante wird eine eigene Funktion (mobs/<mob>/<variante>). In einer Welle 
     gebiete: tr`Ein **Spawn-Gebiet** ist ein Ort, an dem Mobs erscheinen – z. B. eine Burg, eine Höhle oder eine Wiese. Jedes Gebiet beantwortet vier Fragen:
 
 • **Wo** erscheinen die Mobs? Feste Punkte oder eine Fläche
-• **Wann** geht es los? Wenn ein Spieler kommt, zu einer bestimmten Zeit, nach einer anderen Welle …
-• **Welche und wie viele?** Eine oder mehrere Wellen – eigene Mobs aus dem Bereich Mobs und normale Minecraft-Mobs gemischt
+• **Wann** geht es los? Das sagen **Regeln**: wenn ein Spieler kommt, zu einer bestimmten Zeit, nach einer anderen Welle, beim Läuten einer Glocke … – oder dauernd im Takt
+• **Welche und wie viele?** Eine oder mehrere Wellen – eigene Mobs aus der Bibliothek und normale Minecraft-Mobs gemischt
 • **Wann ist Schluss?** Grenzen, damit der Server nicht überläuft
 
 Mit **✨ Aus Vorlage** fängst du mit einem fertigen Ereignis an: Burg-Verteidigung, Dorf-Raid, Hinterhalt in der Mine oder eine endlose Arena. Danach passt du alles an.
@@ -68,30 +85,27 @@ Während der Runde hält das Datapack die Chunks der Gebiete geladen, damit Mobs
 
 Koordinaten siehst du im Spiel mit F3. Mehrere Punkte kannst du auf einmal einfügen, je Zeile „x y z“.`,
 
-    bereich: tr`Der **Auslöse-Bereich** ist das Gebiet selbst plus ein Rand. Ist ein Spieler darin, gilt er als „im Gebiet“ – für den Auslöser „betreten“, den Takt, die Ansage und das Zurücksetzen.
+    bereich: tr`Der **Auslöse-Bereich** ist das Gebiet selbst plus ein Rand. Ist ein Spieler darin, gilt er als „im Gebiet“ – für Regeln an diesem Gebiet („jemand betritt …“), den Takt, die Ansage und das Zurücksetzen.
 
 Mit **Höhe von … bis** begrenzt du den Bereich nach oben und unten, damit z. B. ein Dungeon unter der Erde nicht durch Spieler darüber ausgelöst wird.`,
 
-    wann: tr`• **Spieler betritt den Bereich**: z. B. sobald jemand das Burgtor durchschreitet
-• **Spieler in der Nähe eines Punktes**: z. B. näher als 16 Blöcke am Höhleneingang
-• **Zeitpunkt**: z. B. 5 Minuten nach Rundenstart
-• **Ereignis**: nachdem eine bestimmte Welle eines anderen Gebiets besiegt ist
-• **Dauernd im Takt**: alle X Sekunden die nächste Welle, solange ein Spieler im Bereich ist
-• **Glocke läuten**: sobald ein Spieler im Bereich eine Glocke läutet – z. B. die Dorfglocke für einen Raid
-• **Nur per Knopf**: im Server-Panel oder per /function
+    wann: tr`Ein Gebiet startet auf eine von zwei Arten:
 
-Von Hand auslösen kannst du jedes Gebiet: /function <namespace>:gebiete/<id>/ausloesen. Läuft es schon, startet das die nächste Welle.
+• **Durch Regeln**: Eine Regel sagt, wann es losgeht – z. B. „Jemand betritt das Gebiet → Wellen starten“, „Nach 5 Minuten → Wellen starten“, „Glocke im Dorf geläutet → Wellen starten“ oder „Welle 3 der Burg besiegt → Wellen starten“. Die Knöpfe unten legen solche Regeln an; bearbeitet werden sie unter **Runde → Regeln** oder auf der Karte (⚡).
+• **Dauernd im Takt**: alle X Sekunden die nächste Welle, solange ein Spieler im Bereich ist – ohne Regel.
 
-**Einmal pro Runde** oder **wiederholbar**: Nach der letzten Welle wartet das Gebiet die Abkühlzeit ab und kann dann erneut ausgelöst werden.`,
+Ein Gebiet kann von mehreren Regeln gestartet werden. Läuft es schon, passiert nichts; nach der letzten Welle kann es erneut gestartet werden, wenn eine Regel „immer“ auslöst (mit Abkühlzeit).
 
-    wellen: tr`Eine **Welle** ist eine Gruppe von Mobs, z. B. 4 Skelette und 2 Zombies. **+ Eigener Mob** nimmt eine Vorlage aus dem Bereich Mobs (mit Varianten wie „stark“), **+ Normaler Mob** einen Minecraft-Mob ohne eigene Einstellungen. Beide lassen sich mischen.
+Von Hand: /function <namespace>:gebiete/<id>/ausloesen. Läuft es schon, startet das die nächste Welle.`,
+
+    wellen: tr`Eine **Welle** ist eine Gruppe von Mobs, z. B. 4 Skelette und 2 Zombies. **+ Eigener Mob** nimmt eine Vorlage aus der Bibliothek (mit Varianten wie „stark“), **+ Normaler Mob** einen Minecraft-Mob ohne eigene Einstellungen. Beide lassen sich mischen.
 
 • **Verzögerung**: wie lange es nach dem Start der Welle dauert, bis der erste Mob erscheint
 • **Abstand**: alle X Sekunden ein Mob statt alle auf einmal
 • **Nächste Welle**: wenn alle tot sind, wenn nur noch X übrig sind oder nach einer Zeit
 • **Ansage**: Titel und Ton beim Start, z. B. „Die Burgwache erwacht!“
 
-Eine Welle gilt als **besiegt**, wenn alle ihre Mobs erschienen und tot sind. Darauf können andere Gebiete und der Ablauf reagieren.
+Eine Welle gilt als **besiegt**, wenn alle ihre Mobs erschienen und tot sind. Darauf können Regeln reagieren – z. B. das nächste Gebiet starten oder eine Nachricht zeigen.
 
 **Zeitleiste**: Jede Welle ist ein Balken. Die gepunktete Linie davor ist die Verzögerung, der Balken die Zeit, in der ihre Mobs erscheinen. Zieh einen Balken, um die Welle zu verschieben, oder seinen rechten Rand, um den Abstand zwischen den Mobs zu ändern. Ein Klick auf ⏸/⏱ wechselt, wann die nächste Welle kommt. Gestreift = „wartet, bis gekämpft ist“ – wie lange das dauert, hängt von den Spielern ab.`,
 
@@ -110,7 +124,7 @@ Sehen können sie nur Spieler im Auslöse-Bereich, und nur, solange Wellen laufe
 
     belohnung: tr`Was passiert, wenn die letzte Welle besiegt ist:
 
-• **Loot-Kategorie nachfüllen**: alle Truhen einer Kategorie werden neu befüllt
+• **Loot eines Tags nachfüllen**: alle Truhen mit diesem Tag werden neu befüllt
 • **Gesperrte Truhe entsperren**: eine Truhe in der Welt ist während der Runde verschlossen und wird jetzt geöffnet und befüllt
 • **Neue Truhe setzen**: an der Stelle erscheint eine Truhe mit Beute (beim Rundenende wird sie wieder entfernt)
 • **Items fallen lassen**: die Beute fällt an der Stelle auf den Boden`,
@@ -123,15 +137,11 @@ Sehen können sie nur Spieler im Auslöse-Bereich, und nur, solange Wellen laufe
 
 Beim Rundenende werden alle Event-Mobs entfernt – ohne Beute fallen zu lassen.`,
 
-    bausteine: tr`**Bausteine** sind Dinge, die zu einem bestimmten Zeitpunkt der Runde passieren. Jeder wird einzeln gebaut und im Zusammenbau auf die Zeitleiste (den Ablauf) gezogen – erst dann wirkt er.
+    bausteine: tr`**Bausteine** sind Dinge, die zu einem bestimmten Zeitpunkt der Runde passieren. Jeder wird einzeln gebaut und wirkt erst, wenn eine **Regel** ihn ausführt (Runde → Regeln, „Dann: Baustein“).
 
 Beispiel: beim Start Startplattformen und Countdown, nach dem Countdown die Weltgrenze, nach 5 Minuten eine Nachricht.
 
-Was für die ganze Runde gilt – Teams, Kit, Spielregeln, Leben und Sieg, Zeitlimit … –, steht im Zusammenbau unter **Spiel-Einstellungen**.`,
-
-    spiel: tr`Die **Spiel-Einstellungen** gelten für die ganze Runde und sind ab dem Start aktiv – du musst sie nicht in den Ablauf ziehen. Beim Start in dieser Reihenfolge: Spielregeln (Spieler zurücksetzen) → Teams → Serie → Kits → Siegprüfung; danach der Ablauf (z. B. Startplattformen und Countdown).
-
-Jeder Kasten ist ein Thema. Die grüne Marke zeigt, was eingeschaltet ist.`,
+Was für die ganze Runde gilt – Teams, Kit, Spielregeln, Leben und Sieg, Zeitlimit … –, steht im Bereich **Runde**.`,
 
     hunger: tr`Ohne **Hunger** bleiben alle Spieler während der Runde satt (dauerhafte Sättigung). So geht es nur ums Kämpfen, nicht ums Essen.`,
 
@@ -185,11 +195,11 @@ Nach der Runde wird die Anzeige wieder geleert.`,
 
 Bei Teams kannst du Plattformen einem Team zuordnen.`,
 
-    b_countdown: tr`Zählt die Sekunden als großen Titel oder in der Actionbar herunter, auf Wunsch mit Ton. Mit „festhalten“ können sich Spieler bis zum Ende nicht bewegen. Ist der Countdown fertig, kann der Ablauf darauf reagieren.`,
+    b_countdown: tr`Zählt die Sekunden als großen Titel oder in der Actionbar herunter, auf Wunsch mit Ton. Mit „festhalten“ können sich Spieler bis zum Ende nicht bewegen. Ist der Countdown fertig, können Regeln darauf reagieren („Wenn: Ereignis → Countdown fertig“).`,
 
     b_weltgrenze: tr`Die **Weltgrenze** zwingt die Spieler in die Mitte. Erst wird sie auf die Startgröße gesetzt, dann schrumpft sie in **Phasen**: warten, dann in einer bestimmten Zeit auf eine neue Größe.
 
-Im Ablauf wählst du, ob du nur die Startgröße setzt, eine einzelne Phase startest oder alle Phasen nacheinander laufen lässt.`,
+In der Regel wählst du, ob du nur die Startgröße setzt, eine einzelne Phase startest oder alle Phasen nacheinander laufen lässt.`,
 
     b_nachricht: tr`Eine Nachricht an alle (oder ein Team): als großer Titel mit Untertitel, im Chat oder in der Actionbar, mit Farbe und Ton. Gib den Text auf Deutsch und Englisch ein – ins Datapack kommt die Sprache aus den Datapack-Einstellungen.`,
 
@@ -207,30 +217,74 @@ Mit „Nach der Runde die Regeln wie vorher“ merkt sich das Datapack die alten
 
 Die Prüfung läuft ab Rundenstart. Mit „Schutz nach dem Respawn“ sind Wiederbelebte ein paar Sekunden unverwundbar.`,
 
-    kitRespawn: tr`Spieler mit Leben übrig bekommen dieses Kit nach jedem Respawn erneut (bei „Inventar leeren“ wird vorher geleert). Wirkt zusammen mit der Siegbedingung.`,
+    kitRespawn: tr`Wann gibt es dieses Kit?
+
+• **Zum Start**: einmal am Anfang der Runde.
+• **Zum Start und nach jedem Respawn**: Wer noch Leben hat, bekommt es nach jedem Tod wieder.
+• **Nur nach dem Respawn**: ein Notpaket, das am Anfang niemand hat.
+
+Bei „Inventar leeren“ wird vorher geleert. Der Respawn gehört zur Siegbedingung.`,
+
+    kitFenster: tr`Statt Links im Chat öffnet sich in der Lobby ein **Fenster**: je Kit ein Bild, der Name und die Beschreibung, darunter die Knöpfe. Wer es schließt, öffnet es über den Link im Chat wieder.
+
+Fenster gibt es ab Minecraft 1.21.6. In älteren Versionen bleibt es bei der Auswahl im Chat.`,
+
+    spielerTod: tr`Der Generator unterscheidet, **woran** jemand stirbt:
+
+• **durch einen Spieler**: kostet ein Leben oder heißt „sofort raus“, auch wenn noch Leben übrig sind.
+• **durch Monster oder Unfall** (Sturz, Lava, Ertrinken …): kostet immer ein Leben.
+
+Die **Kampf-Frist** schließt eine Lücke: Wer von einem Spieler getroffen wird und sich danach in die Lava rettet, stirbt eigentlich an der Lava. Mit einer Frist von 15 Sekunden zählt das trotzdem als Kill des letzten Angreifers. Bei 0 gilt nur, was Minecraft selbst anrechnet (etwa 5 Sekunden).`,
+
+    ortsname: tr`Betritt ein Spieler während der Runde einen Ort, steht dessen Name klein über der Schnellleiste – auf Wunsch mit der **Gefahr**, von Grün (1) bis Dunkelrot (5).
+
+• Es zählen alle Bereiche, Räume und Biome mit Namen. Liegen Orte ineinander, gewinnt der kleinste: der Keller vor der Burg, die Burg vor dem Wald.
+• Die Gefahr und „Name nicht anzeigen“ stellst du rechts neben der Karte an jedem Ort ein.
+• Spawn-Gebiete sind zuerst ausgenommen, weil sie oft „Hinterhalt“ oder ähnlich heißen. Nimm den Haken weg, wenn ihr Name erscheinen soll.`,
+
+    boss: tr`Ein Boss zeigt seine **Lebenspunkte als Leiste** oben am Bildschirm, für alle Spieler im eingestellten Umkreis. Stehen mehrere davon in der Welt, zeigt die Leiste ihr Leben zusammen.
+
+**Ereignisse bei wenig Leben**: Fällt der Boss unter z. B. 50 %, löst das ein Ereignis aus, einmal je Boss. Eine Regel mit „bei einem Ereignis“ sagt dann, was passiert: Helfer spawnen, ein Effekt, eine Nachricht. Auch wenn er stirbt, kann eine Regel reagieren („Ein bestimmter Mob ist tot“).
+
+Varianten können die Leiste einzeln ein- oder ausschalten.`,
+
+    mobTeam: tr`Mobs im selben **Team** greifen sich nicht an. So lassen Räuber ihre Gefangenen in Ruhe, und Wachen treffen sich nicht gegenseitig.
+
+Du kannst ein Team der Spieler wählen (dann kämpfen die Mobs auf dieser Seite) oder ein eigenes Team nur für Mobs anlegen. Einstellen lässt es sich bei jeder Mob-Vorlage und bei Mobs, die schon in der Welt stehen.`,
 
     festhalten: tr`Während des Countdowns können sich die Spieler nicht bewegen und nicht springen. Am Ende (oder wenn die Runde gestoppt wird) wird das wieder aufgehoben.`,
 
     phasen: tr`Jede Phase: erst **warten**, dann in der angegebenen Zeit auf die neue **Größe** schrumpfen. Die Größe ist die Kantenlänge in Blöcken (100 = 50 Blöcke in jede Richtung von der Mitte).`,
 
-    blockOutput: tr`So sieht der Baustein im Datapack aus. Der Ablauf ruft die erste Funktion auf; manche Bausteine haben Hilfsfunktionen (z. B. ein Spieler bekommt das Kit, eine Sekunde Countdown).`,
+    blockOutput: tr`So sieht der Baustein im Datapack aus. Eine Regel ruft die erste Funktion auf; manche Bausteine haben Hilfsfunktionen (z. B. ein Spieler bekommt das Kit, eine Sekunde Countdown).`,
 
-    ablauf: tr`Der **Ablauf** ist die Zeitleiste der Runde: was beim Start passiert, was nach 5 Minuten passiert und worauf reagiert wird (z. B. „Welle 3 besiegt“).
+    regeln: tr`Eine **Regel** sagt: **Wo** · **Wenn** · **Nur wenn** · **Dann** · **Wie oft**. Alles, was in der Runde passiert, ist eine Regel – z. B. „Beim Rundenstart → Startplattformen, Countdown“, „Jemand betritt die Krypta → Wellen der Krypta“, „Knopf am Tor gedrückt → Block setzen (Tor auf)“.
 
-• Zieh einen Baustein oder eine Aktion aus der Liste links auf einen Zeitpunkt – oder klick ihn an.
-• Einträge kannst du auf einen anderen Zeitpunkt ziehen; mit ⚡ hängst du sie an ein Ereignis.
-• Zum selben Zeitpunkt läuft alles in der angezeigten Reihenfolge (↑ zum Umsortieren).
+• **Wo**: überall, in einem Raum, einem Spawn-Gebiet, einem Bereich der Karte oder um einen Punkt (mit Radius). Optional nur zwischen zwei Höhen.
+• **Wenn**: beim Rundenstart, zu einer Zeit, alle X Sekunden, bei einem Ereignis (Welle besiegt, Countdown fertig, andere Regel …), jemand betritt / der Letzte verlässt den Ort, der Ort ist X Sekunden leer, solange jemand da ist, Glocke geläutet, Knopf/Hebel/Druckplatte an einer Stelle, ein Spieler stirbt / tötet jemanden / benutzt ein Item (z. B. ein Horn), ein bestimmter Mob ist tot, die Runde endet – oder nur per Knopf im Panel.
+• **Nur wenn**: genug Spieler im Ort, nach/vor einer Zeit, eine andere Regel ist (nicht) schon ausgelöst, Zufall, ein bestimmtes Team.
+• **Dann**: Wellen eines Gebiets starten, Mobs am Ort erscheinen lassen, Loot befüllen/leeren, Baustein, Nachricht, Ton, Effekt, Leben ändern, Block setzen, eigener Befehl, Runde beenden. Nachricht, Ton, Effekt und Leben gelten für alle, für die Spieler im Ort oder für den Auslöser (wer gestorben ist, getötet oder das Item benutzt hat). Mehrere Aktionen laufen in ihrer Reihenfolge.
+• **Wie oft**: einmal pro Runde oder immer wieder, mit Abkühlzeit.
 
-Fest eingebaut: **Runde beenden** (beendet die Runde, bei einer Serie folgt die nächste), **Loot befüllen**, **Loot leeren** und **Gebiet auslösen**.`,
+Jede Regel ist eine Funktion <namespace>:regeln/<id>/ausloesen – von Hand aufrufbar. „Nur per Knopf“ erscheint im Server-Panel als Knopf. Andere Regeln können auf „Regel … ausgelöst“ reagieren.
 
-    lootStellen: tr`**Loot-Stellen** sind die Truhen, Fässer, Regale, Töpfe, Öfen, Braustände, Lagerfeuer, Lesepulte, Plattenspieler, verdächtigen Sand-/Kiesblöcke, Item-Rahmen, Rüstungsständer, Loren und Boote mit Truhe deiner Welt, die zum Rundenstart Beute bekommen sollen.
+Auf der **Karte** steht jede Regel mit Ort als ⚡; Werkzeug „Regel“ (E) legt eine an, wo du klickst.`,
 
-1. Positionen als CSV importieren (aus dem Server-Panel oder mit tools/lootscan.py)
-2. **Kategorien** anlegen, z. B. Burg, Mine, Mitte – jede mit einer Loot-Table
-3. Stellen den Kategorien zuordnen (einzeln, per Mehrfachauswahl oder eine ganze Art)
-4. Im Ablauf „Loot befüllen“ an den Rundenstart setzen
+    geschichte: tr`Auf der Seite **Geschichte** schreibst du auf, worum es in deiner Welt geht: wer dort lebte, was geschah, was heute los ist. Der Text ist das Konzept im Hintergrund. Er steht nur im Projekt, nie im Datapack.
 
-Stellen ohne Kategorie bleiben unberührt.`,
+Ein Sprachmodell kann daraus Entwürfe machen, in zwei Schritten:
+
+• **Ideen**: Name und ein Satz, dazu der Ort auf der Karte. Du änderst sie, hakst ab, was dir nicht gefällt, oder schreibst eigene dazu.
+• **Entwürfe**: Nur das Angehakte wird ausgearbeitet. Jeden Entwurf kannst du aufklappen, ändern, neu ausarbeiten lassen oder verwerfen.
+
+Erst **Übernehmen** bringt etwas ins Projekt, und „Rückgängig“ nimmt es wieder heraus. Was ein Entwurf braucht (zum Beispiel die Beute eines Mobs), kommt mit.
+
+• **Orte und Räume** geben einem vorhandenen Ort Namen und Beschreibung. Die Beschreibung ist eine Notiz für dich.
+• **Mobs und Bosse** landen in der Bibliothek, mit Ausrüstung, Werten, Effekten und Beute.
+• **Loot und Gegenstände** werden Loot-Tables. Auf Wunsch füllt ein neuer Tag gleich die Truhen am Ort damit.
+• **Ereignisse und Ansagen** werden eine Regel, mit Wellen ein Tag am Ort.
+
+Gefragt wird ein Modell auf deinem Rechner (Ollama, LM Studio) oder ein Programm wie Claude Code. Mitgeschickt werden die Geschichte und eine Übersicht des Projekts; „Ansehen“ zeigt den genauen Text.`,
 
     csv: tr`Die CSV-Datei hat eine Kopfzeile mit den Spalten **dimension, x, y, z, block, gruppe, plaetze, inhalt_jetzt, name, uuid, facing** (Trennzeichen ; oder ,). Nötig sind nur x, y und z.
 
@@ -241,15 +295,7 @@ Die Spalte **gruppe** sagt, wie eine Stelle befüllt wird (behaelter, regal, bue
 
 Die Spalte **facing** sagt, in welche Richtung ein Block oder Rüstungsständer schaut – die Karte zeigt sie als kleinen Pfeil, Lesepulte brauchen sie zum Befüllen. Ältere Dateien ohne diese Spalte gehen weiter.
 
-Importierst du nach Umbauten erneut, gleicht der Generator über die Koordinaten ab: Bekannte Stellen behalten ihre Kategorie, neue werden als „neu“ und fehlende als „verschwunden“ markiert.`,
-
-    kategorien: tr`Eine **Kategorie** fasst Loot-Stellen zusammen, die dieselbe Beute bekommen – z. B. alle Truhen in der Burg. Jede Stelle gehört zu höchstens einer Kategorie.
-
-• **Loot-Table**: aus deiner Liste oder eine eigene ID (z. B. eine Vanilla-Table)
-• **Behälter**: wie Vanilla (die Beute wird beim ersten Öffnen zufällig verteilt) oder sofort befüllen (Items liegen ab dem ersten Platz)
-• **Nachfüllen**: z. B. die Mitte nach 10 Minuten erneut befüllen
-
-Jede Kategorie ist eine eigene Funktion – zum Nachfüllen per Knopf oder als Belohnung eines Spawn-Gebiets.`,
+Importierst du nach Umbauten erneut, gleicht der Generator über die Koordinaten ab: Bekannte Stellen behalten ihre Tags, neue werden als „neu“ und fehlende als „verschwunden“ markiert.`,
 
     befuellung: tr`• **Wie Vanilla**: Die Truhe bekommt die Loot-Table und würfelt ihre Beute beim ersten Öffnen – zufällig über alle Plätze verteilt, wie bei Dungeon-Truhen.
 • **Sofort befüllen**: Die Beute liegt sofort in der Truhe, lückenlos ab dem ersten Platz. So kannst du den Inhalt direkt prüfen.
@@ -264,6 +310,50 @@ Regale, Töpfe, Öfen, Braustände, Lagerfeuer, Lesepulte, Plattenspieler, Item-
 
 • **Ofen**: Mit einer Loot-Table vom Typ „Ofen“ füllt jeder Pool seinen Platz (Zutat, Brennstoff, Ergebnis), sonst kommt nur das erste Item in den Ergebnis-Platz.
 • **Lagerfeuer**: Bis zu 4 Items liegen auf dem Feuer. Brennt es, springen sie nach der Garzeit der Loot-Table heraus (rohes Essen gebraten); ist es aus, bleiben sie liegen.`,
+
+    start: tr`Das **Startpaket** bringt alle zum Rundenstart in die Luft und lässt sie ins Spiel gleiten:
+
+1. **Plattformen**: Jeder kommt auf eine der Startplattformen (Baustein „Startplattformen“ – die Plattformen selbst baust du in die Welt, z. B. auf Y 200). Auf Wunsch im Abenteuermodus, damit niemand etwas abbaut.
+2. **Countdown**: festgehalten, mit Zahlen in der Bildschirmmitte.
+3. **Gleiter**: Beim „Los!“ bekommt jeder einmal einen unsichtbaren Gleiter (wie eine Elytra, aber ohne Flügel am Rücken) – abspringen und im Fallen die Leertaste drücken. Geflogen wird, solange man es schafft; es gibt kein Zeitlimit. Bis zur Landung schützt Widerstand V vor jedem Schaden, und PvP ist aus. Wer fällt, ohne zu gleiten, bekommt einen **Fallschirm** (Sanfter Fall).
+4. **Landung**: Auf dem Boden oder im Wasser ist der Gleiter weg – für immer, auch beim Tod fällt er nicht heraus. Dann gibt es das **Kit** und ein paar Sekunden **Landeschutz**.
+5. **PvP**: Sind alle gelandet (oder ist die Wartezeit vorbei), wird PvP nach der eingestellten Zeit eingeschaltet.
+
+Regeln können auf „Startpaket: alle gelandet“ und „Startpaket: PvP an“ reagieren, z. B. Loot befüllen oder die Weltgrenze starten. Braucht Minecraft 1.21.11 oder neuer.`,
+
+    raeume: tr`Ein **Raum** ist ein Bereich, in dem man stehen kann – ein Zimmer, ein Gang, eine Höhle, ein Burghof. Das Datapack weiß während der Runde, in welchem Raum jeder Spieler ist.
+
+**Anlegen** mit dem Werkzeug „Raum“ (U):
+• **Erkennen**: Höhe mit dem Regler auf den Raum stellen und hineinklicken. Der Raum wird bis zu Türen, Falltüren und Zauntoren gefüllt – auf Wunsch auch bis zu Engstellen; ein längerer Gang wird dann ein eigener Raum.\n• **Eine Etage**: Ein erkannter Raum liegt immer auf einer Höhe, höchstens eine Stufe höher oder tiefer. Treppen und andere Stockwerke gehören nicht dazu. Ältere Räume über mehrere Etagen trennst du rechts mit „Nach Etagen trennen“.
+• **Alle im Bereich**: Rechteck aufziehen – alle Innenräume darin, deren Boden zwischen der Schnitthöhe und „Tiefe“ darunter liegt.
+• **Von Hand**: Rechteck aufziehen, Höhe rechts einstellen. Für Außenräume wie ein Dorf oder einen Burghof – automatisch erkannt wird nur, was ein Dach oder eine Decke hat.
+• **Teilen**: Linie durch einen Raum ziehen. **Zusammenfassen**: mehrere Räume wählen (Umschalt + Klick), dann rechts.
+
+**Benutzen**:
+• Spawn-Gebiet „Raum“: Die Mobs erscheinen auf den **Spawnplätzen** des Raums (32 bis 256 echte Bodenstellen, je nach Größe, mit zwei Blöcken Platz, möglichst weit verteilt), ausgelöst wird von Spielern im Raum.
+• Regeln mit Ort „Raum“: z. B. „Jemand betritt den Raum → Mobs erscheinen“ oder „Der Raum ist 60 s leer → Loot neu“. Auf der Karte: Raum wählen, „⚡ Regel hier“.
+• „Raumnamen im Spiel anzeigen“ zeigt beim Betreten den Namen – praktisch zum Testen.
+
+Im Datapack ist jeder Raum eine Handvoll Quader. Ein Suchbaum findet den Raum eines Spielers mit wenigen Vergleichen, auch bei vielen Räumen.`,
+
+    mobplan: tr`Der **Mob-Plan** sagt, was mit den Mobs passiert, die schon in deiner Welt stehen – und wo neue dazukommen.
+
+**Mob-Scan**: Der Welt-Export des Panels enthält alle Entities der Welt (entities.json) – Monster, Tiere, Dorfbewohner, Rüstungsständer, Loren … Sie erscheinen auf der Karte. Links unter „Mobs in der Welt“ blendest du ganze Gruppen (z. B. alle Tiere) oder einzelne Arten aus, per Rechtsklick auch einzelne Mobs. Ausgeblendet heißt nur: nicht auf der Karte.
+
+**Für jeden Mob** (oder eine ganze Auswahl, oder über einen **Tag** für alle Mobs, an denen er klebt):
+• **unverändert**: Das Datapack lässt ihn in Ruhe.
+• **bleibt**: Er verschwindet nie von selbst. Auf Wunsch kommt er zu Rundenbeginn zurück an seinen Platz.
+• **jede Runde neu**: Das Original wird einmal entfernt. Jede Runde erscheint eine genaue Kopie (Name, Ausrüstung, Leben …), die am Rundenende wieder verschwindet – so ist jede Runde gleich.
+• **ersetzen durch …**: Original einmal weg, jede Runde steht dort der gewählte Mob – z. B. eine eigene Vorlage.
+• **entfernen**: einmal ohne Beute weg.
+
+**Neue Mobs**: Werkzeug „Mob“ (B), Mob oben wählen, auf die Karte klicken. Mit Weltmodell rastet er auf den Boden ein – mit so viel Platz, wie der Mob braucht (Enderman 3 Blöcke, Huhn 1). „Jede Runde“ oder „einmal“ (bleibt dauerhaft in der Welt).
+
+**Im Datapack**: Einmalige Änderungen (entfernen, ersetzen, „bleibt“, neue Mobs „einmal“) macht die Funktion <namespace>:mobplan/welt – von selbst beim ersten Rundenstart nach einer Änderung oder per Panel-Knopf „Mob-Plan anwenden“. Die Mobs jeder Runde erscheinen zu Rundenbeginn und zählen nicht zur Höchstzahl der Spawn-Gebiete.
+
+Nach einem neuen Scan findet der Plan die Mobs über ihre UUID wieder. Schon entfernte oder ersetzte Mobs bleiben gestrichelt sichtbar („nicht mehr im Scan“), ihre Entscheidung gilt weiter.
+
+**Gut zu wissen**: Das Datapack erreicht einen Mob nur, wenn sein Chunk geladen ist. Es lädt dafür den Chunk des Platzes und bei „bleibt“ und neuen Mobs „einmal“ auch die Chunks drumherum. Ist ein solcher Mob weiter weggelaufen, findet ihn das Datapack nicht mehr: „zurück an den Platz“ klappt dann nicht, und nach einer Änderung am Plan steht ein Mob „einmal“ doppelt da. Beim Stoppen dauert das Aufräumen der Kopien 2 Sekunden.`,
 
     lobby: tr`Die **Lobby** ist offen, solange keine Runde läuft – nach dem Laden des Datapacks und nach dem Ende einer Runde (bei einer Serie erst nach der letzten).
 
@@ -281,71 +371,130 @@ Wählbare Kits: Bei „Startausrüstung“ den Haken „in der Lobby wählbar“
 
 Ohne diese Regel würde bei 1 gegen 1 der Verbliebene sofort gewinnen, sobald der andere rausgeht.`,
 
-    hoehe: tr`Der **Höhen-Regler** neben der Karte schneidet die Welt in Schichten – oben die Oberfläche, darunter die Schichten aus dem Karten-Export des Panels (ohne Export Stufen zu je 32 Blöcken). Klicken, ziehen, Mausrad oder Bild auf/ab.
+    hoehe: tr`Der **Höhen-Regler** neben der Karte zeigt die Etagen, auf denen **im sichtbaren Ausschnitt** Räume, Gänge oder Höhlen liegen. Höhen, auf denen nur Luft oder Stein ist, fehlen. Zoomst du auf die Burg, stehen dort nur noch ihre Stockwerke. Die Zahl ist die Höhe der Füße (Y), der Balken zeigt, wie viel Fläche dort ist.
 
-In einer Schicht ist alles **hell**, was unter freiem Himmel liegt – Wiesen, Wege, Plätze; wo die Schicht über dem Gelände liegt, scheint die Oberfläche durch. **Dunkel** ist alles unter Blöcken: Räume in Häusern, Höhlen, Keller und massiver Fels. Wo die Schicht unter Blöcken nur Luft hat (Höhle, Schlucht, unter einem Dach), siehst du den Boden der tieferen Schichten. Dafür braucht es die Höhenkarten aus dem Karten-Export; bei älteren Exporten ohne sie ist nur die durchscheinende Oberfläche etwas dunkler.
+Klick, Mausrad oder Bild auf/ab springen zur nächsten Etage. **▴ ▾** (oder Umschalt + Mausrad) gehen einen Block weiter, im Zahlenfeld geht jede Höhe.
 
-Mit Höhenkarten zeigt die Zeile unter der Karte beim Überfahren auch die Höhe (Gelände-Y, in einer Schicht das Boden-Y). Wählst du eine einzelne Loot-Stelle aus, springt der Regler auf ihre Schicht.
+Die Karte zeigt dann je Stelle den ersten Boden unter der Schnitthöhe – Höhlen, Keller und Räume. Boden auf der gewählten Höhe behält seine Farbe, höherer bekommt einen **orangen**, tieferer einen **blauen** Stich, an jeder Stufe ist eine Kante, und in Räumen und Gängen steht ihre Höhe. Eine **Linie** zeigt, wo ein Gang langführt; ▲ und ▼ heißt, dass er über oder unter dieser Höhe weitergeht. Beides lässt sich unter „Ansicht“ abschalten. Was tiefer liegt als die eingestellte Tiefe, wird dunkel.
 
-• **nur in dieser Höhe** (⇕): Loot-Stellen, Spawnpunkte und Startplattformen erscheinen nur, wenn ihr Y in der Schicht liegt; Spawn-Gebiete, wenn ihr Auslöse-Bereich hineinreicht. An der Oberfläche siehst du alles.
-• **immer alle** (∞): Der Regler wechselt nur das Bild.`,
+• **⇕**: Nur Dinge und Orte dieser Höhe sind zu sehen
+• **∞**: Der Regler wechselt nur das Bild
 
-    ausblenden: tr`Manche Blöcke sind nur **Baumaterial** – z. B. Regale als Deko an der Wand. Blende sie aus, dann erscheinen sie weder auf der Karte noch in der Liste und werden **nie befüllt**.
+Zeichnest du bei einem Schnitt einen Ort, bekommt er gleich die passende Höhe.`,
 
-• **Alle ausblenden**: die ganze Art, z. B. alle Regale
-• **Leere ausblenden**: nur Stellen dieser Art, die beim Scan leer waren (Spalte „inhalt_jetzt“ der CSV = 0) – Baublöcke sind meist leer, Loot-Regale hast du vielleicht schon bestückt
-• **Einzeln**: in der Liste mit ⊘ ausblenden, mit ↺ wieder einblenden; mehrere über die Auswahl
+    tags: tr`Ein **Tag** ist ein Etikett, das du an Truhen, Mobs und ganze Orte klebst. Auf seiner Seite steht, was mit allem passiert, woran er klebt – zum Beispiel „Alle Loot-Stellen bekommen diese Loot-Table“ oder „Betritt jemand den Ort, erscheinen Wellen“.
 
-Einzelne Entscheidungen gehen vor die Regeln: Ein Regal, das du mit ↺ zurückholst, bleibt sichtbar, auch wenn alle Regale ausgeblendet sind. Beim erneuten CSV-Import bleibt alles erhalten, die Regeln gelten auch für neue Stellen. Mit „Ausgeblendete zeigen“ siehst du sie wieder (blass).`,
+**Zuordnen** geht auf drei Wegen:
+• **Einzeln oder als Auswahl**: auf der Karte wählen, dann „+ Tag“ rechts, Rechtsklick → Tag geben oder die Tasten 1 – 9
+• **Über einen Ort**: Der Tag gilt für alles darin, auch für Orte im Ort
+• **Von selbst**: über einen Filter, z. B. alle Fässer unter Y 60 – auch für Dinge, die erst beim nächsten Export dazukommen
 
-    zuordnen: tr`So ordnest du Stellen ihren Kategorien zu:
+**Wenn mehrere passen**: Was du von Hand geklebt hast, geht vor den Ort, der kleinere Ort vor den größeren, der Ort vor die automatische Zuordnung. Bleibt es gleich, gewinnt der Tag, der in der Liste weiter oben steht.
 
-• **Ganze Art**: z. B. alle Regale → Bibliothek. Das gilt auch für neue Stellen dieser Art beim nächsten Import.
-• **Mehrfachauswahl**: filtern, Zeilen anhaken (oder „alle gefilterten wählen“), Kategorie wählen, „Zuordnen“.
-• **Einzeln**: direkt in der Zeile.
+**Nicht benutzt**: Baumaterial wie leere Regale bekommt einen Tag, der sagt „gehört nicht zum Loot“ – dann wird es nie befüllt.`,
 
-Die Spalte „Plätze“ zeigt, wie viel hineinpasst (Regal 3, Bücherregal 6, Topf 1, Lagerfeuer 4, Lesepult 1, Plattenspieler 1, Rüstungsständer 6, Trichterlore 5). Was nicht passt, fällt im Spiel weg – im Braustand kommt jedes Item in seinen Platz (Tränke, Zutat, Lohenstaub), der Rest fällt ebenso weg.`,
+    orte: tr`Ein **Ort** ist ein Stück der Welt, für das etwas gilt. Es gibt vier Arten:
 
-    karte: tr`Die **Karte** ist dein Planungstisch: Hier siehst du alles, was zur Runde gehört, und bearbeitest es direkt.
+• **Bereich**: ein Rechteck oder Kreis, den du zeichnest (R oder C)
+• **Raum**: folgt den Wänden – hineinklicken genügt (U)
+• **Spawn-Gebiet**: ein Ort mit Mob-Wellen
+• **Biom**: ein ganzes Biom, mehrere zusammen oder die ganze Dimension, ohne etwas zu zeichnen („+“ neben „Orte“)
 
-• **Auswählen** (V): Klick wählt, Umschalt + Klick nimmt dazu, im Leeren ziehen wählt alles in einem Rechteck oder Lasso. Gewähltes ziehst du mit der Maus an eine andere Stelle; Flächen haben Griffe zum Anpassen.
-• **Rechteck** (R) und **Kreis** (C): als Spawn-Gebiet oder als Zone nur zur Planung
-• **Punkt** (P): Loot-Stelle, Spawnpunkt eines Gebiets oder Startplattform setzen – mit der Höhe Y aus der Leiste oder – mit Höhenkarten im Karten-Export – automatisch auf Bodenhöhe + 1
-• **Weg** (W), **Notiz** (N): Planung, z. B. Laufwege oder „Hier kommt die Brücke hin“
-• **Messen** (M): Entfernung in Blöcken
-• **Rückgängig**: Strg/⌘ + Z, **Löschen**: Entf
+Orte dürfen **ineinander** liegen: die Schatzkammer im Keller, der Keller in der Burg. Was der innere Ort sagt, geht vor; was er offen lässt, kommt vom äußeren. Ein Biom ist immer der äußerste Ort: Was ein Bereich darin sagt, geht vor.
 
-Rechts stehen die Eigenschaften der Auswahl: Kategorie einer Loot-Stelle, Name und Ecken eines Gebiets, Team einer Plattform … Bei mehreren Loot-Stellen ordnest du alle auf einmal einer Kategorie zu oder blendest sie aus.
+Orte dürfen auch **übereinander** liegen: Mit „Höhe von … bis“ gilt ein Bereich nur zwischen zwei Höhen. Stell den Höhen-Regler auf das Stockwerk und zeichne – die Höhe wird vorgeschlagen. Unter „Von der Seite“ ziehst du Boden und Decke mit der Maus.`,
 
-**Aussehen der Loot-Stellen**: Die Farbe ist die Kategorie. Weit herausgezoomt hat jede Art ihre eigene Form (Kreis = Behälter, Quadrat = Regal, Dreieck = Ofen …), nah herangezoomt erscheint das Bild des Blocks. Die Legende links zeigt alle Arten auf der Karte.
+    spawn: tr`**Mob-Spawning** lässt an einem Ort oder in einem Biom laufend Mobs erscheinen: normale Mobs und deine eigenen Vorlagen. Es gehört zu einem Tag, gilt also für alles, woran der Tag klebt.
 
-Loot-Stellen aus der CSV bleiben an ihrem Ort (so stehen sie in der Welt). Selbst gesetzte Stellen (gestrichelter Rand) lassen sich verschieben und löschen und bleiben beim nächsten CSV-Import erhalten.
+• **Welche**: Je Mob stellst du Häufigkeit und Gruppengröße ein. „Mischung einfügen“ bringt fertige Listen, zum Beispiel für Wüste oder Schnee.
+• **Wie viele**: höchstens so viele auf einmal, je Spieler dort oder insgesamt, und alle paar Sekunden eine Gruppe.
+• **Wo und wann**: Tag oder Nacht, Licht, Land oder Wasser, Abstand zu den Spielern.
+• **Nur in der Runde** oder **immer**: „Immer“ läuft auch ohne Runde weiter.
 
-**Nach Regel wählen**: z. B. alle Regale, die beim Scan leer waren, nur in der gewählten Höhe oder im sichtbaren Ausschnitt – dann rechts zuordnen oder ausblenden.
+Der genauere Ort geht vor: Hat die Burg im Wald ihr eigenes Mob-Spawning, erscheinen dort nur ihre Mobs. Eine leere Liste hält einen Ort frei.
 
-**Höhe**: Der Regler neben der Karte geht Schicht für Schicht nach unten. Mit „nur in dieser Höhe“ zeigt die Karte nur, was in der Schicht liegt – so planst du auch Höhlen, Keller und Dungeons.
+Minecraft spawnt daneben weiter seine eigenen Mobs. Das lässt sich nur für die ganze Welt abschalten, nicht je Biom.`,
 
-**Karte laden**: Am besten den Karten-Export des Panels (ZIP mit Oberfläche und Schichten) – die Bilder tragen ihre Koordinaten und liegen sofort richtig. Ein anderes Bild (z. B. aus Xaero’s World Map, Norden oben) passt du über zwei Stellen mit bekannten Koordinaten ein. Bilder werden verkleinert (höchstens etwa 2 MB je Ebene) in die Projektdatei eingebettet. Ohne Bild zeigt die Karte ein Koordinatengitter.`
+    mcp: tr`Ein **Sprachmodell** wie Claude kann den Generator für dich bedienen. Du sagst zum Beispiel „In der Wüste sollen nachts Wüstenzombies spawnen“ oder „Füll alle Truhen in der Burg mit Waffen“, und es baut das hier ein.
+
+• **Einrichten**: Projektmenü oben links → „Mit Sprachmodell verbinden …“. Dort steht der Befehl für Claude Code. Du brauchst Node auf deinem Rechner.
+• **Verbinden**: Das Sprachmodell nennt dir einen Code, den gibst du dort einmal ein. Oben erscheint dann „Sprachmodell“ mit einem grünen Punkt.
+• **Zusehen**: Jede Änderung erscheint sofort, mit einem Hinweis und „Rückgängig“.
+• **Ohne Browser** geht es auch: Das Sprachmodell öffnet eine Projektdatei, ändert sie und schreibt das Datapack.
+
+Die Verbindung läuft nur auf deinem Rechner. Was das Sprachmodell liest, zum Beispiel Namen aus deinem Projekt, geht aber an dessen Anbieter.`,
+
+    filter: tr`Der **Filter** sucht einzelne Dinge heraus: nach Art, Mob-Art, Tag, Ort, Höhe, danach, ob beim Scan etwas darin lag, oder nach Name und Koordinaten. Er gilt für Karte und Liste.
+
+Innerhalb einer Gruppe reicht ein Treffer (Truhe **oder** Fass), zwischen den Gruppen muss alles stimmen (Fass **und** im Keller **und** ohne Tag). Die Zahlen zeigen, wie viel übrig bliebe.
+
+Unten machst du mit den Treffern weiter: auswählen, Tag geben, ausblenden. Unter „···“ speicherst du den Filter oder machst ihn zur **automatischen Zuordnung** eines Tags.`,
+
+    karte: tr`Auf der **Karte** liegt alles, was zur Runde gehört. Du bearbeitest es dort, wo es steht.
+
+• **Auswählen** (V): Klick wählt, Umschalt + Klick nimmt dazu, Ziehen im Leeren wählt ein Rechteck oder Lasso. Rechts steht dann, was gewählt ist und was damit passiert.
+• **Rechtsklick**: zeigt überall, was an dieser Stelle geht – auf einem Ding, einem Ort, einem Häufchen oder im Leeren.
+• **Häufchen** mit Zahl fassen Dinge zusammen, die dicht beieinander liegen. Klick wählt alle, Hineinzoomen trennt sie.
+• **Farbe**: die Farbe des obersten Tags. Grau heißt: noch kein Tag.
+• **Von der Seite** (S): Linie ziehen – darunter erscheint der senkrechte Schnitt. Braucht den Welt-Export.
+• **Liste**: dieselben Dinge als Tabelle, mit demselben Filter.
+
+Loot-Stellen aus dem Export bleiben an ihrem Ort, so stehen sie in der Welt. Selbst gesetzte lassen sich verschieben und löschen; beim nächsten Export bleiben sie erhalten.
+
+**Welt laden**: den Welt-Export des Panels (Export → Welt für den Datapack-Generator). Er enthält die Welt blockgenau, alle Loot-Stellen und alle Mobs und wird in die Projektdatei eingebettet – wer die Datei bekommt, hat alles.`
 };
 
-/* ---------- Anleitung: Überblick vorne, Datapack-Schritte hinten ---------- */
+/* ---------- Anleitung: Überblick und die vier Bereiche vorne, die Bibliothek hinten ---------- */
 function guideBox(no, title, text) {
     return h('div', { class: 'g-step' }, h('span', { class: 'step-no' }, no), h('div', null, h('b', null, title), h('div', { class: 'muted' }, text)));
 }
-GUIDE_STEPS.unshift({ key: 'start', title: tr('Überblick: die Bereiche'), icon: 'command_block', body: () => [
+GUIDE_STEPS.unshift({ key: 'start', title: tr('Überblick'), icon: 'command_block', body: () => [
     h('p', null, tr('Mit diesem Generator baust du ein '), h('b', null, tr('Datapack für PvP-Runden')), tr(': Truhen-Loot zum Rundenstart, Mobs in Gebieten, Angriffswellen, Weltgrenze, Startplattformen und mehr. Heraus kommt eine ZIP-Datei, die auf jedem Server läuft – ohne Mods oder Plugins.')),
     h('div', { class: 'g-steps' },
-        guideBox('1', tr('Loot-Tables'), tr('Beute für Truhen, Regale, Töpfe … – einzeln bauen, testen und als JSON herunterladen.')),
-        guideBox('2', tr('Mobs'), tr('Eigene Mobs als Vorlagen, mit Varianten (stark, Boss). Auch als /summon, Spawn-Ei oder Spawner.')),
-        guideBox('3', tr('Bausteine'), tr('Was zu einem Zeitpunkt passiert: Startplattformen, Countdown, Weltgrenze, Nachrichten, Effekte.')),
-        guideBox('4', tr('Ereignisse'), tr('Mob-Spawns, Angriffswellen und Raids: Burg-Verteidigung, Dorf-Raid, Hinterhalt – mit eigenen und normalen Mobs.')),
-        guideBox('5', tr('Karte'), tr('Die Welt von oben: Gebiete zeichnen, Loot-Stellen zuordnen, Plattformen setzen und die Runde planen.')),
-        guideBox('6', tr('Zusammenbau'), tr('Hier wird die Runde daraus: welche Truhe was bekommt, wo Mobs erscheinen, was wann passiert – und der Download des Datapacks.'))),
-    h('p', null, tr('Die ersten drei Bereiche sind Bibliotheken: Dort baust du Einzelteile, ohne an die Welt zu denken. Erst der Zusammenbau verbindet sie mit Orten in deiner Welt und einem zeitlichen Ablauf.')),
+        guideBox('1', tr('Karte'), tr('Wo ist was? Welt laden, Orte einzeichnen, Truhen und Mobs auswählen und ihnen Tags geben.')),
+        guideBox('2', tr('Tags'), tr('Was passiert damit? Je Tag: welcher Loot, was mit den Mobs geschieht, was beim Betreten passiert.')),
+        guideBox('3', tr('Bibliothek'), tr('Die Einzelteile, die Tags und Runde benutzen: Loot-Tables, Mobs, Wellen, Bausteine und Kits.')),
+        guideBox('4', tr('Runde'), tr('Wie läuft es ab? Lobby, Start, Schutzzeit, Weltgrenze, Ende, Spielregeln und eigene Regeln.')),
+        guideBox('5', tr('Geschichte'), tr('Hintergrund und Entwürfe, die dazu passen') + '.')),
+    h('p', null, tr('Ein typischer Weg: Welt laden, die Burg einzeichnen, ihr den Tag „Burgbeute“ geben und auf der Tag-Seite eine Loot-Table wählen. Oben rechts exportierst du das Datapack.')),
+    h('p', { class: 'muted' }, tr('Rechtsklick zeigt auf der Karte und in den Listen, was gerade geht. Die Suche oben (Strg/⌘ + K) findet Tags, Orte, Loot-Tables, Mobs und Einstellungen.')),
     h('p', { class: 'muted' }, tr('Einzelne Loot-Tables und Mobs kannst du weiterhin auch ohne Datapack benutzen – für jede Version ab 1.21. Der Datapack-Teil geht ab 1.21.5.'))
-] });
+] },
+    { key: 'map', title: tr('Karte'), icon: 'map', body: () => [
+        renderHelp(HELP_DP.karte),
+        h('p', { class: 'muted' }, tr('Alle Tasten zeigt das „?“ über der Karte. Strg/⌘ + Z macht jeden Schritt rückgängig, auch in den anderen Bereichen.'))
+    ].flat() },
+    { key: 'orte', title: tr('Orte und Höhe'), icon: 'filled_map', body: () => [renderHelp(HELP_DP.orte), renderHelp(HELP_DP.hoehe)].flat() },
+    { key: 'filter', title: tr('Filter'), icon: 'hopper', body: () => [renderHelp(HELP_DP.filter)].flat() },
+    { key: 'tags', title: tr('Tags'), icon: 'name_tag', body: () => [renderHelp(HELP_DP.tags)].flat() },
+    { key: 'spawn', title: tr('Mob-Spawning und Biome'), icon: 'spawner', body: () => [renderHelp(HELP_DP.spawn)].flat() },
+    { key: 'assembly', title: tr('Runde'), icon: 'clock', body: () => [
+        h('p', null, tr('Der Bereich Runde hat vier Seiten:')),
+        h('div', { class: 'g-steps' },
+            guideBox('1', tr('Ablauf'), tr('Vom Warten in der Lobby bis zum Ende als Zeitstrahl. Klick auf einen Abschnitt, um ihn einzustellen.')),
+            guideBox('2', tr('Spielmodus und Spielregeln'), tr('Was immer gilt: Teams, Hunger, Schwierigkeit, Anzeige, verbotene Items.')),
+            guideBox('3', tr('Regeln'), tr('Wo · Wenn · Dann: was beim Start, nach X Minuten, beim Betreten eines Raums oder bei einem Ereignis passiert.')),
+            guideBox('4', tr('Aus Tags'), tr('Was deine Tags zur Runde beitragen – zum Nachsehen.'))),
+        h('p', null, tr('Oben rechts prüft „Datapack exportieren“ alles – rote Einträge müssen weg, bevor das Datapack heruntergeladen werden kann. Dort stehen auch Name, Namespace und die Sprache der Ansagen.'))
+    ] },
+    { key: 'story', title: tr('Geschichte'), icon: 'writable_book', body: () => [renderHelp(HELP_DP.geschichte)].flat() },
+    { key: 'mcp', title: tr('Mit Sprachmodell bedienen'), icon: 'writable_book', body: () => [renderHelp(HELP_DP.mcp)].flat() },
+    { key: 'server', title: tr('Auf den Server bringen'), icon: 'chest_minecart', body: () => [
+        h('ol', null,
+            h('li', null, tr('Oben rechts auf '), h('b', null, tr('Datapack exportieren')), tr(' klicken, dann die ZIP herunterladen')),
+            h('li', null, tr('Die ZIP-Datei unentpackt in '), h('code', null, 'world/datapacks/'), tr(' deines Servers legen – oder im Minecraft Server Panel unter Datapacks → Hochladen')),
+            h('li', null, h('code', null, '/reload'), tr(' ausführen und mit '), h('code', null, '/datapack list'), tr(' prüfen')),
+            h('li', null, tr('Runde starten: '), h('code', null, `/function ${dpNamespace()}:start`), tr(' – stoppen: '), h('code', null, `/function ${dpNamespace()}:stop`))),
+        h('p', null, tr('Weitere Funktionen: '), h('code', null, `${dpNamespace()}:loot/befuellen`), ', ', h('code', null, `${dpNamespace()}:loot/leeren`), ', ',
+            h('code', null, `${dpNamespace()}:gebiete/<id>/ausloesen`), tr(' – ohne Panel per Befehl oder Befehlsblock.')),
+        h('p', null, tr('Im Server-Panel erscheinen die wichtigsten davon als Knöpfe: Die ZIP enthält dafür eine Datei '), h('code', null, 'panel.json'),
+            tr(' (Runde starten und stoppen, Loot befüllen und leeren, jeden Loot-Tag nachfüllen, jede Welle auslösen). Minecraft selbst ignoriert sie.')),
+        h('p', null, tr('Zum Ausprobieren: Im Export-Fenster „Test-Hilfen einbauen“ anhaken. Dann zeigt der Chat, welche Regel wann auslöst, und jede Regel lässt sich per Klick auslösen.')),
+        h('p', { class: 'muted' }, tr('Ein Neustart des Servers mitten in der Runde ist kein Problem: Die Runde läuft danach weiter oder lässt sich sauber stoppen.'))
+    ] }
+);
 GUIDE_STEPS.push(
-    { key: 'mobs', title: tr('Mobs fürs Datapack'), icon: 'skeleton_skull', body: () => [
+    { key: 'mobs', title: tr('Bibliothek: Mobs'), icon: 'skeleton_skull', body: () => [
         h('p', null, tr('Jeder Mob, den du baust, ist eine '), h('b', null, tr('Vorlage')), tr(' in der Liste „Meine Mobs“. Im Datapack wird daraus eine Funktion, z. B. '), h('code', null, 'pvp_event:mobs/burgwache'), tr(', die Spawn-Gebiete und Wellen aufrufen.')),
         h('ul', null,
             h('li', null, h('b', null, tr('Event-Markierung: ')), tr('Jeder beschworene Mob bekommt Tags, damit das Datapack ihn zählen und am Ende aufräumen kann.')),
@@ -353,54 +502,23 @@ GUIDE_STEPS.push(
             h('li', null, h('b', null, tr('Varianten: ')), tr('„Stark“ oder „Boss“ mit mehr Leben, mehr Schaden, anderer Ausrüstung, Größe und eigenen Drops – ohne den Mob zu kopieren.'))),
         h('p', { class: 'muted' }, tr('Die Einstellungen dazu findest du ganz unten im Mob unter „Im Datapack (Event-Mob)“.'))
     ] },
-    { key: 'blocks', title: tr('Bausteine'), icon: 'repeater', body: () => [
-        h('p', null, tr('Bausteine sind alles, was eine Runde braucht und weder Loot noch Mob ist. Leg links einen an, stell ihn in der Mitte ein – rechts siehst du, was im Datapack daraus wird.')),
-        h('ul', null, BLOCK_TYPES.map(t => h('li', null, h('b', null, t.label + ': '), t.desc))),
-        h('p', null, tr('Ein Baustein wirkt erst, wenn er im Zusammenbau im '), h('b', null, tr('Ablauf')), tr(' steht – zum Beispiel beim Rundenstart oder nach dem Countdown.'))
-    ] },
-    { key: 'events', title: tr('Ereignisse'), icon: 'spawner', body: () => [
-        h('p', null, tr('Ein Ereignis ist ein Ort, an dem Mobs erscheinen – eine Burg, die sich verteidigt, ein Dorf, das überfallen wird, ein Hinterhalt in der Mine.')),
+    { key: 'events', title: tr('Bibliothek: Wellen'), icon: 'spawner', body: () => [
+        h('p', null, tr('Wellen sind Gruppen von Mobs, die nacheinander erscheinen – eine Burg, die sich verteidigt, ein Dorf, das überfallen wird, ein Hinterhalt in der Mine.')),
         h('ul', null,
-            h('li', null, h('b', null, tr('Vorlagen: ')), tr('Burg-Verteidigung, Dorf-Raid, Hinterhalt und Arena als Startpunkt; den Auslöser wählst du frei')),
+            h('li', null, h('b', null, tr('Vorlagen: ')), tr('Burg-Verteidigung, Dorf-Raid, Hinterhalt und Arena als Startpunkt; wann es losgeht, wählst du frei')),
             h('li', null, h('b', null, tr('Wellen: ')), tr('eigene Mobs und normale Minecraft-Mobs mischen, Zeitleiste zum Verschieben, Generator für immer schwerere Wellen')),
-            h('li', null, h('b', null, tr('Auslöser: ')), tr('betreten, Nähe, Zeitpunkt, nach einer anderen Welle, Takt, Glocke läuten oder per Knopf')),
+            h('li', null, h('b', null, tr('Start: ')), tr('über Regeln (betreten, Zeitpunkt, nach einer anderen Welle, Glocke, Knopf …) oder dauernd im Takt')),
             h('li', null, h('b', null, tr('Raid-Anzeige: ')), tr('Bossbar mit Welle und verbleibenden Mobs'))),
-        h('p', { class: 'muted' }, tr('Wo das Gebiet liegt, zeichnest du am einfachsten auf der Karte. Rechts prüft der Generator jedes Ereignis einzeln.'))
+        h('p', { class: 'muted' }, tr('Entweder zeichnest du dafür ein Spawn-Gebiet auf der Karte, oder ein Tag löst die Wellen an jedem Ort aus, an dem er klebt.'))
     ] },
-    { key: 'map', title: tr('Karte'), icon: 'map', body: () => [
-        h('p', null, tr('Die Karte zeigt deine Welt von oben – mit einem eingepassten Bild oder als Koordinatengitter. Darauf planst du die Runde mit Werkzeugen wie in einem Zeichenprogramm:')),
-        h('ul', null,
-            h('li', null, h('b', null, tr('Auswählen: ')), tr('klicken, Rechteck oder Lasso aufziehen, Gewähltes verschieben; rechts bearbeiten')),
-            h('li', null, h('b', null, tr('Zeichnen: ')), tr('Rechteck und Kreis als Spawn-Gebiet oder Planungszone, Wege und Notizen')),
-            h('li', null, h('b', null, tr('Punkte: ')), tr('Loot-Stellen, Spawnpunkte und Startplattformen direkt setzen')),
-            h('li', null, h('b', null, tr('Loot-Stellen: ')), tr('mehrere wählen und einer Kategorie zuordnen oder ausblenden'))),
-        h('p', { class: 'muted' }, tr('Links schaltest du Ebenen ein und aus, wählst die Dimension und lädst ein Kartenbild. Strg/⌘ + Z macht jeden Schritt rückgängig.'))
-    ] },
-    { key: 'assembly', title: tr('Zusammenbau'), icon: 'crafting_table', body: () => [
-        h('p', null, tr('Im Zusammenbau entsteht die Runde. Er hat drei Teile:')),
-        h('div', { class: 'g-steps' },
-            guideBox('1', tr('Spiel-Einstellungen'), tr('Was für die ganze Runde gilt: Teams, Kit, Spielregeln, Leben und Sieg, Schutzzeit, Zeitlimit, Anzeige, Belohnungen, Ortung, verbotene Items.')),
-            guideBox('2', tr('Loot-Stellen'), tr('CSV aus dem Server-Panel oder tools/lootscan.py importieren, Kategorien (Burg, Mine …) mit Loot-Tables anlegen und zuordnen.')),
-            guideBox('3', tr('Ablauf der Runde'), tr('Bausteine und Aktionen auf eine Zeitleiste ziehen: was beim Start, nach X Minuten oder bei einem Ereignis passiert.'))),
-        h('p', null, tr('Links stellst du Name, Namespace und die Sprache der Ansagen ein. Rechts prüft der Generator alles – rote Einträge müssen weg, bevor das Datapack heruntergeladen werden kann.'))
-    ] },
-    { key: 'server', title: tr('Auf den Server bringen'), icon: 'chest_minecart', body: () => [
-        h('ol', null,
-            h('li', null, tr('Im Zusammenbau '), h('b', null, tr('Datapack herunterladen (.zip)'))),
-            h('li', null, tr('Die ZIP-Datei unentpackt in '), h('code', null, 'world/datapacks/'), tr(' deines Servers legen – oder im Minecraft Server Panel unter Datapacks → Hochladen')),
-            h('li', null, h('code', null, '/reload'), tr(' ausführen und mit '), h('code', null, '/datapack list'), tr(' prüfen')),
-            h('li', null, tr('Runde starten: '), h('code', null, `/function ${dpNamespace()}:start`), tr(' – stoppen: '), h('code', null, `/function ${dpNamespace()}:stop`))),
-        h('p', null, tr('Weitere Funktionen: '), h('code', null, `${dpNamespace()}:loot/befuellen`), ', ', h('code', null, `${dpNamespace()}:loot/leeren`), ', ',
-            h('code', null, `${dpNamespace()}:gebiete/<id>/ausloesen`), tr(' – ohne Panel per Befehl oder Befehlsblock.')),
-        h('p', null, tr('Im Server-Panel erscheinen die wichtigsten davon als Knöpfe: Die ZIP enthält dafür eine Datei '), h('code', null, 'panel.json'),
-            tr(' (Runde starten und stoppen, Loot befüllen und leeren, jede Kategorie nachfüllen, jede Welle auslösen). Minecraft selbst ignoriert sie.')),
-        h('p', { class: 'muted' }, tr('Ein Neustart des Servers mitten in der Runde ist kein Problem: Die Runde läuft danach weiter oder lässt sich sauber stoppen.'))
+    { key: 'blocks', title: tr('Bibliothek: Bausteine'), icon: 'repeater', body: () => [
+        h('p', null, tr('Bausteine sind alles, was eine Runde braucht und weder Loot noch Mob ist. Leg links einen an, stell ihn in der Mitte ein. „Ausgabe zeigen“ zeigt, was im Datapack daraus wird.')),
+        h('ul', null, BLOCK_TYPES.map(t => h('li', null, h('b', null, t.label + ': '), t.desc))),
+        h('p', null, tr('Ein Baustein wirkt erst, wenn ihn eine '), h('b', null, tr('Regel')), tr(' ausführt – zum Beispiel beim Rundenstart oder nach dem Countdown.'))
     ] }
 );
 // Mit welchem Schritt die Anleitung im jeweiligen Bereich beginnt
 function guideStartFor(view) {
-    const key = { loot: null, mob: 'mobs', blocks: 'blocks', events: 'events', map: 'map', assembly: 'assembly' }[view];
-    if (view === 'mob') return Math.max(0, GUIDE_STEPS.findIndex(s => s.title === tr('Mob-Generator')));
-    if (!key) return 0;
-    return Math.max(0, GUIDE_STEPS.findIndex(s => s.key === key));
+    const key = { loot: 'loot', mob: 'mob', blocks: 'blocks', events: 'events', map: 'map', tags: 'tags', assembly: 'assembly', story: 'story' }[view];
+    return key ? Math.max(0, GUIDE_STEPS.findIndex(s => s.key === key)) : 0;
 }

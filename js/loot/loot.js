@@ -415,6 +415,7 @@ function newEntry(kind = 'item', name = '') {
         lore: [],
         damage: { on: false, min: 50, max: 100 },
         potion: '',
+        title: '', author: '', pages: [],     // Text für Bücher
         unbreakable: false,
         glint: '',
         rarity: '',
@@ -510,7 +511,10 @@ function loadState() {
     try { recent = JSON.parse(localStorage.getItem('lootbuilder.recent') || '[]'); } catch { recent = []; }
 }
 
-const saveState = debounce(() => {
+// Nach jeder Änderung: Tags neu auswerten, dann (verzögert) speichern und den Schritt für „Rückgängig“ merken
+function saveState() { tagsNeu(); saveStateBald(); kopfBald(); }
+const saveStateBald = debounce(() => {
+    verlaufPunkt(true);
     let ok = true;
     try { localStorage.setItem('lootbuilder.state', JSON.stringify(state)); } catch { ok = false; }
     speicherStatus(ok);
@@ -913,7 +917,7 @@ function renderSettings() {
 
         h('div', { class: 'field' },
             h('label', null, tr('Namespace'), infoBtn(HELP.namespace, tr('Namespace'))),
-            h('label', { class: 'check', title: tr('Den Namespace aus den Datapack-Einstellungen verwenden (Bereich Zusammenbau)') },
+            h('label', { class: 'check', title: tr('Den Namespace aus den Datapack-Einstellungen verwenden (im Export-Fenster)') },
                 h('input', { type: 'checkbox', checked: !ownNs, onchange: e => {
                     t.namespace = e.target.checked ? '' : dpNamespace();
                     renderSettings();
@@ -926,7 +930,7 @@ function renderSettings() {
                 ch: () => { changed(); updatePathBox(); renderLibrary(); }
             }) : null,
             h('div', { class: validNs ? 'hint explain-inline' : 'hint' }, validNs
-                ? (ownNs ? tr('Eigener Namespace nur für diese Loot-Table, nur a–z, 0–9, _ . -') : tr('Ändern kannst du ihn im Bereich Zusammenbau unter Datapack-Einstellungen.'))
+                ? (ownNs ? tr('Eigener Namespace nur für diese Loot-Table, nur a–z, 0–9, _ . -') : tr('Ändern kannst du ihn im Export-Fenster oder im Menü oben links.'))
                 : h('span', { style: 'color:var(--danger)' }, tr('Nur Kleinbuchstaben, Zahlen und _ . - erlaubt')))),
         field(tr('Pfad / Dateiname'), textInput(t, 'path', {
             placeholder: typeDef.folder ? typeDef.folder + '/' + tr('meine_tabelle') : tr('meine_tabelle'),
@@ -1034,7 +1038,8 @@ function libraryPanel() {
                 } }, '⧉'),
                 h('button', { class: 'icon-btn', title: tr('Löschen'), onclick: ev => { ev.stopPropagation(); removeTable(t.id); } }, '🗑'));
         })),
-        h('button', { class: 'btn btn-small lib-add', onclick: () => $('#btn-new').click() }, tr('+ Neue Loot-Table')));
+        h('button', { class: 'btn btn-small lib-add', onclick: () => $('#btn-new').click() }, tr('+ Neue Loot-Table')),
+        h('button', { class: 'btn btn-small lib-add', title: tr('Beschreiben, was darin sein soll – ein Sprachmodell macht einen Vorschlag'), onclick: () => openLootVorschlag() }, tr('Vorschlagen lassen …')));
 }
 function renderLibrary() {
     const el = $('#library');
@@ -1090,10 +1095,10 @@ function usageBlock(id) {
         cmds.push([tr('Braustand füllen (jedes Item in seinen Platz)'), `/loot insert ~ ~ ~ loot ${id}`]);
     }
     // Öfen und Lagerfeuer lassen sich nicht mit einem einzelnen /loot-Befehl richtig füllen
-    const note = { furnace: tr('Öfen füllt das Datapack (Zusammenbau → Loot-Stellen): Platz für Platz, so wie die Pools es sagen. Ein einzelner /loot-Befehl kann das nicht.'),
-        campfire: tr('Lagerfeuer füllt das Datapack (Zusammenbau → Loot-Stellen). Ein /loot-Befehl allein kann kein Lagerfeuer füllen.'),
-        lectern: tr('Lesepulte füllt das Datapack (Zusammenbau → Loot-Stellen) – ein Lesepult ist kein Behälter, /loot kann es nicht füllen.'),
-        armor_stand: tr('Rüstungsständer füllt das Datapack (Zusammenbau → Loot-Stellen): Platz für Platz, so wie die Pools es sagen.'),
+    const note = { furnace: tr('Öfen füllt das Datapack über einen Tag: Platz für Platz, so wie die Pools es sagen. Ein einzelner /loot-Befehl kann das nicht.'),
+        campfire: tr('Lagerfeuer füllt das Datapack über einen Tag. Ein /loot-Befehl allein kann kein Lagerfeuer füllen.'),
+        lectern: tr('Lesepulte füllt das Datapack über einen Tag – ein Lesepult ist kein Behälter, /loot kann es nicht füllen.'),
+        armor_stand: tr('Rüstungsständer füllt das Datapack über einen Tag: Platz für Platz, so wie die Pools es sagen.'),
         bookshelf: t.restBuecher ? tr('Das Auffüllen mit normalen Büchern macht das Datapack beim Befüllen der Loot-Stellen – der /loot-Befehl allein füllt nur, was gewürfelt wird.') : null }[t.type];
     if (t.type === 'armor_stand') {
         cmds.push([tr('Nächsten Rüstungsständer: Kopf füllen'), `/loot replace entity @e[type=armor_stand,distance=..4,sort=nearest,limit=1] armor.head 1 loot ${id}`]);
@@ -1550,6 +1555,7 @@ function openEntryEditor(pool, e) {
                         e.name = id;
                         const ni = itemInfo(id);
                         if (!POTION_ITEMS.has(id)) e.potion = '';
+                        if (!BUCH_ITEMS.has(id)) Object.assign(e, { title: '', author: '', pages: [] });
                         if (!ni?.maxDamage) e.damage.on = false;
                         ch(); drawAll();
                     }
@@ -1698,9 +1704,14 @@ function openEntryEditor(pool, e) {
             // --- Haltbarkeit & Extras
             const showDamage = e.kind === 'tag' || (info && info.maxDamage > 0);
             const showPotion = e.kind === 'item' && POTION_ITEMS.has(strip(e.name));
+            if (e.kind === 'item' && BUCH_ITEMS.has(strip(e.name))) {
+                // buchFelder arbeitet mit Items (id), ein Eintrag heißt name
+                const buch = { id: e.name, title: e.title || '', author: e.author || '', pages: e.pages?.length ? e.pages : [''] };
+                parts.push(section('buch', tr('Text im Buch'), buchSeiten(e).length ? tr`${buchSeiten(e).length} Seiten` : null,
+                    buchFelder(buch, () => { Object.assign(e, { title: buch.title, author: buch.author, pages: buch.pages }); ch(); drawSide(); })));
+            }
             const extras = h('div', null,
-                showPotion ? field(tr('Trank-Effekt'), selectInput(e, 'potion',
-                    [['', tr('– kein Effekt (Wasserflasche) –')], ...inVersion('potions', POTIONS).sort((a, b) => a[1].localeCompare(b[1], 'de'))], { ch: () => { ch(); drawSide(); } }), null, HELP.potion) : null,
+                showPotion ? field(tr('Trank-Effekt'), trankWahl(e, () => { ch(); drawSide(); }), null, HELP.potion) : null,
                 showDamage ? h('div', { class: 'field' },
                     checkInput(e.damage, 'on', tr('Beschädigt droppen'), { ch: () => { ch(); drawSide(); }, after: drawMain, help: HELP.damage }),
                     e.damage.on ? h('div', { style: 'margin-top:6px' }, rangeInput(e.damage, { min: 0, max: 100, step: 1, suffix: tr('% Resthaltbarkeit'), ch: () => { ch(); drawSide(); } }),
@@ -2215,6 +2226,13 @@ function importLootTable(json) {
                 if ('minecraft:unbreakable' in c) { e.unbreakable = true; known++; }
                 if ('minecraft:enchantment_glint_override' in c) { e.glint = c['minecraft:enchantment_glint_override'] ? 'on' : 'off'; known++; }
                 if ('minecraft:rarity' in c) { e.rarity = c['minecraft:rarity']; known++; }
+                // Bücher mit einfachem Text (vor 1.21.5 steht jede Seite als JSON-Text da)
+                const seite = p => { const x = p?.raw ?? p; if (typeof x === 'string') { try { const j = JSON.parse(x); return typeof j === 'string' ? j : seite(j); } catch { return x; } } return x && typeof x === 'object' && !Array.isArray(x) && 'text' in x && !x.extra ? String(x.text) : null; };
+                const buch = c['minecraft:written_book_content'] || c['minecraft:writable_book_content'];
+                const seiten = buch && asList(buch.pages).map('minecraft:written_book_content' in c ? seite : p => String(p?.raw ?? p));
+                if (seiten && seiten.every(p => p !== null)) { Object.assign(e, { title: String(buch.title?.raw ?? buch.title ?? ''), author: String(buch.author || ''), pages: seiten }); known++; }
+                const trank = c['minecraft:potion_contents'];
+                if (trank && (typeof trank === 'string' || (trank.potion && Object.keys(trank).length === 1))) { e.potion = strip(trank.potion || trank); known++; }
                 if (known < Object.keys(c).length) skipped++;
                 break;
             }
@@ -2360,8 +2378,6 @@ function init() {
     $('#lang').replaceChildren(...LANGS.map(([k, l]) => h('option', { value: k }, l)));
     $('#lang').value = LANG;
     $('#lang').addEventListener('change', e => setLang(e.target.value));
-    $('#brand-icon').append(icon('chest', { eager: true }));
-    $('#brand-sub').textContent = tr`Datapack-Generator für PvP-Welten · Minecraft ${VERSIONS[0].id} – ${VERSIONS[VERSIONS.length - 1].id}`;
     // neueste Version oben
     $('#version').replaceChildren(...[...VERSIONS].reverse().map((v, i) => h('option', { value: v.id }, v.id + (i === 0 ? tr(' (neueste)') : ''))));
     syncVersionSelect();
@@ -2396,7 +2412,6 @@ function init() {
     });
     $('#explain-wrap').append(infoBtn(HELP.explainToggle, tr('Erklärungen')));
     applyExplain();
-    $('#btn-guide').addEventListener('click', () => openGuide(typeof guideStartFor === 'function' && typeof currentView === 'function' ? guideStartFor(currentView()) : 0));
     $('#btn-load').after(infoBtn(HELP.project, tr('Projekte')));
 
     $('#btn-add-pool').addEventListener('click', addPool);

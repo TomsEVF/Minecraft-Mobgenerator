@@ -138,11 +138,13 @@ function spotHiddenByRule(s) {
     const art = spotArt(s);
     return (r.arten || []).includes(art) || ((r.leer || []).includes(art) && spotEmptyAtScan(s));
 }
-const spotHidden = s => (s.ausgeblendet === true || s.ausgeblendet === false ? s.ausgeblendet : spotHiddenByRule(s));
+// … oder ein Tag „nur Deko“ (welt/tags.js)
+const spotHiddenVonSelbst = s => spotHiddenByRule(s) || spotDeko(s);
+const spotHidden = s => (s.ausgeblendet === true || s.ausgeblendet === false ? s.ausgeblendet : spotHiddenVonSelbst(s));
 const visibleSpots = () => (state.welt.lootStellen || []).filter(s => !spotHidden(s));
 // Einzelne Stellen aus- oder einblenden: Entspricht das der Regel, wird die Ausnahme wieder entfernt
 function setSpotHidden(s, hide) {
-    if (hide === spotHiddenByRule(s)) delete s.ausgeblendet; else s.ausgeblendet = hide;
+    if (hide === spotHiddenVonSelbst(s)) delete s.ausgeblendet; else s.ausgeblendet = hide;
 }
 
 const spotsOf = k => (state.welt.lootStellen || []).filter(s => s.kategorie === k.id && s.status !== 'weg' && !spotHidden(s));
@@ -278,14 +280,15 @@ function checkLoot(problems) {
     const kats = state.welt.kategorien || [];
     const ids = new Set();
     for (const k of kats) {
-        const L0 = tr`Kategorie „${k.name || k.id}“`;
-        if (ids.has(k.id)) problems.push(['err', tr`Zwei Kategorien haben die ID „${k.id}“.`]);
+        const L0 = tr`Tag „${k.name || k.id}“`;
+        if (ids.has(k.id)) problems.push(['err', tr`Zwei Loot-Gruppen haben die ID „${k.id}“.`]);
         ids.add(k.id);
         if (!/^[a-z0-9_]+$/.test(k.id)) problems.push(['err', `${L0}: ` + tr`Die ID „${k.id}“ darf nur a–z, 0–9 und _ enthalten.`]);
+        if (k.sammel) continue;     // mehrere Loot-Wirkungen eines Tags: geprüft werden die Teile
         const lid = lootSourceId(k.lootTable);
         if (!lid || lid === 'minecraft:empty') { problems.push(['err', `${L0}: ` + tr('Keine Loot-Table gewählt.')]); continue; }
         const spots = spotsOf(k);
-        if (!spots.length) problems.push(['warn', `${L0}: ` + tr('Ihr sind keine Loot-Stellen zugeordnet.')]);
+        if (!spots.length) problems.push(['warn', `${L0}: ` + tr('Ihm sind keine Loot-Stellen zugeordnet.')]);
         const t = k.lootTable.mode === 'library' ? tableById(k.lootTable.value) : null;
         if (t) {
             const fits = tableFits(t);
@@ -306,11 +309,11 @@ function checkLoot(problems) {
     const geraten = aktiv.filter(spotArtGuessed).length;
     if (geraten) problems.push(['warn', tr`${geraten} Loot-Stellen haben keine bekannte Gruppe (Spalte „gruppe“ der CSV) – wie sie befüllt werden, ist aus dem Block abgeleitet.`]);
     const orphan = st.filter(s => s.kategorie && !ids.has(s.kategorie)).length;
-    if (orphan) problems.push(['warn', tr`${orphan} Loot-Stellen gehören zu einer Kategorie, die es nicht mehr gibt – sie bleiben unberührt.`]);
+    if (orphan) problems.push(['warn', tr`${orphan} Loot-Stellen gehören zu einem Tag, den es nicht mehr gibt – sie bleiben unberührt.`]);
     const weg = st.filter(s => s.status === 'weg' && s.kategorie).length;
-    if (weg) problems.push(['warn', tr`${weg} Loot-Stellen mit Kategorie fehlten beim letzten Import (verschwunden?) – sie werden nicht befüllt.`]);
-    if (kats.length && !(state.ablauf || []).some(a => a.aktion === 'loot_fuellen')) {
-        problems.push(['warn', tr('Es gibt Loot-Kategorien, aber im Ablauf steht kein „Loot befüllen“ – die Truhen werden zum Rundenstart nicht gefüllt.')]);
+    if (weg) problems.push(['warn', tr`${weg} Loot-Stellen mit Loot-Tag fehlten beim letzten Import (verschwunden?) – sie werden nicht befüllt.`]);
+    if (kats.length && !(state.regeln || []).some(r => r.an && r.dann.some(d => d.art === 'loot' && d.modus !== 'leeren'))) {
+        problems.push(['warn', tr('Es gibt Tags mit Loot, aber keine Regel befüllt sie – die Truhen werden zum Rundenstart nicht gefüllt.')]);
     }
 }
 
@@ -326,20 +329,25 @@ DATAPACK_PARTS.push(rt => {
     const add = (path, what, lines) => rt.add(fnPath(path), fnHeader(what) + fnBody(lines));
     rt.add(`data/${ns}/tags/entity_type/rahmen.json`, JSON.stringify({ values: ['minecraft:item_frame', 'minecraft:glow_item_frame'] }, null, 2) + '\n');
     for (const k of kats) {
+        const P = `loot/kategorie/${k.id}`;
+        if (k.sammel) {
+            add(P, tr`Tag „${k.name}“ befüllen (alle Loot-Wirkungen)`, k.sammel.map(id => `function ${fnId('loot/kategorie/' + id)}`));
+            add(P + '/leeren', tr`Tag „${k.name}“ leeren`, k.sammel.map(id => `function ${fnId(`loot/kategorie/${id}/leeren`)}`));
+            continue;
+        }
         const spots = spotsOf(k);
         const lid = lootSourceId(k.lootTable);
-        const P = `loot/kategorie/${k.id}`;
         const c = chunkCmds(spots, k.id);
         // Helfer nur, wenn es Öfen, Lesepulte, Töpfe bzw. Lagerfeuer gibt – beschworen an der ersten solchen Stelle (Chunk ist geladen)
         const hlp = { stand: `@e[type=minecraft:armor_stand,tag=${ns}_lh,limit=1]`, kiste: `@e[type=minecraft:chest_minecart,tag=${ns}_lk,limit=1]` };
         const first = spots.find(s => ['ofen', 'lesepult', 'topf'].includes(spotArt(s)));
         const fire = spots.find(s => spotArt(s) === 'lagerfeuer');
-        add(P, tr`Kategorie „${k.name}“ befüllen (${spots.length} Stellen)`, [
+        add(P, tr`Tag „${k.name}“ befüllen (${spots.length} Stellen)`, [
             c.add,
             // ab 26.x sind Chunks erst einige Ticks nach forceload geladen
             `schedule function ${fnId(P + '/jetzt')} 40t replace`
         ]);
-        add(P + '/jetzt', tr`Kategorie „${k.name}“: Loot hineinlegen`, [
+        add(P + '/jetzt', tr`Tag „${k.name}“: Loot hineinlegen`, [
             first ? `execute in ${first.dimension} run summon minecraft:armor_stand ${first.x + 0.5} ${first.y} ${first.z + 0.5} {Tags:[${q(ns)},${q(ns + '_lh')}],Invisible:1b,Marker:1b,NoGravity:1b}` : null,
             fire ? `execute in ${fire.dimension} run summon minecraft:chest_minecart ${fire.x + 0.5} ${fire.y + 1} ${fire.z + 0.5} {Tags:[${q(ns)},${q(ns + '_lk')}],NoGravity:1b,Invulnerable:1b}` : null,
             spots.map(s => fillCmds(s, lid, k, hlp)),
@@ -348,8 +356,8 @@ DATAPACK_PARTS.push(rt => {
             fire ? [`data merge entity ${hlp.kiste} {Items:[]}`, `kill ${hlp.kiste}`] : null,
             c.remove
         ]);
-        add(P + '/leeren', tr`Kategorie „${k.name}“ leeren`, [c.add, `schedule function ${fnId(P + '/leeren_jetzt')} 40t replace`]);
-        add(P + '/leeren_jetzt', tr`Kategorie „${k.name}“: Inhalt entfernen`, [spots.map(s => clearCmds(s, k)), c.remove]);
+        add(P + '/leeren', tr`Tag „${k.name}“ leeren`, [c.add, `schedule function ${fnId(P + '/leeren_jetzt')} 40t replace`]);
+        add(P + '/leeren_jetzt', tr`Tag „${k.name}“: Inhalt entfernen`, [spots.map(s => clearCmds(s, k)), c.remove]);
         rt.hook.schedules.push(P + '/jetzt', P + '/leeren_jetzt');
         // Nachfüllen während der Runde
         const nf = k.nachfuellen;
@@ -359,13 +367,13 @@ DATAPACK_PARTS.push(rt => {
             rt.hook.los.push(`scoreboard players set ${t} 0`);
             rt.hook.takt.push(`execute if score ${t} matches 0.. run scoreboard players add ${t} ${TAKT}`,
                 `execute if score ${t} matches ${ticks}.. run function ${fnId(P + '/nachfuellen')}`);
-            add(P + '/nachfuellen', tr`Kategorie „${k.name}“ nachfüllen`, [
+            add(P + '/nachfuellen', tr`Tag „${k.name}“ nachfüllen`, [
                 `scoreboard players set ${t} ${nf.wiederholen ? 0 : -1}`,
                 `function ${fnId(P)}`,
                 tellAll(L(`Die Beute in „${k.name}“ wurde nachgefüllt!`, `The loot in “${k.name}” has been refilled!`), 'gold')
             ]);
         }
     }
-    add('loot/befuellen', tr('Alle Loot-Kategorien befüllen'), kats.map(k => `function ${fnId('loot/kategorie/' + k.id)}`));
-    add('loot/leeren', tr('Alle Loot-Kategorien leeren'), kats.map(k => `function ${fnId('loot/kategorie/' + k.id + '/leeren')}`));
+    add('loot/befuellen', tr('Alle Loot-Stellen befüllen'), kats.filter(k => !k.sammel).map(k => `function ${fnId('loot/kategorie/' + k.id)}`));
+    add('loot/leeren', tr('Alle Loot-Stellen leeren'), kats.filter(k => !k.sammel).map(k => `function ${fnId('loot/kategorie/' + k.id + '/leeren')}`));
 });

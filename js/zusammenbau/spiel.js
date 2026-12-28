@@ -1,16 +1,16 @@
 'use strict';
 
 /* =====================================================================
- * Zusammenbau: Spiel-Einstellungen (Oberfläche)
+ * Runde: Spiel-Einstellungen (Oberfläche)
  *
- * Ein Abschnitt mit einem Kasten je Thema. Spielmodus, Runde, Kit, Regeln und Sieg nutzen die Editoren aus
+ * Ein Kasten je Thema; die Runde (oberflaeche/runde.js) verteilt sie auf ihre Abschnitte. Spielmodus, Runde, Kit, Regeln und Sieg nutzen die Editoren aus
  * bausteine/bausteine.js (über blockCh); Datenmodell und Datapack-Funktionen stehen in datapack/spiel.js.
  * ===================================================================== */
-const spielOpen = new Set(['modus']);
+const spielOpen = new Set(['modus', 'lobby']);
 const spielRedraw = () => { saveState(); renderAsmMain(); renderAsmOutput(); };
 
 function spielBox(key, title, status, help, content) {
-    const d = h('details', { class: 'box spiel-box', open: spielOpen.has(key) || undefined },
+    const d = h('details', { class: 'box spiel-box', 'data-key': key, open: spielOpen.has(key) || undefined },
         h('summary', null, h('b', null, title), help ? infoBtn(help, title) : null,
             status ? h('span', { class: 'badge' + (status.an ? ' green' : '') }, status.text) : null),
         h('div', { class: 'spiel-body' }, content));
@@ -45,7 +45,8 @@ function lobbyPunktRow(lb, ch, redraw) {
         h('button', { class: 'btn btn-small btn-ghost', onclick: () => { Object.assign(mapUI, { tool: 'punkt', punktAls: 'lobby', dim: p.dim }); showView('map'); } }, tr('Auf der Karte …')));
 }
 
-function renderSpielSection() {
+// Kästen zu den Schlüsseln, in dieser Reihenfolge
+function spielKaesten(keys) {
     const sp = state.spiel;
     if (!sp) return null;
     const redraw = spielRedraw;
@@ -53,10 +54,8 @@ function renderSpielSection() {
     const prev = blockCh;
     blockCh = asmChanged;
     try {
-        const M = sp.modus, S = sp.sieg, Z = sp.zeitlimit, A = sp.anzeige, K = sp.kills, O = sp.ortung, G = sp.regeln;
-        const body = h('div', null,
-            explain(tr('Was hier steht, gilt für die ganze Runde und ist ab dem Start aktiv – ohne Eintrag im Ablauf. Bausteine im Ablauf sind für Dinge zu bestimmten Zeitpunkten (Countdown, Nachrichten, Weltgrenze schrumpfen …).')),
-
+        const M = sp.modus, S = sp.sieg, Z = sp.zeitlimit, A = sp.anzeige, K = sp.kills, O = sp.ortung, G = sp.regeln, ST = sp.start;
+        const alle = [
             spielBox('modus', tr('Spielmodus & Teams'), { an: true, text: M.modus === 'teams' ? tr`${M.teams.length} Teams` : tr('Jeder gegen jeden') }, HELP_DP.b_modus, [
                 BLOCK_EDITORS.modus(M, redraw),
                 M.modus === 'teams' ? h('div', null,
@@ -80,7 +79,8 @@ function renderSpielSection() {
                         h('button', { class: 'icon-btn', title: tr('Entfernen'), onclick: () => { sp.kits.splice(i, 1); redraw(); } }, '🗑')),
                     h('div', { class: 'row', style: 'flex-wrap:wrap;gap:14px;align-items:flex-end' },
                         field(tr('Name'), bilingual(k.titel, { ch, de: tr('z. B. Krieger'), en: 'e.g. Warrior' })),
-                        sp.lobby.an ? h('div', { class: 'field' }, checkInput(k, 'waehlbar', tr('in der Lobby wählbar'), { ch, after: redraw })) : null),
+                        sp.lobby.an ? h('div', { class: 'field' }, checkInput(k, 'waehlbar', tr('in der Lobby wählbar'), { ch, after: redraw })) : null,
+                        sp.lobby.an && k.waehlbar && sp.lobby.kitFenster ? field(tr('Beschreibung im Auswahlfenster'), bilingual(k.info, { ch, de: tr('z. B. Stark im Nahkampf'), en: 'e.g. Strong in close combat' })) : null),
                     BLOCK_EDITORS.kit(k, redraw))),
                 h('button', { class: 'btn btn-small', onclick: () => { sp.kits.push(newSpielKit()); spielOpen.add('kit'); redraw(); } }, tr('+ Kit')),
                 sp.lobby.an && sp.kits.some(k => k.waehlbar) ? h('div', { class: 'hint' }, tr('Von den wählbaren Kits bekommt jeder Spieler nur das, das er in der Lobby gewählt hat (ohne Wahl das erste). Kits ohne den Haken bekommen alle.')) : null
@@ -108,7 +108,7 @@ function renderSpielSection() {
                         S.offline === 'frei'
                             ? tr('Wer offline geht, zählt weiter als im Spiel – die Runde wartet, bis er zurückkommt oder sie anders endet (Zeitlimit, „Runde stoppen“).')
                             : tr('Bis dahin zählt er noch mit und kann zurückkommen. Kommt er später, schaut er zu.'), HELP_DP.offline)
-                ] : h('div', { class: 'hint' }, tr('Ohne Siegbedingung endet die Runde über das Zeitlimit, „Runde beenden“ im Ablauf oder „Runde stoppen“.'))
+                ] : h('div', { class: 'hint' }, tr('Ohne Siegbedingung endet die Runde über das Zeitlimit, eine Regel „Runde beenden“ oder „Runde stoppen“.'))
             ]),
 
             spielBox('schutzzeit', tr('Schutzzeit'), an(sp.schutzzeit.an, sp.schutzzeit.an ? tr`${sp.schutzzeit.sekunden} s` : null), HELP_DP.schutzzeit, [
@@ -137,11 +137,12 @@ function renderSpielSection() {
                 ] : null
             ]),
 
-            spielBox('anzeige', tr('Anzeige'), an(!!(A.seitenleiste || A.liste)), HELP_DP.anzeigeSpiel, [
+            spielBox('anzeige', tr('Anzeige'), an(!!(A.seitenleiste || A.liste || state.welt.ortsname.an)), HELP_DP.anzeigeSpiel, [
                 h('div', { class: 'row', style: 'flex-wrap:wrap;gap:14px' },
                     field(tr('Seitenleiste (rechts)'), selectInput(A, 'seitenleiste', ANZEIGE_WERTE, { ch, style: 'width:auto' })),
                     field(tr('Spielerliste (Tab)'), selectInput(A, 'liste', ANZEIGE_WERTE.filter(([k]) => k !== 'uebrig'), { ch, style: 'width:auto' }))),
-                h('div', { class: 'hint' }, tr('Die Restzeit-Bossbar stellst du beim Zeitlimit ein, die Raid-Bossbar bei jedem Ereignis.'))
+                h('div', { class: 'hint' }, tr('Die Restzeit-Bossbar stellst du beim Zeitlimit ein, die Raid-Bossbar bei jedem Ereignis.')),
+                ortsnameEditor(ch, redraw)
             ]),
 
             spielBox('kills', tr('Belohnung für Kills'), an(K.an), HELP_DP.killBelohnung, [
@@ -178,10 +179,42 @@ function renderSpielSection() {
                     h('div', { class: 'row', style: 'flex-wrap:wrap;gap:14px' },
                         field(tr('Start ab'), h('div', { class: 'range-input' }, numInput(sp.lobby, 'min', { min: 1, step: 1, width: 70, ch }), h('span', null, tr('Spielern, wenn alle bereit sind')))),
                         field(tr('Countdown'), h('div', { class: 'range-input' }, numInput(sp.lobby, 'countdown', { min: 1, step: 1, width: 70, ch }), h('span', null, tr('Sekunden'))))),
+                    sp.kits.some(k => k.waehlbar) ? h('div', { class: 'field' }, checkInput(sp.lobby, 'kitFenster', tr('Kitwahl als Fenster mit Bildern und Beschreibung'), { ch, after: redraw, help: HELP_DP.kitFenster }),
+                        sp.lobby.kitFenster && !vAtLeast('1.21.6') ? h('div', { class: 'hint' }, tr`Fenster gibt es ab Minecraft 1.21.6 – in ${versionLabel()} steht die Auswahl im Chat.`) : null) : null,
                     h('div', { class: 'hint' }, sp.kits.some(k => k.waehlbar)
                         ? tr`Im Chat klicken die Spieler auf „Bereit“ und wählen ein Kit (${sp.kits.filter(k => k.waehlbar).length} wählbar).`
                         : tr('Im Chat klicken die Spieler auf „Bereit“. Kits zum Auswählen markierst du oben unter „Startausrüstung“.'))
                 ] : h('div', { class: 'hint' }, tr('Ohne Lobby startet die Runde über den Panel-Knopf oder /function … :start.'))
+            ]),
+
+            spielBox('start', tr('Startpaket'), an(ST.an, ST.an ? (ST.gleiter ? tr('mit Gleiter') : tr('ohne Gleiter')) : null), HELP_DP.start, [
+                checkInput(ST, 'an', tr('Plattformen, Countdown, Gleiter, Landung, dann PvP'), { ch, after: redraw }),
+                ST.an ? [
+                    field(tr('Startplattformen'), h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap' },
+                        selectInput(ST, 'plattformen', [['', tr('– wählen –')], ...state.bausteine.filter(b => b.typ === 'plattformen').map(b => [b.id, `${b.name} (${b.punkte.length})`])], { ch, after: redraw, style: 'width:auto' }),
+                        h('button', { class: 'btn btn-small', onclick: () => {
+                            const b = newBlock('plattformen');
+                            b.id = uniqueId(state.bausteine, b.name);
+                            state.bausteine.push(b);
+                            ST.plattformen = b.id;
+                            Object.assign(mapUI, { tool: 'punkt', punktAls: 'plattform', punktZiel: b.id });
+                            saveState();
+                            showView('map');
+                        } }, tr('Neue auf der Karte setzen …'))),
+                        tr('Die Plattformen stehen schon in der Welt. Auf der Karte setzt du je Plattform einen Punkt (mit dem Weltmodell rastet er auf die Plattform ein).')),
+                    h('div', { class: 'row', style: 'flex-wrap:wrap;gap:14px' },
+                        field(tr('Countdown'), h('div', { class: 'range-input' }, numInput(ST, 'countdown', { min: 1, step: 1, width: 70, ch }), h('span', null, tr('Sekunden')))),
+                        field(tr('Landeschutz'), h('div', { class: 'range-input' }, numInput(ST, 'landeschutz', { min: 0, step: 1, width: 70, ch }), h('span', null, tr('Sekunden')))),
+                        field(tr('PvP an'), h('div', { class: 'range-input' }, numInput(ST, 'pvpNach', { min: 0, step: 5, width: 70, ch }), h('span', null, tr('Sekunden, nachdem alle gelandet sind')))),
+                        field(tr('Höchstens warten'), h('div', { class: 'range-input' }, numInput(ST, 'warten', { min: 5, step: 10, width: 70, ch }), h('span', null, tr('Sekunden auf Nachzügler'))),
+                            tr('Wer dann noch fliegt, darf weiterfliegen – PvP wartet aber nicht länger.'))),
+                    h('div', { class: 'row', style: 'flex-wrap:wrap;gap:14px' },
+                        checkInput(ST, 'gleiter', tr('Gleiter (unsichtbare Elytra, einmal)'), { ch, after: redraw }),
+                        checkInput(ST, 'fallschirm', tr('Fallschirm, wer nicht gleitet'), { ch }),
+                        checkInput(ST, 'festhalten', tr('Beim Countdown festhalten'), { ch }),
+                        checkInput(ST, 'kitNachLandung', tr('Kit erst nach der Landung'), { ch }),
+                        checkInput(ST, 'abenteuer', tr('Abenteuermodus'), { ch }))
+                ] : h('div', { class: 'hint' }, tr('Zum Rundenstart auf die Plattformen, Countdown, einmal gleiten, landen, Kit – und PvP erst, wenn alle unten sind.'))
             ]),
 
             spielBox('verboten', tr('Verbotene Items'), an(sp.verboten.items.length > 0, sp.verboten.items.length ? tr`${sp.verboten.items.length} Items` : tr('keine')), HELP_DP.verboten, [
@@ -196,12 +229,10 @@ function renderSpielSection() {
                         .filter(([id]) => !sp.verboten.items.includes(id))
                         .map(([id, l]) => h('button', { class: 'btn btn-small btn-ghost', onclick: () => { sp.verboten.items.push(id); redraw(); } }, '+ ' + l))),
                 h('div', { class: 'hint' }, tr('Werden Spielern während der Runde abgenommen und liegen gelassene gelöscht.'))
-            ]));
-        const on = [M.modus === 'teams', sp.runde.modus === 'serie', sp.kits.length, G.an, S.an, sp.schutzzeit.an, Z.an, A.seitenleiste || A.liste, K.an, O.art, sp.verboten.items.length, sp.lobby.an].filter(Boolean).length;
-        return asmSection('spiel', tr('Spiel-Einstellungen'), tr`${on} von 12 aktiv`, body, HELP_DP.spiel);
+            ])
+        ];
+        return keys.map(k => alle.find(d => d.dataset.key === k)).filter(Boolean);
     } finally {
         blockCh = prev;
     }
 }
-
-ASSEMBLY_SECTIONS.push({ key: 'spiel', order: 0.5, render: renderSpielSection });

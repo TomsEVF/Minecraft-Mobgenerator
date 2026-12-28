@@ -7,8 +7,8 @@ Ablauf je Version:
   1. Server (offizielle server.jar von Mojang) in einem Cache-Ordner einrichten: flache Welt, RCON an
   2. Datapack nach world/datapacks/ kopieren, Server starten
   3. Prüfen: Datapack aktiv, keine Ladefehler im Log, alle Loot-Tables würfelbar
-  4. Mit Projektdatei: Loot-Stellen als Blöcke setzen, Runde starten, Loot auslesen, Wellen auslösen,
-     Mobs zählen, Runde stoppen und prüfen, dass nichts übrig bleibt (sobald das Datapack diese Teile hat)
+  4. Mit Projektdatei: Loot-Stellen als Blöcke setzen, Runde starten, Loot auslesen, Regeln auslösen (Start, Zeit,
+     Knopf, Schalter, Mobs am Ort), Wellen starten, Mobs zählen, Runde stoppen und prüfen, dass nichts übrig bleibt
 
 Braucht nur Python 3, curl und Java (21 für 1.21.x, 25 für 26.x – Pfade per --java21 / --java25 oder
 Umgebungsvariablen JAVA21 / JAVA25). Server-JARs werden im System-Temp-Ordner zwischengespeichert.
@@ -100,7 +100,9 @@ class Server:
             'level-type': 'minecraft\\:flat', 'online-mode': 'false', 'spawn-protection': '0', 'enable-rcon': 'true',
             'rcon.port': str(self.rcon_port), 'rcon.password': 'test', 'server-port': str(self.port),
             'max-players': '4', 'view-distance': '4', 'simulation-distance': '4', 'generate-structures': 'false',
-            'spawn-monsters': 'false', 'sync-chunk-writes': 'false', 'broadcast-rcon-to-ops': 'false'
+            'spawn-monsters': 'false', 'sync-chunk-writes': 'false', 'broadcast-rcon-to-ops': 'false',
+            # ohne Spieler würde der Server ab 1.21.2 nach 60 s anhalten (keine Ticks, keine Schedules)
+            'pause-when-empty-seconds': '0'
         }
         with open(os.path.join(self.dir, 'server.properties'), 'w') as f:
             f.write(''.join(f'{k}={v}\n' for k, v in props.items()))
@@ -178,7 +180,7 @@ def test_version(version, zip_path, project, java, port):
         # --- panel.json: Knöpfe fürs Server-Panel (docs/PANEL-SCHNITTSTELLE.md)
         if 'panel.json' in files:
             aktionen = json.loads(files['panel.json']).get('aktionen', [])
-            rep.check(0 < len(aktionen) <= 20, f'panel.json: {len(aktionen)} Knöpfe (höchstens 20)')
+            rep.check(0 < len(aktionen) <= 200, f'panel.json: {len(aktionen)} Knöpfe (höchstens 200)')
             for a in aktionen:
                 ns, _, path = a.get('funktion', '').partition(':')
                 rep.check(a.get('name') and len(a['name']) <= 60 and f'data/{ns}/function/{path}.mcfunction' in files,
@@ -218,6 +220,8 @@ def scenario_mobs(srv, rep, files, project):
         if not m:
             continue
         ns, path = m.group(1), m.group(2)
+        if path == 'vanilla_neu':      # Hilfsfunktion: markiert einen schon beschworenen Mob
+            continue
         mob_id = path.split('/')[0]
         srv.cmd(f'kill @e[tag={ns}]')
         r = srv.cmd(f'execute positioned 0 -60 0 run function {ns}:mobs/{path}')
@@ -263,6 +267,7 @@ def scenario_runde(srv, rep, files, project):
     srv.cmd(f'function {ns}:start')
     ok = wait_for(lambda: score(srv, '#laeuft', ns) == 2, 10)
     rep.check(ok, 'Runde läuft 2 s nach dem Start', str(score(srv, '#laeuft', ns)))
+    srv.cmd('time set midnight')   # flache Welt ohne Schatten: Zombies und Skelette würden tagsüber verbrennen
     time.sleep(1)
     for g in gebiete:
         if g['art'] == 'punkte':
@@ -273,17 +278,22 @@ def scenario_runde(srv, rep, files, project):
     def run_area(g):
         gid = g['id']
         a = g['ausloeser']
-        if a['art'] == 'knopf':
-            srv.cmd(f'function {ns}:gebiete/{gid}/ausloesen')
+        # wie „Dann: Wellen starten“ einer Regel (läuft das Gebiet schon, weil eine Regel es gestartet hat, passiert nichts)
+        srv.cmd(f'function {ns}:gebiete/{gid}/starten')
         cap = int(float(g['grenzen'].get('max') or 8))
         for k, w in enumerate(g['wellen'], 1):
             want = min(wave_total(w), cap)
             sel = f'@e[tag=welle_{gid}_{k},tag={ns}_mob]'
             timeout = 12 + float(w.get('verzoegerung') or 0) + float(w.get('abstand') or 0) * want
-            if a['art'] == 'zeit' and k == 1:
-                timeout += float(a.get('zeit') or 0)
-            n = wait_for(lambda: count(srv, sel) >= want and count(srv, sel), timeout)
-            rep.check(n == want, f'Gebiet {gid}, Welle {k}: {want} Mobs erschienen', f'{n} gefunden')
+
+            def da():
+                # ohne Spieler würde „Zurücksetzen, wenn alle weg sind“ ein langes Gebiet mittendrin abbrechen
+                srv.cmd(f'scoreboard players set #g.{gid}.leer {ns} 0')
+                return count(srv, sel) >= want and count(srv, sel)
+            n = wait_for(da, timeout)
+            rep.check(n == want, f'Gebiet {gid}, Welle {k}: {want} Mobs erschienen',
+                      f'{count(srv, sel)} gefunden, Welle {score(srv, f"#g.{gid}.welle", ns)}, Zustand {score(srv, f"#g.{gid}.w{k}", ns)}, '
+                      f'gespawnt {score(srv, f"#g.{gid}.w{k}.n", ns)}, alle {score(srv, "#alle", ns)}')
             if n and count(srv, f'@e[tag=welle_{gid}_{k},tag=!gebiet_{gid}]'):
                 rep.check(False, f'Gebiet {gid}, Welle {k}: alle Mobs haben den Gebiets-Tag')
             if wave_total(w) > cap:
@@ -308,23 +318,18 @@ def scenario_runde(srv, rep, files, project):
             rep.check(n > 0, f'Gebiet {gid}: Belohnung liegt am Boden', f'{n} Items')
         done.add(gid)
 
-    # Reihenfolge: erst Knopf/Zeit/Takt-Gebiete, dann die, die per Ereignis folgen
-    pending = list(gebiete)
-    for _ in range(len(pending) + 1):
-        for g in list(pending):
-            a = g['ausloeser']
-            if a['art'] in ('knopf', 'zeit') or (a['art'] == 'ereignis' and a['ereignis']['gebiet'] in done):
-                run_area(g)
-                pending.remove(g)
-    # Zum Schluss lebende Mobs erzeugen: stop muss sie ohne Beute entfernen
+    # Gebiete, die Regeln starten (Takt-Gebiete laufen nur mit Spielern im Bereich), in Projekt-Reihenfolge
     for g in gebiete:
-        if g['ausloeser']['art'] == 'knopf':
-            srv.cmd(f'function {ns}:gebiete/{g["id"]}/ausloesen')
+        if g['ausloeser']['art'] != 'takt':
+            run_area(g)
+    # Zum Schluss lebende Mobs erzeugen: stop muss sie ohne Beute entfernen
+    for g in gebiete:   # jedes Gebiet hat eine ausloesen-Funktion, egal welcher Auslöser
+        srv.cmd(f'function {ns}:gebiete/{g["id"]}/ausloesen')
     time.sleep(3)
     srv.cmd('kill @e[type=item]')
     alive = count(srv, f'@e[tag={ns}_mob]')
     srv.cmd(f'function {ns}:stop')
-    time.sleep(1)
+    time.sleep(3)   # der Mob-Plan räumt entfernte Chunks 2 s nach stop
     rep.check(alive > 0 or not gebiete, 'vor stop leben noch Event-Mobs (für die Aufräum-Prüfung)', str(alive))
     n = count(srv, f'@e[tag={ns}]')
     rep.check(n == 0, 'nach stop: keine Event-Entities mehr', f'{n} übrig')
@@ -369,14 +374,17 @@ def new_names(srv):
 
 
 def scenario_bausteine(srv, rep, files, project):
-    """Spiel-Einstellungen und Bausteine im Ablauf bei t = 0 und nach dem Countdown prüfen, danach stop: alles wie vorher?"""
+    """Spiel-Einstellungen und Bausteine aus Regeln beim Start und nach dem Countdown prüfen, danach stop: alles wie vorher?"""
     if not project or not (project.get('bausteine') or project.get('spiel')):
         return
     ns = project['datapack']['namespace']
     spiel = project.get('spiel') or {}
     blocks = {b['id']: b for b in project['bausteine']}
-    at0 = [blocks.get(a['baustein']) for a in project.get('ablauf', []) if a['aktion'] == 'baustein' and a['wann'] == 'zeit' and int(float(a['bei'] or 0)) == 0]
-    at0 = [b for b in at0 if b]
+    aktive = [r for r in project.get('regeln', []) if r.get('an', True) and not r.get('nur')]
+
+    def bausteine_von(rs):
+        return [blocks.get(d.get('baustein')) for r in rs for d in r['dann'] if d['art'] == 'baustein' and blocks.get(d.get('baustein'))]
+    at0 = bausteine_von(r for r in aktive if r['wenn']['art'] == 'start' or (r['wenn']['art'] == 'zeit' and float(r['wenn'].get('zeit') or 0) == 0))
     neu = new_names(srv)
     before = {k: rule_value(srv, v[1] if neu else v[0]) for k, v in {**RULES, **RULES_UMGEKEHRT}.items()}
     diff_before = srv.cmd('difficulty')
@@ -432,7 +440,7 @@ def scenario_bausteine(srv, rep, files, project):
     if cds:
         cd = cds[0]
         key = f'countdown_{cd["id"]}'
-        after = [blocks.get(a['baustein']) for a in project['ablauf'] if a['wann'] == 'ereignis' and a['ereignis'] == key and a['aktion'] == 'baustein']
+        after = bausteine_von(r for r in aktive if r['wenn']['art'] == 'ereignis' and r['wenn'].get('ereignis') == key)
         time.sleep(int(cd['sekunden']) + 2)
         r = score(srv, f'#cd.{cd["id"]}', ns)
         rep.check(r is not None and r <= 0, 'Countdown ist abgelaufen', str(r))
@@ -656,8 +664,300 @@ def scenario_loot(srv, rep, files, project):
     srv.cmd('forceload remove all')
 
 
+def scenario_start(srv, rep, files, project):
+    """Startpaket ohne Spieler: Phasen 1 → 2 → 3 → 4, PvP aus und wieder an, stop stellt PvP zurück."""
+    m = next((re.match(r'data/([^/]+)/function/spiel/start\.mcfunction$', n) for n in files
+              if re.match(r'data/[^/]+/function/spiel/start\.mcfunction$', n)), None)
+    if not m or not project:
+        return
+    ns = m.group(1)
+    srv.cmd('gamerule pvp true')
+    srv.cmd(f'function {ns}:start')
+    ok = wait_for(lambda: score(srv, '#start_phase', ns) == 1, 10)
+    rep.check(ok, 'Startpaket: Countdown läuft (Phase 1)', str(score(srv, '#start_phase', ns)))
+    rep.check('false' in srv.cmd('gamerule pvp'), 'Startpaket: PvP während des Starts aus')
+    srv.cmd(f'scoreboard players set #start_t {ns} 190')
+    # ohne Spieler: Absprung (2), dann sofort „alle gelandet“ (3)
+    ok = wait_for(lambda: (score(srv, '#start_phase', ns) or 0) >= 3, 5)
+    rep.check(ok, 'Startpaket: nach dem Countdown abgesprungen und gelandet (Phase 3)', str(score(srv, '#start_phase', ns)))
+    srv.cmd(f'scoreboard players set #start_t {ns} 590')
+    ok = wait_for(lambda: score(srv, '#start_phase', ns) == 4, 5)
+    rep.check(ok, 'Startpaket: PvP-Phase erreicht (Phase 4)', str(score(srv, '#start_phase', ns)))
+    rep.check('true' in srv.cmd('gamerule pvp'), 'Startpaket: PvP danach an')
+    srv.cmd('gamerule pvp false')
+    srv.cmd(f'function {ns}:stop')
+    time.sleep(1)
+    rep.check(score(srv, '#start_phase', ns) == 0, 'Startpaket: stop setzt die Phase zurück', str(score(srv, '#start_phase', ns)))
+    rep.check('true' in srv.cmd('gamerule pvp'), 'Startpaket: stop stellt PvP wie vor dem Start her')
+
+
+def scenario_regeln(srv, rep, files, project):
+    """Regeln ohne Spieler prüfen: Rundenstart und frühe Zeitpunkte, Knopf (einmal / jedes Mal), Reaktion auf eine
+    andere Regel, Schalter (Hebel umlegen) mit „Block setzen“, Mobs am Ort. Regeln mit „Nur wenn“ und Orts-Auslöser
+    (betreten, verlassen …) brauchen Spieler und werden hier nur aufgerufen, nicht ausgewertet."""
+    if not project or not any(n.endswith('/function/start.mcfunction') for n in files):
+        return
+    ns = project['datapack']['namespace']
+    alle = [r for r in project.get('regeln', []) if r.get('an', True)]
+    if not alle:
+        return
+    frei = [r for r in alle if not r.get('nur')]
+    n_of = lambda r: score(srv, f'#r.{r["id"]}.n', ns)
+    wo = lambda r: r['ort'].get('dimension') or 'minecraft:overworld'
+
+    srv.cmd('forceload remove all')
+    srv.cmd(f'function {ns}:start')
+    wait_for(lambda: score(srv, '#laeuft', ns) == 2, 10)
+    time.sleep(1)
+    for r in alle:
+        rep.check(n_of(r) is not None, f'Regel {r["id"]}: Zähler angelegt', str(n_of(r)))
+
+    # Rundenstart und Zeitpunkte bis 15 s
+    for r in frei:
+        w = r['wenn']
+        if w['art'] == 'start' or (w['art'] == 'zeit' and float(w.get('zeit') or 0) == 0):
+            rep.check(n_of(r) == 1, f'Regel {r["id"]}: beim Rundenstart ausgelöst', str(n_of(r)))
+    frueh = [r for r in frei if r['wenn']['art'] == 'zeit' and 0 < float(r['wenn'].get('zeit') or 0) <= 15]
+    if frueh:
+        t = max(float(r['wenn']['zeit']) for r in frueh)
+        wait_for(lambda: (score(srv, '#zeit', ns) or 0) >= t * 20 + 20, t + 10)
+        for r in frueh:
+            rep.check(n_of(r) == 1, f'Regel {r["id"]}: nach {r["wenn"]["zeit"]} s ausgelöst', str(n_of(r)))
+
+    # Knopf: zweimal drücken
+    for r in [r for r in frei if r['wenn']['art'] == 'knopf']:
+        srv.cmd(f'function {ns}:regeln/{r["id"]}/ausloesen')
+        srv.cmd(f'function {ns}:regeln/{r["id"]}/ausloesen')
+        oft = r['wieOft']['art'] == 'immer' and not float(r['wieOft'].get('abkuehlung') or 0)
+        want = 2 if oft else 1
+        rep.check(n_of(r) == want, f'Regel {r["id"]}: zweimal gedrückt → {want}× ausgelöst ({r["wieOft"]["art"]})', str(n_of(r)))
+    time.sleep(1)
+    # Reaktion auf eine andere Regel
+    for r in frei:
+        e = r['wenn'].get('ereignis') or ''
+        if r['wenn']['art'] == 'ereignis' and e.startswith('regel_'):
+            andere = next((x for x in alle if x['id'] == e[6:]), None)
+            if andere and (n_of(andere) or 0) > 0:
+                rep.check((n_of(r) or 0) >= 1, f'Regel {r["id"]}: reagiert auf Regel {andere["id"]}', str(n_of(r)))
+
+    # Schalter: Hebel an der Stelle umlegen
+    for r in [r for r in frei if r['wenn']['art'] == 'schalter']:
+        p = r['wenn']['pos']
+        x, y, z = int(p['x']), int(p['y']), int(p['z'])
+        srv.cmd(f'forceload add {x} {z}')
+        time.sleep(2)
+        srv.cmd(f'execute in {wo(r)} run setblock {x} {y - 1} {z} minecraft:stone')
+        srv.cmd(f'execute in {wo(r)} run setblock {x} {y} {z} minecraft:lever[face=floor,powered=false]')
+        time.sleep(1.5)
+        rep.check(n_of(r) == 0, f'Regel {r["id"]}: Hebel aus → nichts', str(n_of(r)))
+        srv.cmd(f'execute in {wo(r)} run setblock {x} {y} {z} minecraft:lever[face=floor,powered=true]')
+        ok = wait_for(lambda: n_of(r) == 1, 4)
+        rep.check(ok, f'Regel {r["id"]}: Hebel an → ausgelöst', str(n_of(r)))
+        for d in r['dann']:
+            if d['art'] == 'block':
+                q = d['pos']
+                res = srv.cmd(f'execute in {wo(r)} if block {int(q["x"])} {int(q["y"])} {int(q["z"])} {d["block"]}')
+                rep.check('passed' in res, f'Regel {r["id"]}: Block {d["block"]} gesetzt', res)
+        srv.cmd(f'forceload remove {x} {z}')
+
+    # Mobs am Ort: Aktionen direkt aufrufen (ohne „Wenn“ und „Nur wenn“)
+    srv.cmd('time set midnight')
+    for r in [r for r in alle if any(d['art'] == 'mobs' for d in r['dann'])]:
+        want = sum(max(1, int(float(d.get('anzahl') or 1))) for d in r['dann'] if d['art'] == 'mobs')
+        sel = f'@e[tag=regel_{r["id"]},tag={ns}_mob]'
+        srv.cmd(f'kill {sel}')
+        time.sleep(0.5)
+        srv.cmd(f'function {ns}:regeln/{r["id"]}/dann')
+        n = wait_for(lambda: count(srv, sel) >= want and count(srv, sel), 6)
+        rep.check(n == want, f'Regel {r["id"]}: {want} Mobs am Ort ({r["ort"]["art"]})', f'{count(srv, sel)} gefunden')
+    srv.cmd(f'function {ns}:stop')
+    time.sleep(3)
+    n = count(srv, f'@e[tag={ns}]')
+    rep.check(n == 0, 'Regeln: nach stop keine Event-Entities mehr', f'{n} übrig')
+
+
+def scenario_testhilfen(srv, rep, files, project):
+    """Test-Hilfen: ohne Runde löst test/regel/<id> nichts aus; in der Runde jede Regel einmal von Hand (Zähler + 1,
+    trotz „Nur wenn“ und „einmal“); Rundenzeit in Minuten und Sekunden. Das Protokoll selbst sieht nur ein Spieler."""
+    if not project or not any(n.endswith('/function/test/an.mcfunction') for n in files):
+        return
+    ns = project['datapack']['namespace']
+    # „Runde beenden“ und eigene Befehle zuletzt, sonst bricht die Runde vorher ab
+    alle = [r for r in project.get('regeln', []) if r.get('an', True)]
+    ende = lambda r: any(d['art'] == 'stop' for d in r['dann'])
+    n_of = lambda r: score(srv, f'#r.{r["id"]}.n', ns) or 0
+    srv.cmd(f'function {ns}:stop')
+    time.sleep(3)
+    for f in ('test/an', 'test/regeln', 'test/aus'):
+        res = srv.cmd(f'function {ns}:{f}')
+        rep.check('Unknown' not in res and 'rror' not in res, f'Test-Hilfe: {f} läuft', res)
+    if alle:
+        vorher = n_of(alle[0])
+        srv.cmd(f'function {ns}:test/regel/{alle[0]["id"]}')
+        rep.check(n_of(alle[0]) == vorher, 'Test-Hilfe: ohne Runde wird nichts ausgelöst', str(n_of(alle[0])))
+    srv.cmd(f'function {ns}:start')
+    wait_for(lambda: score(srv, '#laeuft', ns) == 2, 10)
+    time.sleep(1)
+    for r in [r for r in alle if not ende(r)] + [r for r in alle if ende(r)][:1]:
+        if ende(r):
+            srv.cmd(f'function {ns}:test/regel/{r["id"]}')
+            rep.check(wait_for(lambda: (score(srv, '#laeuft', ns) or 0) != 2, 15), f'Test-Hilfe: Regel {r["id"]} beendet die Runde', str(score(srv, '#laeuft', ns)))
+            continue
+        vorher = n_of(r)
+        srv.cmd(f'function {ns}:test/regel/{r["id"]}')
+        rep.check(n_of(r) > vorher, f'Test-Hilfe: Regel {r["id"]} von Hand ausgelöst', f'{vorher} → {n_of(r)}')
+    srv.cmd(f'scoreboard players set #zeit {ns} 2500')
+    srv.cmd(f'function {ns}:test/zeit')
+    zeit = (score(srv, '#tm', ns), score(srv, '#ts', ns))
+    rep.check(zeit == (2, 5), 'Test-Hilfe: 2500 Ticks = 2 min 5 s', str(zeit))
+    srv.cmd(f'function {ns}:stop')
+    time.sleep(3)
+
+
+def scenario_mobplan(srv, rep, files, project):
+    """Mob-Plan: die gescannten Mobs mit ihren UUIDs beschwören, dann mobplan/welt (entfernen, ersetzen, „jede Runde neu“
+    → Original weg; „bleibt“ → kein Despawn; Wunsch-Mob „einmal“), Rundenstart (Kopien, Ersatz, Wunsch-Mobs jeder Runde,
+    „zurück an den Platz“) und stop (Kopien weg, Einmal-Mobs bleiben)."""
+    if not project or not any(n.endswith('/function/mobplan/welt.mcfunction') for n in files):
+        return
+    ns = project['datapack']['namespace']
+    mp = project.get('welt', {}).get('mobplan') or {}
+    ent = mp.get('entscheid', {})
+    wunsch = mp.get('wunsch', [])
+    orte = list(ent.values()) + wunsch
+    chunks = {(int(float(d['x'])) // 16 * 16, int(float(d['z'])) // 16 * 16) for d in orte}
+    srv.cmd(f'function {ns}:stop')
+    time.sleep(3)
+    srv.cmd('time set midnight')
+    for cx, cz in chunks:
+        srv.cmd(f'forceload add {cx} {cz}')
+    time.sleep(3)
+    # die Welt wie beim Scan: jeder Mob mit seiner UUID an seinem Platz
+    for uuid, d in ent.items():
+        srv.cmd(f'kill {uuid}')
+        extra = ',NoAI:1b' if d['art'] == 'bleibt' else ''
+        srv.cmd(f'summon {d["typ"]} {d["x"]} {d["y"]} {d["z"]} {{UUID:[I;{uuid_ints(uuid)}]{extra}}}')
+        rep.check(count(srv, uuid) == 1, f'Mob-Plan: {d["typ"]} mit UUID {uuid[-4:]} beschworen')
+
+    def einmal_pruefen(wann):
+        for uuid, d in ent.items():
+            if d['art'] == 'bleibt':
+                r = srv.cmd(f'data get entity {uuid} PersistenceRequired')
+                rep.check('1b' in r or 'true' in r, f'Mob-Plan {wann}: {d["typ"]} „bleibt“ verschwindet nicht mehr', r)
+            else:
+                rep.check(count(srv, uuid) == 0, f'Mob-Plan {wann}: Original {d["typ"]} ({d["art"]}) entfernt')
+        for w in [w for w in wunsch if w['wann'] == 'einmal']:
+            n = count(srv, f'@e[tag={ns}_w_{w["id"]}]')
+            rep.check(n == 1, f'Mob-Plan {wann}: Wunsch-Mob {w["id"]} genau einmal da',
+                      f'{n} gefunden: ' + srv.cmd(f'execute as @e[tag={ns}_w_{w["id"]}] run data get entity @s Tags'))
+            rep.check(count(srv, f'@e[tag={ns}_w_{w["id"]},tag={ns}]') == 0, f'Mob-Plan {wann}: Wunsch-Mob {w["id"]} ohne Runden-Tag')
+
+    srv.cmd(f'function {ns}:mobplan/welt')
+    time.sleep(3.5)
+    einmal_pruefen('angewendet')
+    rep.check(score(srv, '#mobplan.v', ns) not in (None, 0), 'Mob-Plan: Stand (#mobplan.v) gespeichert', str(score(srv, '#mobplan.v', ns)))
+    srv.cmd(f'function {ns}:mobplan/welt')
+    time.sleep(3.5)
+    einmal_pruefen('zweimal angewendet')
+
+    # Runde: Kopien, Ersatz, Wunsch-Mobs jeder Runde, „bleibt“ zurück an den Platz
+    zurueck = {u: d for u, d in ent.items() if d['art'] == 'bleibt' and d.get('zurueck')}
+    for u, d in zurueck.items():
+        srv.cmd(f'tp {u} {float(d["x"]) + 3} {d["y"]} {d["z"]}')
+    want = sum(1 for d in ent.values() if d['art'] in ('neu', 'ersetzen')) + sum(1 for w in wunsch if w['wann'] == 'runde')
+    plan = f'@e[tag={ns}_plan]'
+
+    def runde_pruefen(wann, genau):
+        n = wait_for(lambda: count(srv, plan) >= want and count(srv, plan), 8)
+        rep.check(n == want, f'Mob-Plan {wann}: {want} Mobs dieser Runde', f'{count(srv, plan)} gefunden')
+        rep.check(count(srv, f'@e[tag={ns}_plan,tag={ns}_mob]') == 0, f'Mob-Plan {wann}: Mobs zählen nicht zur Höchstzahl')
+        rep.check(count(srv, f'@e[tag={ns}_plan,tag={ns}_neu]') == 0, f'Mob-Plan {wann}: kein Mob behält {ns}_neu')
+        for u, d in zurueck.items():
+            r = srv.cmd(f'execute as {u} if entity @s[x={d["x"]},y={d["y"]},z={d["z"]},distance=..0.6]')
+            rep.check('passed' in r, f'Mob-Plan {wann}: {d["typ"]} zurück an seinem Platz', srv.cmd(f'data get entity {u} Pos'))
+        if not genau:   # die Mobs laufen schon umher: Plätze und Blickrichtung nur direkt nach dem Beschwören prüfen
+            return
+        for d in ent.values():
+            if d['art'] == 'neu':
+                tags = ''.join(f',tag={t}' for t in d.get('tags', []) if re.match(r'^[A-Za-z0-9_.+-]+$', t))
+                sel = f'@e[type={d["typ"]},tag={ns}_plan{tags},x={d["x"]},y={d["y"]},z={d["z"]},distance=..1.5]'
+                rep.check(count(srv, sel) == 1, f'Mob-Plan {wann}: Kopie von {d["typ"]} mit ihren Tags am Platz', sel)
+            if d['art'] == 'ersetzen' and d.get('vanilla'):
+                sel = f'@e[type=minecraft:{d["vanilla"]},tag={ns}_plan,x={d["x"]},y={d["y"]},z={d["z"]},distance=..1.5]'
+                rep.check(count(srv, sel) == 1, f'Mob-Plan {wann}: {d["typ"]} durch {d["vanilla"]} ersetzt', sel)
+        for w in [w for w in wunsch if w['wann'] == 'runde' and w.get('vanilla')]:
+            sel = f'@e[type=minecraft:{w["vanilla"]},tag={ns}_plan,x={float(w["x"]) + .5},y={w["y"]},z={float(w["z"]) + .5},distance=..1.5]'
+            rep.check(count(srv, sel) == 1, f'Mob-Plan {wann}: Wunsch-Mob {w["id"]} da', sel)
+            r = srv.cmd(f'data get entity {sel[:-1]},limit=1] Rotation[0]')
+            m = re.search(r'(-?\d+(?:\.\d+)?)f?\s*$', r.strip())
+            rep.check(m and abs(float(m.group(1)) % 360 - float(w.get('yaw') or 0) % 360) < 1, f'Mob-Plan {wann}: Wunsch-Mob {w["id"]} schaut in die gewählte Richtung', r)
+
+    srv.cmd(f'function {ns}:start')
+    wait_for(lambda: score(srv, '#laeuft', ns) == 2, 10)
+    time.sleep(2.5)
+    runde_pruefen('Rundenstart', False)
+    # noch einmal: alte Kopien weg, nicht doppelt
+    for u, d in zurueck.items():
+        srv.cmd(f'tp {u} {float(d["x"]) + 3} {d["y"]} {d["z"]}')
+    srv.cmd(f'function {ns}:mobplan/runde_jetzt')
+    runde_pruefen('direkter Aufruf', True)
+
+    srv.cmd(f'function {ns}:stop')
+    time.sleep(3.5)
+    n = count(srv, plan)
+    rep.check(n == 0, 'Mob-Plan: nach stop keine Kopien mehr', f'{n} übrig')
+    for w in [w for w in wunsch if w['wann'] == 'einmal']:
+        rep.check(count(srv, f'@e[tag={ns}_w_{w["id"]}]') == 1, f'Mob-Plan: Wunsch-Mob {w["id"]} bleibt nach stop')
+    for u, d in ent.items():
+        if d['art'] == 'bleibt':
+            rep.check(count(srv, u) == 1, f'Mob-Plan: {d["typ"]} „bleibt“ nach stop noch da')
+    # aufräumen
+    for sel in list(ent) + [f'@e[tag={ns}_w_{w["id"]}]' for w in wunsch]:
+        srv.cmd(f'execute as {sel} at @s run tp @s ~ -1000 ~')
+        srv.cmd(f'kill {sel}')
+    for cx, cz in chunks:
+        srv.cmd(f'forceload remove {cx} {cz}')
+
+
+def scenario_raeume(srv, rep, files, project):
+    """Räume: Entscheidungsbaum mit Rüstungsständern an Stellen in jedem Raum (und daneben) befragen."""
+    m = next((re.match(r'data/([^/]+)/function/raeume/spieler\.mcfunction$', n) for n in files
+              if re.match(r'data/[^/]+/function/raeume/spieler\.mcfunction$', n)), None)
+    if not m or not project:
+        return
+    ns = m.group(1)
+    raeume = project.get('welt', {}).get('raeume', [])
+
+    # Bereich aller Räume einmal laden (ab 1.21.11 sind Chunks erst einige Ticks nach forceload da)
+    alle = [q for r in raeume[:12] for q in r['quader'][:2]]
+    if not alle:
+        return
+    box = [min(q['x1'] for q in alle), min(q['z1'] for q in alle), max(q['x2'] for q in alle), max(q['z2'] for q in alle)]
+    srv.cmd('forceload add {} {} {} {}'.format(*box))
+    time.sleep(3)
+
+    def frage(x, y, z):
+        srv.cmd(f'kill @e[tag={ns}_raumtest]')
+        srv.cmd(f'summon minecraft:armor_stand {x} {y} {z} {{Tags:["{ns}_raumtest"],NoGravity:1b,Invisible:1b}}')
+        srv.cmd(f'execute as @e[tag={ns}_raumtest] at @s run function {ns}:raeume/spieler')
+        r = srv.cmd(f'scoreboard players get @e[tag={ns}_raumtest,limit=1] {ns}.raum')
+        mm = re.search(r'has (-?\d+)', r)
+        srv.cmd(f'kill @e[tag={ns}_raumtest]')
+        return int(mm.group(1)) if mm else 0
+
+    for n, r in enumerate(raeume[:12], 1):
+        for q in r['quader'][:2]:
+            x, z = (q['x1'] + q['x2']) / 2 + 0.5, (q['z1'] + q['z2']) / 2 + 0.5
+            got = frage(x, q['y1'] + 0.2, z)
+            rep.check(got == n, f'Raum {r["id"]}: Stelle in Quader {q} gehört zu Raum {n}', str(got))
+        q = r['quader'][0]
+        got = frage((q['x1'] + q['x2']) / 2 + 0.5, q['y2'] + 3.2, (q['z1'] + q['z2']) / 2 + 0.5)
+        rep.check(got != n, f'Raum {r["id"]}: drei Blöcke über dem Quader nicht mehr im Raum', str(got))
+    srv.cmd('forceload remove {} {} {} {}'.format(*box))
+
+
 # Weitere Prüfungen tragen sich hier ein: fn(srv, rep, files, project)
-SCENARIOS = [scenario_mobs, scenario_loot, scenario_bausteine, scenario_runde]
+SCENARIOS = [scenario_mobs, scenario_loot, scenario_bausteine, scenario_regeln, scenario_testhilfen, scenario_mobplan, scenario_raeume, scenario_runde, scenario_start]
 
 
 def main():

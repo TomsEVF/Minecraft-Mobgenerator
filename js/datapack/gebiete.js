@@ -3,41 +3,41 @@
 /* =====================================================================
  * Spawn-Gebiete und Angriffswellen – Datenmodell und Datapack-Funktionen
  *
- * Jedes Gebiet beantwortet: wo (Punkte, Rechteck, Kreis), wann (Auslöser), welche und wie viele
- * (Wellen) und wann Schluss ist (Grenzen). Die Oberfläche steht in zusammenbau/gebiete.js.
+ * Jedes Gebiet beantwortet: wo (Punkte, Rechteck, Kreis, Raum), welche und wie viele (Wellen) und wann Schluss
+ * ist (Grenzen). Wann es losgeht, sagen Regeln (datapack/regeln.js, „Dann: Wellen starten“) oder der Knopf im
+ * Panel; nur der Modus „endlos im Takt“ läuft von selbst. Die Oberfläche steht in ereignisse/ereignisse.js.
  *
  * Funktionen je Gebiet (P = gebiete/<id>):
- *   P/pruefen          im Takt: Spieler im Bereich, Mobs zählen, Auslöser, Wellen, Zurücksetzen
+ *   P/pruefen          im Takt: Spieler im Bereich, Mobs zählen, Wellen, Zurücksetzen
+ *   P/starten          aus einer Regel: bereit oder fertig → Welle 1 (läuft es schon, passiert nichts)
  *   P/ausloesen        von Hand (Panel/Befehl): bereit → Welle 1, läuft → nächste Welle
  *   P/welle_<k>        Welle k starten (Ansage)
  *   P/w<k>/…           Spawnen, Prüfen, „besiegt“ der Welle k
  *   P/ort, P/hier      freie Stelle suchen und dort den nächsten Mob beschwören
+ *   P/r_versuch …      Raum: zufälligen Spawnplatz aus dem Storage <ns>:raeume nehmen (datapack/raeume.js)
  *   P/fertig           nach der letzten Welle: Belohnung, Abkühlzeit
  *   P/zuruecksetzen    Mobs entfernen, Wellen von vorn
  *
  * Mobs einer Welle: eigene Vorlagen (mobs/<vorlage>) oder normale Mobs (mobs/vanilla/<id>, Tags mob_vanilla, mob_vanilla_<id>)
  * Raid-Anzeige: Bossbar <ns>:g_<id> mit Welle und verbleibenden Mobs, nur für Spieler im Auslöse-Bereich
- * Auslöser „Glocke“: Statistik minecraft.custom:minecraft.bell_ring im Scoreboard <ns>.glocke
+ * Ereignisse: <id>_w<k> (Welle k besiegt), <id>_fertig (alle Wellen besiegt)
  * Tags: gebiet_<id>, welle_<id>_<k> (dazu die Event-Tags der Mob-Vorlagen)
+ * Raum: Spieler „im Bereich“ sind die mit <ns>.raum = Nummer des Raums; Spawn auf seinen Spawnplätzen.
  * Zustand im Scoreboard: #g.<id>.status 0 = bereit, 1 = läuft, 2 = fertig · #g.<id>.w<k> 0 = nicht gestartet,
  * 1 = spawnt, 2 = alle da, 3 = besiegt
  * ===================================================================== */
 
-const TRIGGERS = [
-    ['betreten', tr('Spieler betritt den Bereich')],
-    ['naehe', tr('Spieler in der Nähe eines Punktes')],
-    ['zeit', tr('Zeitpunkt in der Runde')],
-    ['ereignis', tr('Ereignis (Welle besiegt)')],
-    ['takt', tr('Dauernd im Takt')],
-    ['glocke', tr('Spieler läutet eine Glocke im Bereich')],
-    ['knopf', tr('Nur per Knopf / Befehl')]
+// Wie ein Gebiet losgeht: durch Regeln (oder den Knopf im Panel) oder endlos im Takt
+const GEBIET_MODI = [
+    ['regel', tr('Durch Regeln oder per Knopf')],
+    ['takt', tr('Endlos im Takt, solange Spieler im Bereich sind')]
 ];
 const NEXT_WAVE = [['alle_tot', tr('wenn alle Mobs tot sind')], ['rest', tr('wenn nur noch X übrig sind')], ['zeit', tr('nach Zeit')]];
 const BOSSBAR_COLORS = [['red', tr('Rot')], ['yellow', tr('Gelb')], ['green', tr('Grün')], ['blue', tr('Blau')], ['purple', tr('Violett')], ['pink', tr('Pink')], ['white', tr('Weiß')]];
 const BOSSBAR_STYLES = [['progress', tr('durchgehend')], ['notched_6', tr('6 Abschnitte')], ['notched_10', tr('10 Abschnitte')], ['notched_12', tr('12 Abschnitte')], ['notched_20', tr('20 Abschnitte')]];
 const REWARDS = [
     ['', tr('Keine')],
-    ['kategorie', tr('Loot-Kategorie nachfüllen')],
+    ['kategorie', tr('Loot eines Tags nachfüllen')],
     ['truhe_entsperren', tr('Gesperrte Truhe entsperren und befüllen')],
     ['truhe_setzen', tr('Neue Truhe setzen')],
     ['items', tr('Items fallen lassen')]
@@ -53,12 +53,11 @@ function newWelle() {
 
 function newGebiet(name = '') {
     return {
-        id: '', name, farbe: '#d14b3d', dimension: 'minecraft:overworld', art: 'punkte',
-        punkte: [], rechteck: { x1: '', z1: '', x2: '', z2: '' }, kreis: { x: '', z: '', r: 16 },
-        ausloeser: {
-            art: 'betreten', rand: 8, yVon: '', yBis: '', punkt: { x: '', y: '', z: '' }, radius: 16,
-            zeit: 300, ereignis: { gebiet: '', welle: 1 }, takt: 20, wiederholen: false, abkuehlung: 60
-        },
+        id: '', name, info: '', gefahr: '', farbe: '#d14b3d', dimension: 'minecraft:overworld', art: 'punkte',
+        ohneName: true,     // Gebiete heißen oft „Hinterhalt …“: Name nur auf Wunsch im Spiel (datapack/ortsname.js)
+        punkte: [], rechteck: { x1: '', z1: '', x2: '', z2: '' }, kreis: { x: '', z: '', r: 16 }, raum: '',
+        // art: 'regel' | 'takt' – der Rest beschreibt den Bereich, in dem Spieler zählen (Anzeige, Zurücksetzen, Takt)
+        ausloeser: { art: 'regel', rand: 8, yVon: '', yBis: '', takt: 20 },
         wellen: [newWelle()],
         belohnung: { art: '', kategorie: '', lootTable: { mode: 'library', value: '' }, pos: { x: '', y: '', z: '' }, facing: 'north' },
         grenzen: { max: 8, abstand: 6, reset: true, resetNach: 30 },
@@ -83,6 +82,8 @@ const N = v => Number(v);
 
 // Spawn-Fläche als Rechteck { x1, z1, x2, z2, y1, y2 } oder null, wenn unvollständig
 function spawnBox(g) {
+    if (g.art === 'biom') return null;      // Wellen in einem Biom: rund um die Spieler dort (nur aus Tags, wellenAmOrt)
+    if (g.art === 'raum') return raumBox(raumById(g.raum));
     if (g.art === 'punkte') {
         const p = g.punkte.filter(p => isNum(p.x) && isNum(p.y) && isNum(p.z));
         if (!p.length) return null;
@@ -107,6 +108,8 @@ function spawnBox(g) {
 function triggerBox(g) {
     const b = spawnBox(g);
     if (!b) return null;
+    // Raum: genau die Quader (mit dem Spielraum des Datapacks), kein Rand
+    if (g.art === 'raum') return { x1: b.x1, x2: b.x2, z1: b.z1, z2: b.z2, y1: b.y1 - 1, y2: b.y2 + 1 };
     const rand = Math.max(0, Math.round(num(g.ausloeser.rand, 8)));
     const [ymin, ymax] = DIM_Y[g.dimension] || [-64, 320];
     const y1 = isNum(g.ausloeser.yVon) ? N(g.ausloeser.yVon) : ymin;
@@ -135,10 +138,18 @@ function checkGebiet(g, problems) {
     const err = m => problems.push(['err', `${L0}: ${m}`]);
     const warn = m => problems.push(['warn', `${L0}: ${m}`]);
     if (!/^[a-z0-9_]+$/.test(g.id)) err(tr`Die ID „${g.id}“ darf nur a–z, 0–9 und _ enthalten.`);
-    if (g.art === 'punkte' && !g.punkte.length) err(tr('Es hat keine Spawnpunkte.'));
+    if (g.art === 'raum') {
+        const r = raumById(g.raum);
+        if (!r) err(tr('Kein Raum gewählt (oder der Raum wurde gelöscht).'));
+        else if (!r.quader.length) err(tr`Der Raum „${r.name}“ hat keine Fläche.`);
+        else if (!r.plaetze.length) warn(tr`Der Raum „${r.name}“ hat keine Spawnplätze (Welt-Export laden und auf der Karte neu berechnen). Bis dahin erscheinen die Mobs auf der Oberfläche über dem Raum.`);
+    } else if (g.art === 'biom') {
+        if (!biomById(g.biom)) err(tr('Das Biom gibt es nicht (mehr).'));
+    } else if (g.art === 'punkte' && !g.punkte.length) err(tr('Es hat keine Spawnpunkte.'));
     else if (g.art === 'punkte' && g.punkte.some(p => !isNum(p.x) || !isNum(p.y) || !isNum(p.z))) err(tr('Ein Spawnpunkt hat keine vollständigen Koordinaten.'));
     else if (!spawnBox(g)) err(g.art === 'kreis' ? tr('Mitte und Radius des Kreises fehlen.') : tr('Die Ecken des Rechtecks fehlen.'));
-    if (g.art !== 'punkte' && g.dimension === 'minecraft:the_nether') warn(tr('Eine Fläche im Nether: „Oberfläche“ ist dort das Bedrock-Dach. Nimm im Nether besser feste Spawnpunkte.'));
+    if (!['punkte', 'biom'].includes(g.art) && g.dimension === 'minecraft:the_nether') warn(tr('Eine Fläche im Nether: „Oberfläche“ ist dort das Bedrock-Dach. Nimm im Nether besser feste Spawnpunkte.'));
+    if (g.ohnePlaetze) warn(tr('Der Bereich ist in der Höhe begrenzt, hat aber keine Spawnplätze (Welt-Export laden und auf der Karte „Spawnplätze neu wählen“). Bis dahin erscheinen die Mobs auf der Oberfläche darüber.'));
     if (!g.wellen.length) warn(tr('Es hat keine Wellen – dort erscheint nichts.'));
     g.wellen.forEach((w, i) => {
         if (!w.mobs.length || !wellenMobCount(w)) err(tr`Welle ${i + 1} hat keine Mobs.`);
@@ -154,14 +165,6 @@ function checkGebiet(g, problems) {
             if (x.variante && !e.varianten.some(v => v.id === x.variante)) err(tr`Welle ${i + 1}: ${mobEntryLabel(e)} hat keine Variante „${x.variante}“.`);
         }
     });
-    const a = g.ausloeser;
-    if (a.art === 'ereignis') {
-        const src = gebietById(a.ereignis.gebiet);
-        if (!src) err(tr('Auslöser „Ereignis“: Kein Gebiet gewählt.'));
-        else if (!src.wellen[N(a.ereignis.welle) - 1]) err(tr`Auslöser „Ereignis“: ${src.name} hat keine Welle ${a.ereignis.welle}.`);
-    }
-    if (a.art === 'naehe' && ![a.punkt.x, a.punkt.y, a.punkt.z].every(isNum)) err(tr('Auslöser „In der Nähe“: Der Punkt hat keine vollständigen Koordinaten.'));
-    if (a.art === 'zeit' && !isNum(a.zeit)) err(tr('Auslöser „Zeitpunkt“: Keine Zeit angegeben.'));
     const tb = triggerBox(g);
     if (tb) {
         const f = forceloadCmds(g.dimension, tb.x1, tb.z1, tb.x2, tb.z2);
@@ -170,7 +173,7 @@ function checkGebiet(g, problems) {
     }
     const b = g.belohnung;
     if (b.art === 'kategorie') {
-        if (!(state.welt.kategorien || []).some(k => k.id === b.kategorie)) err(tr('Belohnung: Keine Loot-Kategorie gewählt.'));
+        if (!(state.welt.kategorien || []).some(k => k.id === b.kategorie)) err(tr('Belohnung: Kein Loot-Tag gewählt.'));
     } else if (b.art) {
         if (!lootSourceId(b.lootTable) || lootSourceId(b.lootTable) === 'minecraft:empty') err(tr('Belohnung: Keine Loot-Table gewählt.'));
         if (![b.pos.x, b.pos.y, b.pos.z].every(isNum)) err(tr('Belohnung: Die Position hat keine vollständigen Koordinaten.'));
@@ -191,21 +194,24 @@ DATAPACK_PARTS.push(rt => {
         writeGebiet(rt, g);
     }
     // normale Mobs: eine Funktion je Mob-Art, mit denselben Event-Tags wie die Vorlagen
-    const vanilla = new Set(gebiete.flatMap(g => g.wellen.flatMap(w => w.mobs.filter(x => x.vanilla).map(x => x.vanilla))));
+    const vanilla = new Set([...gebiete.flatMap(g => g.wellen.flatMap(w => w.mobs.filter(x => x.vanilla).map(x => x.vanilla))), ...regelVanillaMobs(), ...spawnVanillaMobs(), ...(typeof mobplanVanillaMobs === 'function' ? mobplanVanillaMobs() : [])]);
     if (vanilla.size && state.mobs.some(e => e.id === 'vanilla')) rt.problems.push(['err', tr('Eine Mob-Vorlage heißt „vanilla“ – diese ID ist für normale Mobs reserviert. Benenne die Vorlage um.')]);
     for (const id of vanilla) {
         if (!MOB_BY_ID.has(id)) continue;
-        rt.add(fnPath(`mobs/vanilla/${id}`), fnHeader(tr`Normaler Mob ${id} (für Wellen)`) + fnBody([
-            `summon minecraft:${id} ~ ~ ~ {Tags:[${[evTag.base(), evTag.mob(), 'mob_vanilla', 'mob_vanilla_' + id, evTag.neu()].map(q).join(',')}],PersistenceRequired:1b,CanPickUpLoot:0b}`
+        rt.add(fnPath(`mobs/vanilla/${id}`), fnHeader(tr`Normaler Mob ${id} (für Wellen, Regeln und den Mob-Plan)`) + fnBody([
+            // „execute summon“ statt „summon … {…}“: Nur so bekommt der Mob, was er im Spiel hat (Bogen, Armbrust, Farbe …)
+            `execute summon minecraft:${id} run function ${fnId('mobs/vanilla_neu')} {id:${q(id)}}`
         ]));
     }
-    // Glocke läuten: Statistik zählen, nach allen Gebieten zurücksetzen
-    if (gebiete.some(g => g.ausloeser.art === 'glocke')) {
-        rt.hook.objectives.push(`scoreboard objectives add ${dpObj('glocke')} minecraft.custom:minecraft.bell_ring`);
-        rt.hook.los.push(`scoreboard players reset * ${dpObj('glocke')}`);
-        rt.hook.takt.push(`scoreboard players reset * ${dpObj('glocke')}`);
-    }
-    if (gebiete.length) {
+    if (vanilla.size) rt.add(fnPath('mobs/vanilla_neu'), fnHeader(tr('Gerade beschworenen normalen Mob markieren (@s = der Mob)')) + fnBody([
+        [evTag.base(), evTag.mob(), 'mob_vanilla', evTag.neu()].map(t => `tag @s add ${t}`),
+        '$tag @s add mob_vanilla_$(id)',
+        'data merge entity @s {PersistenceRequired:1b,CanPickUpLoot:0b}',
+        // Spinnenreiter und Co. gehören dazu, zählen aber nicht mit
+        `execute on passengers run tag @s add ${evTag.base()}`,
+        `execute on vehicle run tag @s add ${evTag.base()}`
+    ]));
+    if (gebiete.length || regelnMitMobs() || (state.welt.spawns || []).length) {
         const maxAll = Math.max(1, Math.round(num(state.welt.maxMobs, 60)));
         rt.hook.los.push(`scoreboard players set ${sc('max_alle')} ${maxAll}`);
         // Blöcke, auf denen auf Flächen nicht gespawnt wird
@@ -221,7 +227,9 @@ function writeGebiet(rt, g) {
     const dim = g.dimension;
     const a = g.ausloeser;
     const tb = triggerBox(g);
-    const inBox = boxSelector(tb);
+    const imRaum = g.art === 'raum';
+    const biom = g.art === 'biom' ? biomById(g.biom) : null, BT = `${ns}_g_${id}`;
+    const inBox = biom ? `@a[tag=${BT},gamemode=!spectator]` : imRaum ? raumSpieler(g.raum) : boxSelector(tb);
     const waves = g.wellen;
     const K = waves.length;
     const takt = a.art === 'takt';
@@ -233,18 +241,17 @@ function writeGebiet(rt, g) {
     const call = path => `function ${fnId(`${P}/${path}`)}`;
 
     // ---------- Chunks, Start, Stop ----------
-    const f = forceloadCmds(dim, tb.x1, tb.z1, tb.x2, tb.z2);
-    rt.hook.forceload.push(f);
+    if (tb) rt.hook.forceload.push(forceloadCmds(dim, tb.x1, tb.z1, tb.x2, tb.z2));
     // Belohnung außerhalb des Bereichs: deren Chunk ebenfalls laden
     const bp = g.belohnung.pos;
-    if (g.belohnung.art && g.belohnung.art !== 'kategorie' && !(N(bp.x) >= tb.x1 && N(bp.x) <= tb.x2 && N(bp.z) >= tb.z1 && N(bp.z) <= tb.z2)) {
+    if (g.belohnung.art && g.belohnung.art !== 'kategorie' && !(tb && N(bp.x) >= tb.x1 && N(bp.x) <= tb.x2 && N(bp.z) >= tb.z1 && N(bp.z) <= tb.z2)) {
         rt.hook.forceload.push(forceloadCmds(dim, N(bp.x), N(bp.z), N(bp.x), N(bp.z)));
     }
     const los = [];
     if (g.art === 'punkte') {
         for (const p of g.punkte) los.push(`execute in ${dim} run summon minecraft:marker ${N(p.x) + 0.5} ${N(p.y)} ${N(p.z) + 0.5} {Tags:[${q(ns)},${q(SP)}]}`);
     }
-    los.push(`scoreboard players set ${s('aus')} 0`, call('bereit'));
+    los.push(call('bereit'));
     const b = g.belohnung;
     const bpos = `${N(b.pos.x)} ${N(b.pos.y)} ${N(b.pos.z)}`;
     const lockName = `${ns}_gesperrt`;
@@ -266,13 +273,10 @@ function writeGebiet(rt, g) {
 
     // ---------- Prüfen (jeder Takt) ----------
     const pr = [
+        biom ? biomSpielerTaggen(biom, BT) : null,
         `execute in ${dim} store result score ${s('da')} if entity ${inBox}`,
         `execute store result score ${s('lebend')} if entity @e[tag=${G},tag=${ns}_mob]`
     ];
-    if (a.art === 'betreten') pr.push(`execute if score ${s('status')} matches 0 if score ${s('da')} matches 1.. run ${call('ausloesen')}`);
-    if (a.art === 'naehe') pr.push(`execute if score ${s('status')} matches 0 in ${dim} positioned ${N(a.punkt.x) + 0.5} ${N(a.punkt.y)} ${N(a.punkt.z) + 0.5} if entity @a[distance=..${Math.max(1, Math.round(num(a.radius, 16)))},gamemode=!spectator] run ${call('ausloesen')}`);
-    if (a.art === 'zeit') pr.push(`execute if score ${s('status')} matches 0 if score ${s('aus')} matches 0 if score ${sc('zeit')} matches ${T(a.zeit)}.. run ${call('ausloesen')}`);
-    if (a.art === 'glocke') pr.push(`execute if score ${s('status')} matches 0 in ${dim} if entity ${boxSelector(tb, `,scores={${dpObj('glocke')}=1..}`)} run ${call('ausloesen')}`);
     if (takt) {
         const period = Math.max(TAKT, T(a.takt));
         pr.push(`execute if score ${s('da')} matches 1.. run scoreboard players add ${s('tk')} ${TAKT}`,
@@ -284,10 +288,6 @@ function writeGebiet(rt, g) {
         pr.push(`execute if score ${s('w' + k)} matches 1 run ${call(`w${k}/spawnen`)}`,
             `execute if score ${s('w' + k)} matches 1..2 run ${call(`w${k}/pruefen`)}`);
     });
-    if (a.wiederholen && !takt) {
-        pr.push(`execute if score ${s('status')} matches 2 run scoreboard players remove ${s('abk')} ${TAKT}`,
-            `execute if score ${s('status')} matches 2 if score ${s('abk')} matches ..0 run ${call('bereit')}`);
-    }
     if (g.grenzen.reset) {
         const after = Math.max(TAKT, T(g.grenzen.resetNach));
         pr.push(`execute if score ${s('da')} matches 0 if score ${s('status')} matches 1 run scoreboard players add ${s('leer')} ${TAKT}`,
@@ -318,6 +318,7 @@ function writeGebiet(rt, g) {
     // ---------- Auslösen ----------
     if (takt) {
         add('ausloesen', tr('Nächste Welle jetzt (von Hand oder per Takt)'), [call('takt_welle')]);
+        add('starten', tr('Aus einer Regel: nächste Welle jetzt'), [call('takt_welle')]);
         add('takt_welle', tr('Takt: nächste Welle spawnen (nach der letzten wieder Welle 1)'), [
             `scoreboard players set ${s('tk')} 0`,
             `scoreboard players add ${s('welle')} 1`,
@@ -325,18 +326,17 @@ function writeGebiet(rt, g) {
             waves.map((w, i) => `execute if score ${s('welle')} matches ${i + 1} run ${call('welle_' + (i + 1))}`)
         ]);
     } else {
-        add('ausloesen', tr('Auslösen: bereit → Welle 1, läuft → nächste Welle, fertig → von vorn'), [
+        add('ausloesen', tr('Von Hand: bereit → Welle 1, läuft → nächste Welle, fertig → von vorn'), [
             `execute if score ${s('status')} matches 1 run return run ${call('naechste')}`,
+            call('starten')
+        ]);
+        add('starten', tr('Aus einer Regel: Wellen von vorn starten, wenn sie nicht schon laufen'), [
+            `execute if score ${s('status')} matches 1 run return 0`,
             `execute if score ${s('status')} matches 2 run ${call('bereit')}`,
-            a.art === 'zeit' && !a.wiederholen ? `scoreboard players set ${s('aus')} 1` : null,
             K ? call('welle_1') : null
         ]);
         add('naechste', tr('Nächste Welle sofort starten'), waves.slice(0, -1).map((w, i) =>
             `execute if score ${s('welle')} matches ${i + 1} run return run ${call('welle_' + (i + 2))}`));
-    }
-    if (a.art === 'ereignis') {
-        const src = gebietById(a.ereignis.gebiet);
-        dpEvent(rt, `${src.id}_w${N(a.ereignis.welle)}`, [`execute if score ${s('status')} matches 0 run ${call('ausloesen')}`]);
     }
 
     // ---------- Wellen ----------
@@ -438,45 +438,9 @@ function writeGebiet(rt, g) {
         waves.map((w, i) => `execute if score ${sc('gw')} matches ${i + 1} run ${call(`w${i + 1}/mob`)}`)
     ];
     add('hier', tr('An dieser Stelle den nächsten Mob der laufenden Welle beschwören'), hier);
-    if (g.art === 'punkte') {
-        add('ort', tr('Zufälligen freien Spawnpunkt wählen'), [
-            `tag @e[type=minecraft:marker,tag=${ns}_frei] remove ${ns}_frei`,
-            `execute as @e[type=minecraft:marker,tag=${SP}] at @s${noPlayerNear} run tag @s add ${ns}_frei`,
-            `execute as @e[type=minecraft:marker,tag=${ns}_frei,sort=random,limit=1] at @s run ${call('hier')}`,
-            `tag @e[type=minecraft:marker,tag=${ns}_frei] remove ${ns}_frei`
-        ]);
-    } else {
-        const bx = spawnBox(g);
-        const circle = g.art === 'kreis';
-        const r = circle ? Math.round(N(g.kreis.r)) : 0;
-        add('ort', tr('Zufällige freie Stelle auf der Oberfläche suchen (bis zu 8 Versuche)'), [
-            `scoreboard players set ${sc('versuche')} 8`,
-            call('versuch')
-        ]);
-        add('versuch', tr('Ein Versuch: zufällige Stelle prüfen'), [
-            `scoreboard players remove ${sc('versuche')} 1`,
-            `execute store result score ${sc('x')} run random value ${Math.floor(bx.x1)}..${Math.floor(bx.x2)}`,
-            `execute store result score ${sc('z')} run random value ${Math.floor(bx.z1)}..${Math.floor(bx.z2)}`,
-            `execute store result storage ${ns}:tmp x int 1 run scoreboard players get ${sc('x')}`,
-            `execute store result storage ${ns}:tmp z int 1 run scoreboard players get ${sc('z')}`,
-            circle ? [
-                // im Kreis? (x − mx)² + (z − mz)² ≤ r²
-                `scoreboard players operation ${sc('dx')} = ${sc('x')}`,
-                addConst(sc('dx'), -Math.round(N(g.kreis.x))),
-                `scoreboard players operation ${sc('dx')} *= ${sc('dx')}`,
-                `scoreboard players operation ${sc('dz')} = ${sc('z')}`,
-                addConst(sc('dz'), -Math.round(N(g.kreis.z))),
-                `scoreboard players operation ${sc('dz')} *= ${sc('dz')}`,
-                `scoreboard players operation ${sc('dx')} += ${sc('dz')}`,
-                `scoreboard players set ${sc('r2')} ${r * r}`,
-                `execute if score ${sc('dx')} <= ${sc('r2')} run function ${fnId(`${P}/versuch_ort`)} with storage ${ns}:tmp`
-            ] : `function ${fnId(`${P}/versuch_ort`)} with storage ${ns}:tmp`,
-            `execute if score ${sc('ok')} matches 0 if score ${sc('versuche')} matches 1.. run ${call('versuch')}`
-        ]);
-        add('versuch_ort', tr('Stelle auf der Oberfläche prüfen (kein Wasser, kein Spieler zu nah)'), [
-            `$execute in ${dim} positioned $(x) 0 $(z) align xz positioned ~0.5 ~ ~0.5 positioned over motion_blocking_no_leaves unless block ~ ~-1 ~ #${ns}:fluessig${noPlayerNear} run ${call('hier')}`
-        ]);
-    }
+    writeOrtSuche(add, call, P, { art: g.art, dim, marker: SP, box: spawnBox(g), kreis: g.kreis, raum: g.raum, plaetze: g.plaetze?.length ? { id: `g_${id}`, liste: g.plaetze } : null,
+        biom: g.biom, sel: inBox, typen: gebietMobs(g), abstand: minDist }, noPlayerNear);
+    if (g.plaetze?.length) rt.hook.los.push(plaetzeCmd(`g_${id}`, g.plaetze));
 
     // ---------- Fertig / Belohnung ----------
     const reward = [];
@@ -486,11 +450,92 @@ function writeGebiet(rt, g) {
     if (b.art === 'truhe_setzen') reward.push(`execute in ${dim} run setblock ${bpos} minecraft:chest[facing=${b.facing || 'north'}]{LootTable:${q(lid)}}`);
     if (b.art === 'items') reward.push(`execute in ${dim} run loot spawn ${N(b.pos.x) + 0.5} ${N(b.pos.y)} ${N(b.pos.z) + 0.5} loot ${lid}`);
     if (!takt) {
-        add('fertig', tr('Alle Wellen geschafft: Belohnung, Abkühlzeit'), [
+        add('fertig', tr('Alle Wellen geschafft: Belohnung, Ereignis „fertig“'), [
             `scoreboard players set ${s('status')} 2`,
             bb ? [`bossbar set ${bb} players`, `bossbar set ${bb} visible false`] : null,
-            a.wiederholen ? `scoreboard players set ${s('abk')} ${Math.max(TAKT, T(a.abkuehlung))}` : null,
-            reward
+            reward,
+            dpEvent(rt, `${id}_fertig`)
         ]);
     }
+}
+
+/* ---------- Spawnstelle suchen (Gebiete und Regeln) ----------
+ * Schreibt P/ort und Hilfsfunktionen; findet ort eine freie Stelle, ruft es dort call('hier') auf (hier setzt #ok = 1).
+ * spec.art: 'punkte' (Marker mit Tag spec.marker) · 'rechteck' / 'kreis' (zufällig auf der Oberfläche in spec.box /
+ * spec.kreis) · 'raum' (Spawnplätze aus dem Storage <ns>:raeume, sonst Oberfläche über dem Raum) · 'punkt' (genau dort) ·
+ * 'biom' (rund um einen der Spieler spec.sel, siehe writeUmSpieler in datapack/spawns.js) */
+const plaetzeCmd = (id, liste) => `data modify storage ${dpNamespace()}:raeume ${id} set value [${liste.map(p => `{x:${p[0]},y:${p[1]},z:${p[2]}}`).join(',')}]`;
+function writeOrtSuche(add, call, P, spec, noPlayerNear) {
+    const ns = dpNamespace(), dim = spec.dim;
+    if (spec.art === 'biom') {
+        writeUmSpieler(add, call, P, { dim, sel: spec.sel, vorher: spec.vorher, biom: biomById(spec.biom), typen: spec.typen, abstand: spec.abstand ?? 8, weit: 32 });
+        return;
+    }
+    if (spec.art === 'punkt') {
+        const p = spec.punkt;
+        add('ort', tr('Am Punkt beschwören'), [`execute in ${dim} positioned ${N(p.x) + 0.5} ${N(p.y)} ${N(p.z) + 0.5}${noPlayerNear} run ${call('hier')}`]);
+        return;
+    }
+    if (spec.art === 'punkte') {
+        add('ort', tr('Zufälligen freien Spawnpunkt wählen'), [
+            `tag @e[type=minecraft:marker,tag=${ns}_frei] remove ${ns}_frei`,
+            `execute as @e[type=minecraft:marker,tag=${spec.marker}] at @s${noPlayerNear} run tag @s add ${ns}_frei`,
+            `execute as @e[type=minecraft:marker,tag=${ns}_frei,sort=random,limit=1] at @s run ${call('hier')}`,
+            `tag @e[type=minecraft:marker,tag=${ns}_frei] remove ${ns}_frei`
+        ]);
+        return;
+    }
+    const raum = spec.art === 'raum' ? raumById(spec.raum) : null;
+    // feste Spawnplätze aus dem Weltmodell: vom Raum oder von einem Bereich mit begrenzter Höhe
+    const platz = spec.plaetze?.liste.length ? spec.plaetze : raum?.plaetze.length ? { id: raum.id, liste: raum.plaetze } : null;
+    if (platz) {
+        add('ort', tr('Zufälligen Spawnplatz im Raum wählen (bis zu 8 Versuche)'), [
+            `scoreboard players set ${sc('versuche')} 8`,
+            call('r_versuch')
+        ]);
+        add('r_versuch', tr('Ein Versuch: zufälligen Spawnplatz nehmen'), [
+            `scoreboard players remove ${sc('versuche')} 1`,
+            `execute store result storage ${ns}:tmp i int 1 run random value 0..${platz.liste.length - 1}`,
+            `function ${fnId(`${P}/r_platz`)} with storage ${ns}:tmp`,
+            `execute if score ${sc('ok')} matches 0 if score ${sc('versuche')} matches 1.. run ${call('r_versuch')}`
+        ]);
+        add('r_platz', tr('Spawnplatz Nummer i aus dem Storage holen'), [
+            `$data modify storage ${ns}:tmp p set from storage ${ns}:raeume ${platz.id}[$(i)]`,
+            `function ${fnId(`${P}/r_hier`)} with storage ${ns}:tmp p`
+        ]);
+        add('r_hier', tr('Am Spawnplatz beschwören, wenn kein Spieler zu nah ist'), [
+            `$execute in ${dim} positioned $(x) $(y) $(z) align xz positioned ~0.5 ~ ~0.5${noPlayerNear} run ${call('hier')}`
+        ]);
+        return;
+    }
+    const bx = spec.art === 'raum' ? raumBox(raum) : spec.box;
+    const circle = spec.art === 'kreis';
+    const r = circle ? Math.round(N(spec.kreis.r)) : 0;
+    add('ort', tr('Zufällige freie Stelle auf der Oberfläche suchen (bis zu 8 Versuche)'), [
+        `scoreboard players set ${sc('versuche')} 8`,
+        call('versuch')
+    ]);
+    add('versuch', tr('Ein Versuch: zufällige Stelle prüfen'), [
+        `scoreboard players remove ${sc('versuche')} 1`,
+        `execute store result score ${sc('x')} run random value ${Math.floor(bx.x1)}..${Math.floor(bx.x2)}`,
+        `execute store result score ${sc('z')} run random value ${Math.floor(bx.z1)}..${Math.floor(bx.z2)}`,
+        `execute store result storage ${ns}:tmp x int 1 run scoreboard players get ${sc('x')}`,
+        `execute store result storage ${ns}:tmp z int 1 run scoreboard players get ${sc('z')}`,
+        circle ? [
+            // im Kreis? (x − mx)² + (z − mz)² ≤ r²
+            `scoreboard players operation ${sc('dx')} = ${sc('x')}`,
+            addConst(sc('dx'), -Math.round(N(spec.kreis.x))),
+            `scoreboard players operation ${sc('dx')} *= ${sc('dx')}`,
+            `scoreboard players operation ${sc('dz')} = ${sc('z')}`,
+            addConst(sc('dz'), -Math.round(N(spec.kreis.z))),
+            `scoreboard players operation ${sc('dz')} *= ${sc('dz')}`,
+            `scoreboard players operation ${sc('dx')} += ${sc('dz')}`,
+            `scoreboard players set ${sc('r2')} ${r * r}`,
+            `execute if score ${sc('dx')} <= ${sc('r2')} run function ${fnId(`${P}/versuch_ort`)} with storage ${ns}:tmp`
+        ] : `function ${fnId(`${P}/versuch_ort`)} with storage ${ns}:tmp`,
+        `execute if score ${sc('ok')} matches 0 if score ${sc('versuche')} matches 1.. run ${call('versuch')}`
+    ]);
+    add('versuch_ort', tr('Stelle auf der Oberfläche prüfen (kein Wasser, kein Spieler zu nah)'), [
+        `$execute in ${dim} positioned $(x) 0 $(z) align xz positioned ~0.5 ~ ~0.5 if loaded ~ ~ ~ positioned over motion_blocking_no_leaves unless block ~ ~-1 ~ #${ns}:fluessig${noPlayerNear} run ${call('hier')}`
+    ]);
 }

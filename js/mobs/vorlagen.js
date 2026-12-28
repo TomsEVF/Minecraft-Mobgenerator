@@ -19,12 +19,22 @@ const evTag = {
     mob: () => dpNamespace() + '_mob',          // nur die eigentlichen Event-Mobs (werden gezählt)
     neu: () => dpNamespace() + '_neu',          // gerade beschworen, Aufrufer ergänzt Gebiet/Welle
     ride: () => dpNamespace() + '_reittier',
-    of: id => 'mob_' + id
+    of: id => 'mob_' + id,
+    variante: (id, v) => `mob_${id}.${v}`      // eine bestimmte Variante
 };
+
+/* ---------- Boss: Lebensleiste und Schwellen (event.boss), siehe datapack/boss.js ---------- */
+const newBoss = () => ({ an: false, farbe: 'red', stil: 'progress', radius: 48, schwellen: [] });
+// Grundform oder Variante ein Boss? (Varianten: '' = wie die Grundform, 'ja', 'nein')
+const istBoss = (e, v = null) => (v?.boss ? v.boss === 'ja' : !!e.event?.boss?.an);
+const hatBoss = e => istBoss(e) || (e.varianten || []).some(v => istBoss(e, v));
+const bossSchwellen = e => (hatBoss(e) ? [...new Set((e.event.boss.schwellen || []).map(p => Math.round(num(p, 0))).filter(p => p >= 1 && p <= 99))].sort((a, b) => b - a) : []);
+const bossEreignis = (e, p) => `mob_${e.id}_p${p}`;
+const bossTag = e => `${dpNamespace()}_boss_${e.id}`;
 
 /* ---------- Varianten ---------- */
 function newVariant(name = '') {
-    return { id: '', name, anzeigename: '', leben: '', schaden: '', groesse: '', equip: {}, loot: null };
+    return { id: '', name, anzeigename: '', leben: '', schaden: '', groesse: '', boss: '', equip: {}, loot: null };
 }
 
 // Mob-Zustand mit angewendeter Variante (Kopie – die Vorlage bleibt unverändert)
@@ -79,7 +89,8 @@ function templateCommands(entry, variant = null) {
         const m = curMob();
         const fm = fieldMap(m);
         const parts = buildMobNbt();
-        injectTags(parts, [evTag.base(), evTag.mob(), evTag.of(entry.id), evTag.neu()]);
+        injectTags(parts, [evTag.base(), evTag.mob(), evTag.of(entry.id), ...(variant ? [evTag.variante(entry.id, variant.id)] : []), evTag.neu(), ...(istBoss(entry, variant) ? [bossTag(entry)] : [])]);
+        if (entry.event.team && fm.has('Health')) setFlag(parts, 'Team', q(mobTeamId(entry.event.team)));
         if (entry.event.persistent && fm.has('PersistenceRequired')) setFlag(parts, 'PersistenceRequired', '1b');
         if (entry.event.noPickup && fm.has('CanPickUpLoot')) setFlag(parts, 'CanPickUpLoot', '0b');
         // Reiter auf dem Mob gehören auch zum Event (zum Aufräumen), zählen aber nicht mit
@@ -130,21 +141,33 @@ DATAPACK_PARTS.push(({ add, problems }) => {
 });
 
 /* ---------- Wo wird eine Vorlage verwendet? ---------- */
-function mobUsage(id) {
-    const out = [];
-    for (const g of state.welt?.gebiete || []) {
-        (g.wellen || []).forEach((w, i) => {
-            if ((w.mobs || []).some(x => x.mob === id)) out.push(tr`Gebiet „${g.name}“, Welle ${i + 1}`);
-        });
+// Alle Stellen, an denen Mobs stehen: fn(liste mit { mob, … }, Text der Stelle, einzeln). einzeln: Wird die Vorlage gelöscht,
+// bleibt der Eintrag leer stehen (eine Entscheidung), sonst fällt er aus der Liste.
+function mobStellen(fn) {
+    const w = state.welt || {};
+    for (const g of w.gebiete || []) (g.wellen || []).forEach((x, i) => fn(x.mobs || [], tr`Gebiet „${g.name}“, Welle ${i + 1}`, false));
+    for (const r of state.regeln || []) fn([...r.dann.filter(d => d.art === 'mobs'), ...(r.wenn.art === 'mobtot' ? [r.wenn] : [])], tr`Regel „${regelName(r)}“`, true);
+    for (const t of w.tags || []) for (const x of t.tut) {
+        const text = tr`Tag „${t.name}“`;
+        if (x.art === 'mob') fn([x], text, true);
+        if (x.art === 'regel') fn([...x.dann.filter(d => d.art === 'mobs'), ...(x.wenn.art === 'mobtot' ? [x.wenn] : [])], text, true);
+        if (x.art === 'spawn') fn(x.mobs, text, false);
     }
-    return out;
+    const p = w.mobplan;
+    if (p) { fn(Object.values(p.entscheid), tr('Mobs in der Welt'), true); fn(p.wunsch, tr('Neue Mobs auf der Karte'), true); }
+}
+function mobUsage(id) {
+    const out = new Set();
+    mobStellen((l, text) => { if (l.some(x => x.mob === id)) out.add(text); });
+    return [...out];
 }
 
 // Funktionsname (ID) ändern und alle Verweise mitziehen
 function renameMobId(entry, wanted) {
-    const id = uniqueId(state.mobs, wanted, entry);
-    if (id === entry.id) return id;
-    for (const g of state.welt?.gebiete || []) for (const w of g.wellen || []) for (const x of w.mobs || []) if (x.mob === entry.id) x.mob = id;
+    const alt = entry.id, id = uniqueId(state.mobs, wanted, entry);
+    if (id === alt) return id;
+    mobStellen(l => l.forEach(x => { if (x.mob === alt) x.mob = id; }));
+    for (const w of regelWenns()) if (String(w.ereignis || '').startsWith(`mob_${alt}_p`)) w.ereignis = `mob_${id}_p${w.ereignis.slice(`mob_${alt}_p`.length)}`;
     entry.id = id;
     return id;
 }
@@ -182,11 +205,11 @@ function duplicateMobEntry(e) {
 function removeMobEntry(e) {
     const used = mobUsage(e.id);
     const msg = used.length
-        ? tr`Mob „${mobEntryLabel(e)}“ wird noch verwendet:\n\n${used.map(u => '• ' + u).join('\n')}\n\nTrotzdem löschen? Diese Wellen haben danach einen Mob weniger.`
+        ? tr`Mob „${mobEntryLabel(e)}“ wird noch verwendet:\n\n${used.map(u => '• ' + u).join('\n')}\n\nTrotzdem löschen? An diesen Stellen fehlt er danach.`
         : tr`Mob „${mobEntryLabel(e)}“ wirklich löschen?`;
     if (!confirm(msg)) return;
     state.mobs = state.mobs.filter(x => x !== e);
-    for (const g of state.welt?.gebiete || []) for (const w of g.wellen || []) w.mobs = (w.mobs || []).filter(x => x.mob !== e.id);
+    mobStellen((l, _, einzeln) => { if (einzeln) l.forEach(x => { if (x.mob === e.id) Object.assign(x, { mob: '', variante: '' }); }); else for (let i = l.length - 1; i >= 0; i--) if (l[i].mob === e.id) l.splice(i, 1); });
     if (!state.mobs.length) addMobEntry(newMobState(), true);
     if (!mobEntryById(state.currentMob)) state.currentMob = state.mobs[0].id;
     setMobFromEntry();
@@ -256,6 +279,8 @@ function datapackMobSection() {
         h('div', { class: 'gen-grid' },
             fm.has('PersistenceRequired') ? h('div', { class: 'field gen-bool' }, checkInput(e.event, 'persistent', tr('Kein Despawn'), { ch, help: HELP_DP.persistent })) : null,
             fm.has('CanPickUpLoot') ? h('div', { class: 'field gen-bool' }, checkInput(e.event, 'noPickup', tr('Hebt keine Items auf'), { ch, help: HELP_DP.noPickup })) : null),
+        fm.has('Health') ? [bossEditor(e, ch, () => { draw(); refreshMobLibraryNames(); }),
+            field(tr('Team'), mobTeamWahl(e.event, ch, draw), tr('Mobs im selben Team greifen sich nicht an, z. B. Räuber und ihre Gefangenen.'), HELP_DP.mobTeam)] : null,
         h('div', { class: 'hint', style: 'margin:2px 0 12px' }, tr('Tags beim Beschwören: '),
             h('code', null, [evTag.base(), evTag.mob(), evTag.of(e.id)].join(', ')), tr(' – dazu Gebiet und Welle, wenn eine Welle ihn beschwört.')),
         h('div', { class: 'section-label' }, tr('Varianten'), infoBtn(HELP_DP.variants, tr('Varianten'))),
@@ -271,6 +296,7 @@ function datapackMobSection() {
                     if (hp) v.leben = Math.round(baseHp * hp);
                     if (dmg && baseDmg != null) v.schaden = +(baseDmg * dmg).toFixed(1);
                     if (sc) v.groesse = sc;
+                    if (n === tr('Boss')) v.boss = 'ja';
                     if (n === tr('Boss')) v.anzeigename = (e.mob.name.text || mobName(md)) + ' ★';
                     e.varianten.push(v);
                     ch(); draw(); refreshMobLibraryNames();
@@ -339,7 +365,8 @@ function variantCard(e, v, i, redraw) {
         h('div', { class: 'gen-grid' },
             field(tr('Anzeigename'), textInput(v, 'anzeigename', { ch, placeholder: e.mob.name.text || mobName(md) }), tr('leer = wie normal')),
             fm.has('Health') ? field(tr('Lebenspunkte'), numInput(v, 'leben', { min: 1, step: 1, ch, placeholder: String(Number(e.mob.health) || attrDefault(md, 'max_health') || 20) }), tr('leer = wie normal')) : null,
-            hasDmg ? field(tr('Schaden pro Treffer'), numInput(v, 'schaden', { min: 0, step: 0.5, ch, placeholder: fmtNum(attrDefault(md, 'attack_damage') ?? 2) }), tr('2 = ein Herz')) : null,
+            hasDmg ? field(tr('Schaden pro Treffer'), numInput(v, 'schaden', { min: 0, step: 0.5, ch, placeholder: fmtNum(attrDefault(md, 'attack_damage') ?? 2) }), schadenText(applyVariant(e.mob, v)) || tr('2 = ein Herz')) : null,
+            fm.has('Health') ? field(tr('Boss'), h('select', { value: v.boss || '', onchange: ev => { v.boss = ev.target.value; ch(); redraw(); } }, [['', tr('wie normal')], ['ja', tr('ja, mit Lebensleiste')], ['nein', tr('nein')]].map(([k, l]) => h('option', { value: k }, l)))) : null,
             hasScale ? field(tr('Größe'), numInput(v, 'groesse', { min: 0.0625, max: 16, step: 0.1, ch, placeholder: '1' }), tr('1 = normal')) : null),
         slots.length ? h('div', { class: 'field-label', style: 'margin:4px 0 6px' }, tr('Ausrüstung')) : null,
         slots.length ? equipRow : null,

@@ -2,8 +2,8 @@
 
 Was der Datapack-Generator liefern und lesen muss, damit er mit dem
 [Minecraft Server Panel](https://github.com/TomsEVF/minecraft-server-panel) zusammenspielt.
-Stand: 8. November 2026 (Panel-Reiter **Export**). Maßgeblich ist der Code im Panel:
-`app/lootscan.py` (CSV), `app/worldmap.py` (Kartenbild) und `app/datapacks.py` (ZIP und `panel.json`).
+Stand: 3. Dezember 2026 (Panel-Reiter **Export**). Maßgeblich ist der Code im Panel:
+`app/lootscan.py` (CSV), `app/weltmodell.py` (Welt-Export) und `app/datapacks.py` (ZIP und `panel.json`).
 
 Ohne Panel funktioniert alles genauso: Die CSV kommt dann aus `tools/lootscan.py`, die
 Funktionen ruft man per `/function` auf.
@@ -113,111 +113,57 @@ Minecraft nicht, nach dem Entladen des Chunks wäre es weg (auf 1.21.5 und 26.3 
 
 ---
 
-## 2. Karte mit Ebenen (Panel → Generator)
+## 2. Welt-Export (Panel → Generator)
 
-Reiter **Export → Karte mit Ebenen**. Ergebnis ist eine ZIP
-`karte_<welt>_<dimension>_<JJJJ-MM-TT_hhmmss>.zip` mit einem PNG pro Ebene (8 Bit RGB, Norden
-oben, 1/2/4/8 Pixel pro Block). Alle Bilder einer ZIP sind gleich groß und deckungsgleich.
+Reiter **Export → Welt für den Datapack-Generator** (Panel: `app/weltmodell.py`, auch auf der
+Kommandozeile: `python3 -m app.weltmodell WELT ZIEL.zip [--bereich X1 Z1 X2 Z2] [--y VON BIS]`).
+Ergebnis ist eine ZIP `welt_<welt>_<JJJJ-MM-TT_hhmmss>.zip`, nur Oberwelt. Für 1000 × 1000 Blöcke
+etwa 10–30 Sekunden und 2–10 MB.
 
 | Datei | Inhalt |
 | --- | --- |
-| `hoehe.png` | Geländehöhe je Block (Höhenkarte) |
-| `00_oberflaeche.png` | Oberfläche, RGB (fehlt, wenn nicht gewählt – z. B. im Nether) |
-| `NN_y<oben>_bis_y<unten>.png` | je Schicht ein Bild, RGBA, von oben nach unten nummeriert, z. B. `01_y127_bis_y96.png` |
-| `NN_y<oben>_bis_y<unten>_boden.png` | je Schicht das Boden-Y je Block (Höhenkarte) |
-| `karte.json` | Bereich, Maßstab, Liste der Ebenen, Kodierung der Höhenkarten |
+| `modell.json` | `app`, `format` (1), `art: "weltmodell"`, `welt`, `dimension`, Bereich `x1 z1 x2 z2` (x2/z2 ausschließlich), `y_min`, `y_max`, `kachel` (128), `kacheln` (Liste `"<tx>_<tz>"`), `klassen`, `chunks`, `fehlend`, `fehler`, `loot`, `entities`, `weltgrenze` (`{size, x, z}` oder null), `erstellt` (Unix-Zeit) |
+| `palette.json` | Blockzustände: `{ id, klasse, farbe: [r, g, b], zustand? }`. Eintrag 0 ist Luft |
+| `kacheln/<tx>_<tz>.bin` | 128 × 128 Säulen ab Block `tx·128`, `tz·128`, Zeile für Zeile (z, dann x) |
+| `loot.csv` | wie Abschnitt 1 |
+| `entities.json` | alle Entities der Oberwelt im Bereich |
+| `biome.json` | *optional:* `{ zelle: 4, palette: ["minecraft:plains", …] }` |
+| `biome/<tx>_<tz>.bin` | *optional:* Biome je Kachel, siehe unten |
 
-`karte.json`:
+**Säule:** uint16 Anzahl Läufe, dann je Lauf uint16 Länge und uint16 Palette-Index, von `y_min`
+aufwärts, little-endian. Die Längen ergeben zusammen `y_max − y_min`. Anzahl 0 = keine Daten
+(Chunk fehlt oder liegt außerhalb des Bereichs).
 
-```json
-{"dimension": "minecraft:overworld", "x1": -500, "z1": -500, "x2": 500, "z2": 500,
- "pixel_pro_block": 4, "norden": "oben",
- "ebenen": [
-   {"datei": "00_oberflaeche.png", "name": "Oberfläche", "ebene": "oberflaeche"},
-   {"datei": "01_y127_bis_y96.png", "name": "Y 127 bis 96", "ebene": "schicht", "y_oben": 127, "y_unten": 96,
-    "transparent": true, "boden": "01_y127_bis_y96_boden.png"}
- ],
- "hoehe": "hoehe.png",
- "hoehen_kodierung": {"pixel_pro_block": 1, "y": "R * 256 + G - 2048",
-   "blau": {"255": "Wert gültig", "0": "nicht erkundet", "64": "Schicht: massiver Fels bis zur Unterkante",
-            "128": "Schicht: Luft ohne Boden (Höhle, Schlucht)", "192": "Schicht: über dem Gelände (im Schichtbild durchsichtig)"}},
- "chunks": 4096, "fehlend": 0, "fehler": 0, "erstellt": 1762700000.0}
-```
+**Biome (optional, ältere Exporte enthalten sie nicht):** Minecraft speichert Biome in Zellen von 4 × 4 × 4 Blöcken. Je
+Kachel aus `modell.json` gibt es eine Datei `biome/<tx>_<tz>.bin` mit 32 × 32 Säulen (128 / `zelle`), Zeile für Zeile (z, dann x),
+im selben Format wie oben: uint16 Anzahl Läufe, dann je Lauf uint16 Länge und uint16 Palette-Index, little-endian. Die
+Längen zählen Zellen, nicht Blöcke, aufwärts ab `y_min` (durch 4 teilbar), zusammen `(y_max − y_min) / 4`, aufgerundet. Der Index zeigt in
+`palette` von `biome.json`; Anzahl 0 = keine Daten. `format` bleibt 1. Fehlen die Dateien, geht alles andere wie bisher: Das
+Datapack erkennt Biome im Spiel selbst, nur auf der Karte sind sie nicht zu sehen und Loot-Tags an Biomen treffen nichts.
 
-Eine Schicht zeigt den Boden offener Räume zwischen `y_oben` und `y_unten` (einschließlich):
-Höhlen, Keller, Dungeons, Räume in Gebäuden. Massiver Fels ist dunkelgrau (58, 54, 52), kein
-Boden in der Schicht fast schwarz (14, 14, 20), nicht erkundete Chunks (24, 24, 28).
+**Klassen:** `luft`, `fest`, `fluessig`, `laub`, `glas`, `deko` (Gras, Blumen, Fackeln, Schilder –
+man geht hindurch), `halb` (Stufen, Treppen, Truhen, Betten, Teppich), `hoch` (Zäune, Mauern),
+`tuer` (Türen, Falltüren, Zauntore), `leiter` (Leitern, Ranken, Gerüst). Läufe der Klassen `luft`,
+`fest`, `fluessig`, `laub` und `glas` fassen verschiedene Blöcke zusammen und nennen den
+obersten (seine Farbe gilt für den Boden). Bei den übrigen Klassen bleibt jeder Zustand
+(`facing`, `half`, `open`, `type`, `hinge`, `part`, `axis`, `shape`, `attachment`, `hanging`, `layers`)
+erhalten – z. B. für Türen als Raumgrenzen.
 
-**Höhenkarten** (`hoehe.png` und `NN_…_boden.png`): verlustfreie PNGs (8 Bit RGB), immer
-1 Pixel pro Block, gleicher Bereich wie die Bilder, eigener `minecraft-bounds`-Block mit
-`"pixel_pro_block": 1`. Browser lesen PNGs nur mit 8 Bit pro Kanal, deshalb ist die Höhe auf
-zwei Kanäle verteilt:
+**Entity:** `{ uuid, typ, x, y, z, yaw, pitch, name, tags, persistent, ausruestung, leben?, reiter?, snbt }`.
+`snbt` sind die vollständigen Daten ohne UUID, Position, Bewegung und Laufzeitwerte (Brain, Fallhöhe …),
+direkt für `summon <typ> <x> <y> <z> <snbt>`.
+Der Generator nutzt die Entities für den **Mob-Plan** (`js/welt/mobs.js`): Entscheidungen hängen an der `uuid`
+(die Befehle im Datapack sprechen das Original über die UUID an), „jede Runde neu“ beschwört eine Kopie aus `snbt`.
+Fehlt eine `uuid` oder die Position, erscheint die Entity nicht in der Liste. Entities mit dem Tag `<ns>` oder
+`<ns>_…` (eigene Event-Mobs), Items, Geschosse und Spieler blendet der Generator aus.
 
-- **Y = R · 256 + G − 2048**
-- **Blau** sagt, was dort ist: `255` Wert gültig · `0` nicht erkundet · nur in Boden-Karten:
-  `64` massiver Fels bis zur Unterkante · `128` Luft ohne Boden (Höhle, Schlucht unter dem
-  Gelände) · `192` über dem Gelände (im Schichtbild durchsichtig). Rot/Grün sind nur bei Blau
-  `255` gültig, sonst 0.
-
-`hoehe.png` ist die Geländehöhe: Y des obersten Blocks ohne Laub (Höhenkarte
-`MOTION_BLOCKING_NO_LEAVES` aus dem Chunk; fehlt sie, aus den Blöcken berechnet). Eine
-`_boden.png` gibt je Pixel das Y des Bodens, den die Schicht zeigt.
-
-**Durchsichtig:** Schichtbilder sind RGBA. Liegt die Unterkante einer Schicht über der
-Geländehöhe und gibt es in der Schicht keinen Boden, ist das Pixel durchsichtig (Alpha 0);
-ein Boden über dem Gelände (z. B. Laubdach, Baumhaus aus Laub) bleibt sichtbar. Unter dem
-Gelände bleibt alles deckend: Fels grau, Höhlenboden farbig, Höhlenluft ohne Boden dunkel –
-eine Höhle wird also nie mit „Himmel“ verwechselt. Gitter, Grenze und Loot-Marker sind immer
-deckend. In `karte.json` steht bei solchen Schichten `"transparent": true`; fehlt das (alte
-Exporte), sind die Schichtbilder RGB.
-
-**Für den Generator:** Ist eine Schicht `"transparent": true`, entfällt das Raten über Farben –
-Alpha 0 heißt „über dem Gelände“. Ohne die Kennzeichnung (alte Exporte) das bisherige
-Verfahren. Beim Import müssen erhalten bleiben: die Transparenz der Schichtbilder (also nicht
-nach JPEG/WebP ohne Alpha wandeln) und die Höhenkarten unverändert (PNG, nicht verkleinern,
-nicht glätten – sonst stimmen die Werte nicht mehr). Höhe an Blockposition (x, z):
-Pixel `(x - x1, z - z1)` der Höhenkarte, unabhängig vom `pixel_pro_block` der Bilder.
-Anwendungen: Y-Höhe beim Überfahren anzeigen (Gelände, in einer Schicht deren Boden), neue
-Spawnpunkte/Loot-Stellen auf Bodenhöhe setzen (Gelände-Y + 1 bzw. Boden-Y + 1), zu einer
-Loot-Stelle die Schicht mit `y_unten ≤ y ≤ y_oben` vorwählen.
-
-**Koordinaten in jedem Bild:** iTXt-Block mit dem Schlüssel `minecraft-bounds`, Inhalt JSON:
-
-```json
-{"dimension": "minecraft:overworld", "x1": -500, "z1": -500, "x2": 500, "z2": 500,
- "pixel_pro_block": 4, "norden": "oben", "ebene": "oberflaeche"}
-```
-
-Bei Schichten `"ebene": "schicht", "y_oben": 127, "y_unten": 96`. Ein Bild lässt sich also
-auch einzeln (aus der ZIP genommen) richtig platzieren.
-`x1`/`z1` = linke obere Bildecke, `x2`/`z2` = rechte untere (Blockkanten, ausschließlich).
-Pixel (px, py) zeigt den Block `x = x1 + floor(px / pixel_pro_block)`,
-`z = z1 + floor(py / pixel_pro_block)`.
-
-**Empfehlung für den Generator:** die ZIP annehmen, `karte.json` lesen und die Ebenen als umschaltbare Hintergründe anbieten (Spawn-Bereich in Höhe Y → passende Schicht vorwählen). Beim Hochladen eines einzelnen PNG die Chunks durchgehen (8 Byte
-Signatur, dann Länge/Typ/Daten/CRC); bei `iTXt` mit Schlüssel `minecraft-bounds` die beiden
-Ecken direkt übernehmen und das Einpassen über zwei Punkte überspringen. Aufbau eines
-iTXt-Blocks: `Schlüssel \0 Komprimiert(1 Byte) Methode(1 Byte) Sprache \0 Übersetzt \0 Text`
-– das Panel schreibt unkomprimiert, Sprache und Übersetzung leer.
-
-**So macht es der Generator:** Karte laden nimmt die ZIP – oder alle Dateien des entpackten
-Ordners auf einmal, auch einzelne PNGs – und liest die Koordinaten aus `minecraft-bounds`, sonst
-aus `karte.json`. Je Dimension gibt es einen Export; neben der Karte steht ein langer
-Höhen-Regler (oben Oberfläche, darunter die Schichten). Die Bilder werden auf höchstens 4096
-Pixel Kantenlänge und etwa 2 MB je Ebene verkleinert (WebP mit Alpha, sonst PNG) und in die
-Projektdatei eingebettet; die Höhenkarten bleiben unverändert.
-In einer Schicht liegt darunter die Oberfläche: Wo die Schicht durchsichtig ist (über dem
-Gelände), sieht man sie. Aus den Höhenkarten entsteht je Schicht eine Abdunkelung: Boden unter
-dem Gelände (Boden-Y kleiner als Gelände-Y, also etwas darüber), Fels und Höhlenluft werden
-dunkel, alles unter freiem Himmel bleibt hell. Wo die Schicht nur Höhlenluft hat (Blau `128`),
-schaut die Karte je Block nach unten durch und zeigt die nächste tiefere Schicht mit Boden oder
-Fels. Alte Exporte ohne `transparent`: Pixel „kein
-Boden“ (14, 14, 20) werden durchsichtig, die Oberfläche darunter leicht abgedunkelt.
-Aus den Höhenkarten zeigt die Karte beim Überfahren Gelände-Y und Boden-Y, setzt neue Punkte auf
-Boden-Y + 1 (in der Schicht deren Boden, bei Höhlenluft der nächste tiefere; sonst Gelände-Y + 1)
-und stellt beim Auswählen einer Loot-Stelle den Regler auf die Schicht mit `y_unten ≤ y ≤ y_oben`.
-Wahlweise zeigt die Karte Loot-Stellen und Bereiche nur in der gewählten Schicht. Ein Bild ohne
-`minecraft-bounds` wird wie bisher über zwei Punkte eingepasst.
+**So macht es der Generator** (`js/welt/modell.js`): Die ZIP wird in IndexedDB und – Base64 – in der
+Projektdatei (`welt.modellZip`) abgelegt; im Browser-Speicher steht nur eine Kurzinfo (`welt.modell`).
+`loot.csv` wird wie eine CSV abgeglichen (Tags bleiben). Die Karte zeichnet je Höhe einen
+**Schnitt**: Von der Schnitthöhe abwärts zeigt sie je Säule den ersten Boden (Block, auf dem man
+stehen kann, mit freiem Block darüber); überdacht (Höhlen, Räume) etwas dunkler, tiefer als die
+eingestellte Tiefe dunkel. „Oberfläche“ zeigt das Gelände von oben mit Relief. Neue Punkte rasten
+auf den Boden unter der Schnitthöhe ein (zwei Blöcke frei darüber).
 
 ---
 
@@ -270,8 +216,8 @@ Liegt ganz oben in der ZIP, neben `pack.mcmeta`. Minecraft ignoriert sie.
 ```json
 {
   "aktionen": [
-    {"name": "Runde starten", "funktion": "pvp_event:start",
-     "beschreibung": "Befüllt alle Loot-Stellen und startet den Ablauf",
+    {"name": "Runde starten", "funktion": "pvp_event:start", "gruppe": "Runde",
+     "beschreibung": "Startet die Runde und ihre Regeln",
      "bestaetigen": "Neue Runde starten? Laufende Runde wird beendet."},
     {"name": "Runde stoppen", "funktion": "pvp_event:stop",
      "bestaetigen": "Runde stoppen und alle Event-Mobs entfernen?", "gefaehrlich": true},
@@ -279,29 +225,36 @@ Liegt ganz oben in der ZIP, neben `pack.mcmeta`. Minecraft ignoriert sie.
     {"name": "Loot leeren", "funktion": "pvp_event:loot/leeren",
      "bestaetigen": "Alle Loot-Stellen leeren?", "gefaehrlich": true},
     {"name": "Burg nachfüllen", "funktion": "pvp_event:loot/kategorie/burg"},
-    {"name": "Burg: Welle auslösen", "funktion": "pvp_event:gebiete/burg/ausloesen"}
+    {"name": "Burg: Welle auslösen", "funktion": "pvp_event:gebiete/burg/ausloesen"},
+    {"name": "Alarm", "funktion": "pvp_event:regeln/r12/ausloesen", "beschreibung": "per Knopf im Panel → Titel „Alarm!“, Ton …"},
+    {"name": "Mob-Plan anwenden", "funktion": "pvp_event:mobplan/welt", "beschreibung": "Mobs der Welt einmal ändern …"}
   ]
 }
 ```
 
 | Schlüssel | Pflicht | Bedeutung | Grenze |
 | --- | --- | --- | --- |
-| `aktionen` | ja | Liste der Knöpfe in Anzeigereihenfolge | höchstens 20, der Rest wird ignoriert |
+| `aktionen` | ja | Liste der Knöpfe in Anzeigereihenfolge | höchstens 200, der Rest wird ignoriert (Panels vor Dezember 2026: 20) |
 | `name` | ja | Beschriftung | 60 Zeichen |
 | `funktion` | ja | `namespace:pfad` **ohne** `.mcfunction`; muss als Datei im Datapack liegen | sonst wird der Eintrag ignoriert und das Panel zeigt eine Warnung |
 | `beschreibung` | nein | grauer Text neben dem Knopf | 200 Zeichen |
 | `bestaetigen` | nein | Rückfrage vor dem Ausführen; ohne sie läuft die Funktion sofort | 200 Zeichen |
+| `gruppe` | nein | Überschrift, unter der das Panel den Knopf einsortiert; ab 13 Knöpfen sind alle Gruppen außer der ersten zugeklappt | 40 Zeichen |
 | `gefaehrlich` | nein | `true` färbt den Knopf rot | |
 
-Englische Schlüssel (`actions`, `function`, `description`, `confirm`, `dangerous`) werden
+Englische Schlüssel (`actions`, `function`, `description`, `confirm`, `group`, `dangerous`) werden
 ebenfalls gelesen. Die englische Oberfläche des Generators kann also beide schreiben; das
 Panel zeigt die Texte so, wie sie in der Datei stehen. Ohne `panel.json` listet das Panel
 alle Funktionen des Datapacks zum Ausführen auf.
 
 **Empfohlener Inhalt** (in dieser Reihenfolge): Runde starten, Runde stoppen, Loot befüllen,
-Loot leeren, je Kategorie „nachfüllen“, je Gebiet „Welle auslösen“. Interne Funktionen
+Loot leeren, je Loot-Tag „nachfüllen“, je Gebiet „Welle auslösen“. Interne Funktionen
 (`intern/…`, `takt`) gehören nicht hinein.
 
 **So macht es der Generator:** genau diese Knöpfe in dieser Reihenfolge, Schlüssel immer
 deutsch, Texte in der Sprache, die in den Datapack-Einstellungen für die Ansagen gewählt ist.
-Gibt es mehr als 20 Knöpfe, zeigt die Prüfung vor dem Export eine Warnung.
+Die Gruppen heißen Runde, Loot, Mobs, Regeln, Gebiete und Test. Beim Export lässt sich jeder Knopf
+abwählen („Knöpfe im Server-Panel“); im Projekt stehen die abgewählten in `datapack.panelOhne`. Gibt es
+mehr als 200 Knöpfe, zeigt die Prüfung eine Warnung. Sind die Test-Hilfen eingeschaltet, kommen am
+Ende Test-Knöpfe dazu (`test/an`, `test/aus`, `test/regel/<id>`). Ein älteres Panel kennt `gruppe`
+nicht und zeigt nur die ersten 20 Knöpfe – deshalb steht das Wichtigste vorn.

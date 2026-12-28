@@ -23,21 +23,58 @@ try {
 const saveShelf = () => { try { localStorage.setItem('bookshelf.state', JSON.stringify(shelf)); } catch { /* egal */ } };
 
 function newBook(id) {
-    return { ...newItem(id), title: '', author: '', pages: [''] };
+    return { ...newItem(id), pages: [''] };
 }
+
+/* ---------- Text in Büchern (Regal, Kits, Händler, Loot-Tables) ---------- */
+const BUCH_ITEMS = new Set(['written_book', 'writable_book']);
+const buchSeiten = b => (Array.isArray(b.pages) ? b.pages : []).filter(p => String(p).trim() !== '');
+const buchTitel = b => (b.title || tr('Buch')).slice(0, 32);
+// Komponente [Name, SNBT] mit Titel, Autor und Seiten; null, wenn das Item keinen Text trägt
+function buchKomponente(b, immer = false) {
+    const id = strip(b.id), pages = buchSeiten(b);
+    if (id === 'written_book' && (immer || pages.length || b.title || b.author)) {
+        const parts = [`title:${q(buchTitel(b))}`, `author:${q(b.author || tr('Unbekannt'))}`];
+        if (pages.length) parts.push(`pages:[${pages.map(p => textComponent({ text: p })).join(',')}]`);
+        return ['minecraft:written_book_content', `{${parts.join(',')}}`];
+    }
+    if (id === 'writable_book' && pages.length) return ['minecraft:writable_book_content', `{pages:[${pages.map(p => q(p)).join(',')}]}`];
+    return null;
+}
+// dasselbe als JSON für Loot-Tables (Komponente set_components); Seiten vor 1.21.5 als Text mit JSON darin
+function buchKomponenteJson(b) {
+    const pages = buchSeiten(b);
+    if (strip(b.id) === 'writable_book') return pages.length ? ['minecraft:writable_book_content', { pages }] : null;
+    if (strip(b.id) !== 'written_book' || !(pages.length || b.title || b.author)) return null;
+    return ['minecraft:written_book_content', { title: buchTitel(b), author: b.author || tr('Unbekannt'), pages: pages.map(p => (vAtLeast('1.21.5') ? { text: p } : JSON.stringify({ text: p }))) }];
+}
+// Titel, Autor und Seiten bearbeiten
+function buchFelder(b, ch) {
+    if (!Array.isArray(b.pages) || !b.pages.length) b.pages = [''];
+    const pagesBox = h('div');
+    const drawPages = () => pagesBox.replaceChildren(
+        ...b.pages.map((p, k) => h('div', { class: 'list-row' },
+            h('span', { class: 'hint', style: 'width:52px' }, tr`Seite ${k + 1}`),
+            h('textarea', { rows: 3, value: p, style: 'flex:1;min-width:180px', oninput: ev => { b.pages[k] = ev.target.value; ch(); } }),
+            h('button', { class: 'icon-btn', title: tr('Seite löschen'), onclick: () => { b.pages.splice(k, 1); if (!b.pages.length) b.pages.push(''); ch(); drawPages(); } }, '🗑'))),
+        h('button', { class: 'btn btn-small', onclick: () => { b.pages.push(''); drawPages(); } }, tr('+ Seite')));
+    drawPages();
+    if (strip(b.id) === 'writable_book') return h('div', null, h('div', { class: 'field-label', style: 'margin-bottom:6px' }, tr('Seiten (noch bearbeitbar)')), pagesBox);
+    return h('div', null,
+        h('div', { class: 'grid-2' },
+            field(tr('Titel (max. 32 Zeichen)'), h('input', { type: 'text', maxlength: 32, value: b.title || '', oninput: ev => { b.title = ev.target.value; ch(); } })),
+            field(tr('Autor'), textInput(b, 'author', { ch, placeholder: tr('z. B. Server-Team') }))),
+        h('div', { class: 'field-label', style: 'margin-bottom:6px' }, tr('Seiten'), infoBtn(HELP.bookPages, tr('Seiten'))), pagesBox);
+}
+// Trank-Auswahl (Tränke und Pfeile)
+const trankWahl = (obj, ch) => selectInput(obj, 'potion',
+    [['', tr('– kein Effekt (Wasserflasche) –')], ...inVersion('potions', POTIONS).sort((a, b) => a[1].localeCompare(b[1], 'de'))], { ch });
 
 // Buch als Eintrag der Items-Liste (mit Slot)
 function bookSnbt(b, slot) {
     const comps = itemComponents(b);
-    const pages = (b.pages || []).filter(p => p.trim() !== '');
-    if (strip(b.id) === 'written_book') {
-        const parts = [`title:${q((b.title || tr('Buch')).slice(0, 32))}`, `author:${q(b.author || tr('Unbekannt'))}`];
-        if (pages.length) parts.push(`pages:[${pages.map(p => textComponent({ text: p })).join(',')}]`);
-        comps.push(`"minecraft:written_book_content":{${parts.join(',')}}`);
-    }
-    if (strip(b.id) === 'writable_book' && pages.length) {
-        comps.push(`"minecraft:writable_book_content":{pages:[${pages.map(p => q(p)).join(',')}]}`);
-    }
+    // ein geschriebenes Buch braucht immer Titel und Autor
+    if (!buchKomponente(b) && buchKomponente(b, true)) comps.push(buchKomponente(b, true).map((x, i) => (i ? x : `"${x}"`)).join(':'));
     const p = [`Slot:${slot}b`, `id:${q(nsId(b.id))}`];
     if (comps.length) p.push(`components:{${comps.join(',')}}`);
     return '{' + p.join(',') + '}';
@@ -129,27 +166,14 @@ function openBookshelfBuilder() {
     function bookEditor(b, i) {
         const id = strip(b.id);
         const ch = () => drawCmd();
-        const pagesBox = h('div');
-        const drawPages = () => pagesBox.replaceChildren(
-            ...b.pages.map((p, k) => h('div', { class: 'list-row' },
-                h('span', { class: 'hint', style: 'width:52px' }, tr`Seite ${k + 1}`),
-                h('textarea', { rows: 2, value: p, style: 'flex:1;min-width:180px', oninput: ev => { b.pages[k] = ev.target.value; ch(); } }),
-                h('button', { class: 'icon-btn', title: tr('Seite löschen'), onclick: () => { b.pages.splice(k, 1); if (!b.pages.length) b.pages.push(''); ch(); drawPages(); } }, '🗑'))),
-            h('button', { class: 'btn btn-small', onclick: () => { b.pages.push(''); drawPages(); } }, tr('+ Seite')));
-        drawPages();
         return h('div', null,
             h('div', { class: 'editor-item', style: 'margin-bottom:10px' }, icon(b.id),
                 h('div', { style: 'flex:1' }, h('div', { class: 'name' }, tr`Platz ${i + 1}: ${b.name.text || itemName(b.id)}`), h('div', { class: 'id' }, 'minecraft:' + id)),
                 h('button', { class: 'btn btn-small', onclick: () => pickBook(i) }, tr('Tauschen')),
                 h('button', { class: 'icon-btn', title: tr('Platz leeren'), onclick: () => { shelf.slots[i] = null; draw(); } }, '🗑')),
-            id === 'written_book' ? h('div', null,
-                h('div', { class: 'grid-2' },
-                    field(tr('Titel (max. 32 Zeichen)'), h('input', { type: 'text', maxlength: 32, value: b.title, oninput: ev => { b.title = ev.target.value; ch(); } })),
-                    field(tr('Autor'), textInput(b, 'author', { ch, placeholder: tr('z. B. Server-Team') }))),
-                h('div', { class: 'field-label', style: 'margin-bottom:6px' }, tr('Seiten'), infoBtn(HELP.bookPages, tr('Seiten'))), pagesBox) : null,
-            id === 'writable_book' ? h('div', null, h('div', { class: 'field-label', style: 'margin-bottom:6px' }, tr('Seiten (noch bearbeitbar)')), pagesBox) : null,
+            BUCH_ITEMS.has(id) ? buchFelder(b, ch) : null,
             h('div', { class: 'row', style: 'margin-top:10px;flex-wrap:wrap' },
-                h('button', { class: 'btn btn-small', onclick: () => openMobItemEditor(null, b, { noCount: true, onDone: draw }) },
+                h('button', { class: 'btn btn-small', onclick: () => openMobItemEditor(null, b, { noCount: true, keinBuch: true, onDone: draw }) },
                     id === 'enchanted_book' ? tr('Verzauberungen, Name & Beschreibung …') : tr('Name, Beschreibung & Glanz …')),
                 b.ench.length ? h('span', { class: 'badge purple' }, b.ench.map(e => `${enchName(e.id)} ${roman(Number(e.lvl) || 1)}`).join(', ')) : null,
                 b.name.text ? h('span', { class: 'badge gold' }, `„${b.name.text}“`) : null));

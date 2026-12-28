@@ -1,10 +1,10 @@
 'use strict';
 
 /* =====================================================================
- * Einstellungsfenster (⚙ oben rechts)
+ * Einstellungsfenster (Projektmenü oben links → Einstellungen)
  *
  *   Projekt       speichern, laden (Projektdatei oder einzelne Loot-Table-JSON)
- *   Importieren   Loot-Stellen (CSV), Kartenbild, Mob-Vorlage
+ *   Importieren   Welt-Export des Panels, Loot-Stellen (CSV), Mob-Vorlage
  *   Oberfläche    Minecraft-Version, Sprache, Erklärtexte
  *   Darstellung   Farbschema (dunkel, hell, wie das System), kompakte Ansicht
  *
@@ -30,12 +30,6 @@ function saveUiPrefs() {
 }
 applyUiPrefs();
 systemLight?.addEventListener?.('change', applyUiPrefs);
-
-// Version am Knopf, damit man sie ohne Öffnen sieht
-function updateSettingsBadge() {
-    const b = $('#settings-version');
-    if (b) b.textContent = state.version;
-}
 
 const SETTINGS_SECTIONS = [
     ['projekt', tr('Projekt')],
@@ -78,9 +72,9 @@ function openSettings(section = 'projekt') {
             row(tr('Loot-Stellen (CSV)'), h('div', { class: 'row', style: 'gap:8px' },
                 h('button', { class: 'btn', onclick: () => { m.close(); pickLootCsv(); } }, (state.welt.lootStellen || []).length ? tr('CSV erneut importieren (abgleichen)') : tr('CSV importieren')),
                 infoBtn(HELP_DP.csv, tr('CSV-Import'))),
-                tr('Aus dem Minecraft Server Panel oder aus tools/lootscan.py. Danach geht es im Zusammenbau weiter.')),
-            row(tr('Karte'), h('button', { class: 'btn', onclick: () => { m.close(); pickMapImage(); } }, karteBild || Object.keys(state.welt.kartenExport || {}).length ? tr('Andere Karte …') : tr('Karte laden …')),
-                tr('Den Karten-Export des Panels (die ZIP oder alle Dateien des entpackten Ordners) – oder ein anderes Bild deiner Welt, das du danach über zwei Punkte einpasst.')),
+                tr('Aus dem Minecraft Server Panel oder aus tools/lootscan.py. Die Stellen erscheinen dann auf der Karte.')),
+            row(tr('Welt'), h('button', { class: 'btn', onclick: () => { m.close(); pickWeltExport(); } }, state.welt.modell ? tr('Neuen Welt-Export laden …') : tr('Welt-Export laden …')),
+                tr('Die ZIP aus dem Panel (Export → Welt für den Datapack-Generator): Welt blockgenau, Loot-Stellen und Mobs.')),
             row(tr('Mob-Vorlage'), borrow('#mob-load'), tr('Ein gespeicherter Mob (.mob.json) wird als neue Vorlage hinzugefügt.')),
             borrow('#mob-file')),
         sec('oberflaeche', tr('Oberfläche'),
@@ -108,8 +102,4 @@ function openSettings(section = 'projekt') {
     return m;
 }
 
-function initSettings() {
-    $('#btn-settings').addEventListener('click', () => openSettings());
-    updateSettingsBadge();
-    versionListeners.push(updateSettingsBadge);
-}
+function initSettings() { /* das Fenster wird erst beim Öffnen gebaut */ }

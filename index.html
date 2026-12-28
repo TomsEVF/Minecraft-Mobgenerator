@@ -5,29 +5,28 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Minecraft Tools · Datapack-Generator</title>
     <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/oberflaeche.css">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 </head>
 <body>
     <header class="topbar">
-        <div class="brand">
-            <span class="brand-icon" id="brand-icon"></span>
-            <div>
-                <h1>Minecraft<span>Tools</span></h1>
-                <div class="brand-sub" id="brand-sub"></div>
-            </div>
-        </div>
+        <button class="projekt" id="btn-projekt" aria-haspopup="menu" title="Projekt, Welt, Einstellungen, Anleitung">
+            <span id="brand-icon"></span><span id="projekt-name"></span><span class="pfeil">▾</span>
+        </button>
         <nav class="tabs" role="tablist">
-            <button class="tab" role="tab" data-view="loot" id="tab-loot"><span class="tab-icon" id="tab-icon-loot"></span>Loot-Tables</button>
-            <button class="tab" role="tab" data-view="mob" id="tab-mob"><span class="tab-icon" id="tab-icon-mob"></span>Mobs</button>
-            <button class="tab" role="tab" data-view="blocks" id="tab-blocks"><span class="tab-icon" id="tab-icon-blocks"></span>Bausteine</button>
-            <button class="tab" role="tab" data-view="events" id="tab-events"><span class="tab-icon" id="tab-icon-events"></span>Ereignisse</button>
-            <button class="tab" role="tab" data-view="map" id="tab-map"><span class="tab-icon" id="tab-icon-map"></span>Karte</button>
-            <button class="tab" role="tab" data-view="assembly" id="tab-assembly"><span class="tab-icon" id="tab-icon-assembly"></span>Zusammenbau</button>
+            <button class="tab" role="tab" data-view="map" id="tab-map">Karte</button>
+            <button class="tab" role="tab" data-view="tags" id="tab-tags">Tags</button>
+            <button class="tab" role="tab" data-view="library" id="tab-library">Bibliothek</button>
+            <button class="tab" role="tab" data-view="assembly" id="tab-assembly">Runde</button>
+            <button class="tab" role="tab" data-view="story" id="tab-story">Geschichte</button>
         </nav>
-        <div class="top-actions">
-            <button class="btn btn-guide" id="btn-guide" title="Schritt-für-Schritt-Anleitung öffnen">📖 Anleitung</button>
-            <button class="btn" id="btn-settings" title="Projekt, Importe, Version, Sprache und Darstellung">⚙ Einstellungen <span class="badge" id="settings-version"></span></button>
-        </div>
+        <span class="spacer"></span>
+        <button class="k-knopf nur-bild" id="btn-zurueck" title="Rückgängig (Strg/⌘ + Z)" aria-label="Rückgängig"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3L2.5 6.5 6 10M3 6.5h6.5a3.5 3.5 0 010 7H7"/></svg></button>
+        <button class="k-knopf nur-bild" id="btn-vor" title="Wiederholen (Strg/⌘ + Umschalt + Z)" aria-label="Wiederholen"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3l3.5 3.5L10 10M13 6.5H6.5a3.5 3.5 0 000 7H9"/></svg></button>
+        <button class="k-knopf suche" id="btn-suche"><span class="lupe">⌕</span><span class="suchwort">Suchen</span><span class="spacer"></span><kbd></kbd></button>
+        <button class="k-knopf" id="btn-verbindung" hidden></button>
+        <button class="k-knopf" id="btn-hinweise" aria-haspopup="menu" hidden></button>
+        <button class="btn btn-primary" id="asm-download">Datapack exportieren</button>
         <!-- Bedienelemente des Einstellungsfensters (kern/einstellungen.js holt sie beim Öffnen hinein) -->
         <div id="settings-parts" hidden>
             <button class="btn" id="btn-load" title="Gespeichertes Projekt öffnen (.datapack.json oder alte .lootproject.json)">Projekt laden</button>
@@ -52,7 +51,7 @@
     <!-- ============ Loot-Tables ============ -->
     <section class="view" id="view-loot">
         <div class="toolbar">
-            <div class="toolbar-title">Loot-Table bauen</div>
+            <div class="toolbar-title" data-bib="loot"></div>
             <div class="toolbar-actions">
                 <button class="btn" id="btn-new" title="Weitere Loot-Table anlegen – die anderen bleiben erhalten">+ Neue Loot-Table</button>
                 <button class="btn btn-accent" id="btn-sim" title="Loot testweise auswürfeln">Testwurf</button>
@@ -84,7 +83,7 @@
     <!-- ============ Mob-Generator ============ -->
     <section class="view" id="view-mob" hidden>
         <div class="toolbar">
-            <div class="toolbar-title">Mob-Vorlage bauen</div>
+            <div class="toolbar-title" data-bib="mobs"></div>
             <div class="toolbar-actions">
                 <button class="btn" id="mob-new" title="Weitere Mob-Vorlage anlegen – die anderen bleiben erhalten">+ Neuer Mob</button>
                 <button class="btn" id="mob-save" title="Diesen einen Mob als Datei speichern (das ganze Projekt speicherst du oben)">Mob speichern</button>
@@ -101,7 +100,7 @@
     <!-- ============ Bausteine ============ -->
     <section class="view" id="view-blocks" hidden>
         <div class="toolbar">
-            <div class="toolbar-title">Spielbausteine</div>
+            <div class="toolbar-title" data-bib="bausteine"></div>
             <div class="toolbar-actions" id="blocks-actions"></div>
         </div>
         <main class="layout blocks-layout">
@@ -114,7 +113,7 @@
     <!-- ============ Ereignisse (Spawn-Gebiete, Wellen, Raids) ============ -->
     <section class="view" id="view-events" hidden>
         <div class="toolbar">
-            <div class="toolbar-title">Ereignisse: Mob-Spawns und Raids</div>
+            <div class="toolbar-title" data-bib="wellen"></div>
             <div class="toolbar-actions"></div>
         </div>
         <main class="layout blocks-layout">
@@ -124,39 +123,29 @@
         </main>
     </section>
 
-    <!-- ============ Karte (Planer) ============ -->
+    <!-- ============ Karte ============ -->
     <section class="view" id="view-map" hidden>
-        <div class="toolbar">
-            <div class="toolbar-title">Karte planen</div>
-            <div class="toolbar-actions" id="map-actions"></div>
-        </div>
-        <main class="layout map-layout">
-            <aside class="panel map-side" id="map-side"></aside>
-            <section class="map-main" id="map-main"></section>
-            <aside class="panel map-inspector" id="map-inspector"></aside>
-        </main>
+        <div class="karte-flaeche" id="map-main"></div>
     </section>
 
-    <!-- ============ Zusammenbau ============ -->
-    <section class="view" id="view-assembly" hidden>
-        <div class="toolbar">
-            <div class="toolbar-title">Runde zusammenbauen</div>
-            <div class="toolbar-actions">
-                <button class="btn btn-primary" id="asm-download" title="Ganzes Datapack als ZIP herunterladen">Datapack herunterladen (.zip)</button>
-            </div>
-        </div>
-        <main class="layout asm-layout">
-            <aside class="panel settings" id="asm-settings"></aside>
-            <section class="asm-main" id="asm-main"></section>
-            <aside class="panel output asm-output" id="asm-output"></aside>
-        </main>
-    </section>
+    <!-- ============ Tags ============ -->
+    <section class="view" id="view-tags" hidden><div class="zwei" id="tag-seite"></div></section>
+
+    <!-- ============ Bibliothek ============ -->
+    <section class="view" id="view-library" hidden><div class="breit" id="bibliothek"></div></section>
+
+    <!-- ============ Runde ============ -->
+    <section class="view" id="view-assembly" hidden><div class="breit asm-main" id="asm-main"></div></section>
+
+    <!-- ============ Geschichte (oberflaeche/geschichte.js) ============ -->
+    <section class="view" id="view-story" hidden><div class="breit" id="geschichte"></div></section>
 
     <div id="modal-root"></div>
     <div class="toast" id="toast"></div>
 
     <script src="js/daten/mcdata.js"></script>
     <script src="js/daten/mobdata.js"></script>
+    <script src="js/daten/befehle.js"></script>
     <script src="js/sprache/en.js"></script>
     <script src="js/sprache/en-datapack.js"></script>
     <script src="js/kern/i18n.js"></script>
@@ -169,23 +158,59 @@
     <script src="js/kern/zip.js"></script>
     <script src="js/kern/csv.js"></script>
     <script src="js/kern/projekt.js"></script>
+    <script src="js/kern/verlauf.js"></script>
+    <script src="js/datapack/befehle.js"></script>
     <script src="js/datapack/datapack.js"></script>
     <script src="js/mobs/vorlagen.js"></script>
     <script src="js/datapack/gebiete.js"></script>
+    <script src="js/datapack/raeume.js"></script>
     <script src="js/datapack/bausteine.js"></script>
-    <script src="js/datapack/ablauf.js"></script>
+    <script src="js/datapack/regeln.js"></script>
     <script src="js/datapack/spiel.js"></script>
+    <script src="js/datapack/ortsname.js"></script>
+    <script src="js/datapack/spawns.js"></script>
     <script src="js/datapack/loot.js"></script>
+    <script src="js/datapack/mobplan.js"></script>
+    <script src="js/datapack/boss.js"></script>
+    <script src="js/datapack/tode.js"></script>
+    <script src="js/datapack/test.js"></script>
     <script src="js/bausteine/bausteine.js"></script>
     <script src="js/zusammenbau/zusammenbau.js"></script>
     <script src="js/zusammenbau/loot.js"></script>
-    <script src="js/zusammenbau/ablauf.js"></script>
+    <script src="js/zusammenbau/regeln.js"></script>
     <script src="js/zusammenbau/spiel.js"></script>
     <script src="js/ereignisse/ereignisse.js"></script>
     <script src="js/ereignisse/werkzeuge.js"></script>
-    <script src="js/karte/bild.js"></script>
+    <script src="js/welt/modell.js"></script>
+    <script src="js/welt/biome.js"></script>
+    <script src="js/welt/raeume.js"></script>
+    <script src="js/welt/hoehen.js"></script>
+    <script src="js/welt/mobs.js"></script>
+    <script src="js/welt/tags.js"></script>
+    <script src="js/welt/pruefung.js"></script>
+    <script src="js/welt/schnitt.js"></script>
+    <script src="js/oberflaeche/menue.js"></script>
+    <script src="js/oberflaeche/rahmen.js"></script>
+    <script src="js/oberflaeche/filter.js"></script>
     <script src="js/karte/karte.js"></script>
+    <script src="js/karte/hoehen.js"></script>
+    <script src="js/karte/dinge.js"></script>
+    <script src="js/karte/orte.js"></script>
+    <script src="js/karte/biome.js"></script>
+    <script src="js/karte/raeume.js"></script>
+    <script src="js/karte/regeln.js"></script>
+    <script src="js/karte/mobs.js"></script>
+    <script src="js/karte/pruefung.js"></script>
+    <script src="js/karte/schnitt.js"></script>
+    <script src="js/oberflaeche/tagseite.js"></script>
+    <script src="js/oberflaeche/bibliothek.js"></script>
+    <script src="js/oberflaeche/runde.js"></script>
     <script src="js/kern/einstellungen.js"></script>
+    <script src="js/kern/api.js"></script>
+    <script src="js/oberflaeche/verbindung.js"></script>
+    <script src="js/loot/vorschlag.js"></script>
+    <script src="js/geschichte/geschichte.js"></script>
+    <script src="js/oberflaeche/geschichte.js"></script>
     <script src="js/main.js"></script>
 </body>
 </html>

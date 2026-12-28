@@ -55,7 +55,14 @@ const GAMERULES = {
     erfolge: { alt: 'announceAdvancements', neu: 'show_advancement_messages', label: tr('Fortschritte im Chat') }
 };
 
+// Tags werden vorher in Kategorien, Regeln, Gebiete … übersetzt (welt/tags.js)
 function buildDatapack() {
+    return mitTags(u => {
+        const { files, problems, knoepfe } = datapackBauen();
+        return { files, problems: [...u.problems, ...problems], knoepfe };
+    });
+}
+function datapackBauen() {
     if (typeof syncMobEntry === 'function') syncMobEntry();
     const problems = [];
     const files = new Map();
@@ -67,7 +74,7 @@ function buildDatapack() {
 
     // ---------- Grundprüfungen ----------
     if (!datapackSupported()) {
-        problems.push(['err', tr`Datapacks erzeugt der Generator erst ab Minecraft ${DP_MIN_VERSION}. Wähle in den Einstellungen (⚙ oben rechts) eine neuere Version.`]);
+        problems.push(['err', tr`Datapacks erzeugt der Generator erst ab Minecraft ${DP_MIN_VERSION}. Wähle in den Einstellungen (Menü oben links) eine neuere Version.`]);
     }
     if (!NS_RE.test(dp.namespace || '')) problems.push(['err', tr('Datapack-Einstellungen: Der Namespace darf nur a–z, 0–9, _ . - enthalten.')]);
     else if (dp.namespace === 'minecraft') problems.push(['err', tr('Datapack-Einstellungen: Der Namespace „minecraft“ ist für Minecraft selbst reserviert – nimm einen eigenen, z. B. pvp_event.')]);
@@ -100,15 +107,17 @@ function buildDatapack() {
     // Jeder Teil kann eigene Dateien schreiben und Zeilen an die Kern-Funktionen anhängen (rt.hook.*).
     const rt = {
         add, problems, files, events: new Map(),
-        hook: { objectives: [], load: [], vorbereiten: [], los: [], ablauf0: [], takt: [], nachzuegler: [], stop: [], schedules: [], forceload: [], rundenende: [], endgueltig: [] }
+        hook: { objectives: [], load: [], vorbereiten: [], los: [], ablauf0: [], taktVor: [], takt: [], nachzuegler: [], stop: [], schedules: [], forceload: [], rundenende: [], endgueltig: [], ende: [], benutzt: [] }
     };
     for (const part of DATAPACK_PARTS) part(rt);
     if (datapackSupported()) {
         writeRuntime(rt);
         writePanelJson(rt);
+        const eigene = (state.regeln || []).filter(r => r.an).flatMap(r => r.dann.filter(d => d.art === 'befehl').flatMap(eigeneBefehle));
+        dateienPruefen(files, problems, new Set(eigene));
     }
 
-    return { files: [...files.entries()], problems };
+    return { files: [...files.entries()], problems, knoepfe: rt.knoepfe || [] };
 }
 
 // Weitere Teile tragen sich hier ein: fn(rt) mit rt = { add, problems, files, hook }
@@ -118,10 +127,12 @@ const DATAPACK_PARTS = [];
  * Laufzeit-Kern: Runde starten, Takt, Rundenende, stoppen
  *
  *  start                  Runde vorbereiten: Chunks laden (forceload), nach 2 s intern/los
- *  intern/los             Teilnehmer festlegen, Marker setzen, Rundenzeit 0, Ablauf Schritt 1, Takt starten
+ *  intern/los             Teilnehmer festlegen, Marker setzen, Rundenzeit 0, Regeln „Rundenstart“, Takt starten
  *  takt                   Prüfschleife alle 10 Ticks, nur während einer Runde
- *  intern/rundenende      Runde vorbei (Sieg oder Ablauf): nächste Runde der Serie oder stop
+ *  intern/rundenende      Runde vorbei (Sieg, Zeitlimit oder Regel): nächste Runde der Serie oder stop
+ *  intern/ende            Regeln „Runde endet“, bevor aufgeräumt wird
  *  intern/aufraeumen      alles anhalten, Event-Mobs und Marker entfernen, Chunks freigeben
+ *  intern/benutzt         Prüfschleife in jedem Tick für Regeln „Item benutzt“ (nur, wenn es welche gibt)
  *  stop                   von Hand: aufräumen und eine Serie beenden
  *  intern/load            beim Laden/Neustart: Scoreboards anlegen, laufende Runde fortsetzen
  *
@@ -168,6 +179,7 @@ function writeRuntime(rt) {
         `scoreboard players add ${sc('runde')} 0`,
         hook.load,
         `execute if score ${sc('laeuft')} matches 2 run schedule function ${fnId('takt')} ${TAKT}t replace`,
+        hook.benutzt.length ? `execute if score ${sc('laeuft')} matches 2 run schedule function ${fnId('intern/benutzt')} 1t replace` : null,
         `execute if score ${sc('laeuft')} matches 2 run ${tellAll(L('Eine Runde läuft noch – sie geht weiter. Beenden mit /function ' + ns + ':stop', 'A round is still running – it continues. Stop it with /function ' + ns + ':stop'), 'gray')}`,
         `execute if score ${sc('laeuft')} matches 1 run function ${fnId('intern/los')}`
     ]));
@@ -188,6 +200,7 @@ function writeRuntime(rt) {
 
     add(fnPath('intern/los'), fnHeader(tr('Runde beginnt (2 Sekunden nach dem Start)')) + fnBody([
         `scoreboard players set ${sc('laeuft')} 2`,
+        hook.ende.length ? `scoreboard players set ${sc('ende')} 0` : null,
         `scoreboard players set ${sc('zeit')} 0`,
         // Teilnehmer: alle Spieler, die jetzt online sind (der Status gilt auch für Spieler, die gerade offline sind)
         `scoreboard players reset * ${S}`,
@@ -196,6 +209,7 @@ function writeRuntime(rt) {
         removeEntities(`@e[tag=${ns},type=!player]`),
         hook.los,
         hook.ablauf0,
+        hook.benutzt.length ? `schedule function ${fnId('intern/benutzt')} 1t replace` : null,
         `schedule function ${fnId('takt')} ${TAKT}t replace`
     ]));
 
@@ -205,6 +219,7 @@ function writeRuntime(rt) {
         `execute store result score ${sc('alle')} if entity @e[tag=${ns}_mob]`,
         // Wer erst während der Runde kommt (keinen Status hat)
         `execute as @a unless score @s ${S} matches 1.. run function ${fnId('intern/nachzuegler')}`,
+        hook.taktVor,
         hook.takt,
         `execute if score ${sc('laeuft')} matches 2 run schedule function ${fnId('takt')} ${TAKT}t replace`
     ]));
@@ -214,7 +229,23 @@ function writeRuntime(rt) {
     // Ereignisse („Welle 2 von Burg besiegt“): je Ereignis eine Funktion mit allen Reaktionen
     for (const [key, lines] of rt.events) add(fnPath(`intern/ereignis/${key}`), fnHeader(tr`Ereignis ${key}`) + fnBody(lines));
 
+    // Regeln „Runde endet“: laufen, solange noch alles steht (#ende: nicht noch einmal, falls eine Aktion selbst stoppt)
+    if (hook.ende.length) add(fnPath('intern/ende'), fnHeader(tr('Die Runde endet: Regeln dafür, bevor aufgeräumt wird')) + fnBody([
+        `scoreboard players set ${sc('ende')} 1`,
+        hook.ende,
+        `scoreboard players set ${sc('ende')} 0`
+    ]));
+    // Benutzte Items: in jedem Tick, solange die Runde läuft
+    if (hook.benutzt.length) {
+        add(fnPath('intern/benutzt'), fnHeader(tr('Prüfschleife in jedem Tick: Hat jemand ein Item benutzt?')) + fnBody([
+            `execute unless score ${sc('laeuft')} matches 2 run return 0`,
+            hook.benutzt,
+            `execute if score ${sc('laeuft')} matches 2 run schedule function ${fnId('intern/benutzt')} 1t replace`
+        ]));
+    }
     add(fnPath('intern/aufraeumen'), fnHeader(tr('Alles anhalten, Event-Mobs und Marker entfernen, Chunks freigeben')) + fnBody([
+        hook.ende.length ? `execute if score ${sc('laeuft')} matches 2 unless score ${sc('ende')} matches 1 run function ${fnId('intern/ende')}` : null,
+        hook.benutzt.length ? `schedule clear ${fnId('intern/benutzt')}` : null,
         `schedule clear ${fnId('takt')}`,
         `schedule clear ${fnId('intern/los')}`,
         hook.schedules.map(f => `schedule clear ${fnId(f)}`),
@@ -250,38 +281,73 @@ const DIM_Y = { 'minecraft:overworld': [-64, 320], 'minecraft:the_nether': [0, 2
 
 /* ---------- panel.json: Knöpfe im Minecraft Server Panel (Format: docs/PANEL-SCHNITTSTELLE.md) ----------
  * Liegt neben pack.mcmeta, Minecraft ignoriert sie. Schlüssel immer deutsch, Texte in der Sprache der Ansagen. */
-const PANEL_MAX = 20;
-function writePanelJson(rt) {
+const PANEL_MAX = 200;      // Grenze im Panel (app/datapacks.py); ältere Panels zeigen nur die ersten 20
+// Alle Knöpfe, die es geben könnte, das Wichtigste zuerst: [{ gruppe, name, funktion, … }]
+function panelKnoepfe(rt) {
     const fns = new Set();
     for (const path of rt.files.keys()) {
         const m = path.match(/^data\/([^/]+)\/function\/(.+)\.mcfunction$/);
         if (m) fns.add(`${m[1]}:${m[2]}`);
     }
-    const aktionen = [];
+    const alle = [];
+    let gruppe = '';
     const knopf = (name, path, extra = {}) => {
-        if (fns.has(fnId(path))) aktionen.push({ name: String(name).slice(0, 60), funktion: fnId(path), ...extra });
+        if (fns.has(fnId(path))) alle.push({ name: String(name).slice(0, 60), funktion: fnId(path), ...extra, gruppe });
     };
+    gruppe = L('Runde', 'Round');
     knopf(L('Runde starten', 'Start round'), 'start', {
-        beschreibung: L('Startet die Runde und ihren Ablauf', 'Starts the round and its timeline'),
+        beschreibung: L('Startet die Runde und ihre Regeln', 'Starts the round and its rules'),
         bestaetigen: L('Neue Runde starten?', 'Start a new round?')
     });
     knopf(L('Runde stoppen', 'Stop round'), 'stop', {
         bestaetigen: L('Runde stoppen und alle Event-Mobs entfernen?', 'Stop the round and remove all event mobs?'), gefaehrlich: true
     });
-    knopf(L('Loot befüllen', 'Fill loot'), 'loot/befuellen', { beschreibung: L('Alle Loot-Kategorien befüllen', 'Fill all loot categories') });
+    gruppe = L('Loot', 'Loot');
+    knopf(L('Loot befüllen', 'Fill loot'), 'loot/befuellen', { beschreibung: L('Alle Loot-Stellen befüllen', 'Fill all loot spots') });
     knopf(L('Loot leeren', 'Clear loot'), 'loot/leeren', {
         bestaetigen: L('Alle Loot-Stellen leeren?', 'Clear all loot spots?'), gefaehrlich: true
     });
+    gruppe = L('Mobs', 'Mobs');
+    knopf(L('Mob-Plan anwenden', 'Apply mob plan'), 'mobplan/welt', {
+        beschreibung: L('Einmalige Änderungen an den Mobs der Welt (entfernen, ersetzen, nie verschwinden) – passiert sonst beim nächsten Start', 'One-time changes to the mobs of the world – otherwise done at the next start')
+    });
+    knopf(L('Mob-Spawning an', 'Mob spawning on'), 'spawn/an', { beschreibung: L('Mobs, die immer erscheinen (auch ohne Runde), einschalten', 'Turn on the mobs that always spawn (even without a round)') });
+    knopf(L('Mob-Spawning aus', 'Mob spawning off'), 'spawn/aus', { bestaetigen: L('Mob-Spawning ausschalten und diese Mobs entfernen?', 'Turn off mob spawning and remove these mobs?'), gefaehrlich: true });
+    gruppe = L('Loot', 'Loot');
     for (const k of state.welt.kategorien || []) {
+        if (k.teil) continue;      // Teil eines Tags mit mehreren Loot-Wirkungen: Der Knopf gilt für alle zusammen
         knopf(L(`${k.name || k.id} nachfüllen`, `Refill ${k.name || k.id}`), `loot/kategorie/${k.id}`);
     }
+    // Regeln „nur per Knopf“
+    gruppe = L('Regeln', 'Rules');
+    for (const r of state.regeln || []) {
+        if (r.an && r.wenn.art === 'knopf') knopf(r.name || r.id, `regeln/${r.id}/ausloesen`, { beschreibung: regelSummary(r).slice(0, 200) });
+    }
+    gruppe = L('Gebiete', 'Areas');
     for (const g of state.welt.gebiete || []) {
         knopf(L(`${g.name || g.id}: Welle auslösen`, `${g.name || g.id}: trigger wave`), `gebiete/${g.id}/ausloesen`, {
             beschreibung: L('Startet das Gebiet oder, wenn es schon läuft, die nächste Welle', 'Starts the area or, if it is already running, the next wave')
         });
     }
+    // Test-Hilfen (datapack/test.js)
+    if (testAn()) {
+        gruppe = L('Test', 'Test');
+        knopf(L('Test: Protokoll an', 'Test: log on'), 'test/an', { beschreibung: L('Zeigt allen im Chat, welche Regel wann auslöst', 'Shows everyone in chat which rule triggers when') });
+        knopf(L('Test: Protokoll aus', 'Test: log off'), 'test/aus');
+        for (const r of state.regeln || []) {
+            if (r.an && r.wenn.art !== 'knopf') knopf(`Test: ${regelName(r)}`, `test/regel/${r.id}`, { beschreibung: L('Regel jetzt auslösen, ohne ihre Bedingungen', 'Trigger the rule now, ignoring its conditions') });
+        }
+    }
+    return alle;
+}
+// Abgewählte Knöpfe stehen mit ihrem Pfad ohne Namespace in state.datapack.panelOhne
+const panelPfad = k => k.funktion.slice(k.funktion.indexOf(':') + 1);
+function writePanelJson(rt) {
+    rt.knoepfe = panelKnoepfe(rt);
+    const ohne = new Set(state.datapack.panelOhne || []);
+    const aktionen = rt.knoepfe.filter(k => !ohne.has(panelPfad(k)));
     if (aktionen.length > PANEL_MAX) {
-        rt.problems.push(['warn', tr`panel.json: Das Server-Panel zeigt höchstens ${PANEL_MAX} Knöpfe – ${aktionen.length - PANEL_MAX} Kategorien oder Gebiete bekommen keinen.`]);
+        rt.problems.push(['warn', tr`panel.json: Das Server-Panel zeigt höchstens ${PANEL_MAX} Knöpfe – ${aktionen.length - PANEL_MAX} bekommen keinen. Unten bei „Knöpfe im Server-Panel“ kannst du auswählen, welche du brauchst.`]);
         aktionen.length = PANEL_MAX;
     }
     rt.add('panel.json', JSON.stringify({ aktionen }, null, 2) + '\n');
@@ -298,6 +364,8 @@ function downloadDatapack() {
         alert(tr('Das Datapack hat noch Fehler und wird nicht erzeugt:\n\n') + errs.map(p => '• ' + p[1]).join('\n'));
         return false;
     }
+    mobsMerken();
+    saveState();
     const blob = Zip.build(files);
     const a = h('a', { href: URL.createObjectURL(blob), download: datapackFileName() });
     document.body.append(a);

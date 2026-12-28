@@ -7,10 +7,14 @@ initBlocks();    // bausteine/bausteine.js
 initAssembly();  // zusammenbau/zusammenbau.js
 initEvents();    // ereignisse/ereignisse.js – Spawn-Gebiete, Wellen, Raids
 initMapView();   // karte/karte.js – Planer
-initWorldMap();  // karte/bild.js – Kartenbild aus IndexedDB
+initWeltModell(); // welt/modell.js – Weltmodell aus IndexedDB
 initSettings();  // kern/einstellungen.js – Einstellungsfenster
-$('#tab-icon-blocks').append(icon('command_block', { eager: true }));
-$('#tab-icon-assembly').append(icon('crafting_table', { eager: true }));
+initTagSeite();  // oberflaeche/tagseite.js
+initBibliothek(); // oberflaeche/bibliothek.js
+initGeschichte(); // oberflaeche/geschichte.js
+initRahmen();    // oberflaeche/rahmen.js – Kopfzeile, Suche, Bereiche, Rückgängig
 showLastView();
+initVerbindung(); // oberflaeche/verbindung.js – Sprachmodell (MCP)
 noteMigratedDisplay();   // loot/loot.js – alte Typen „Regal / Rahmen / Topf“
 noteSpielMigration();    // datapack/spiel.js – alte Bausteine → Spiel-Einstellungen
+noteRegelMigration();    // kern/projekt.js – alter Ablauf und Gebiets-Auslöser → Regeln

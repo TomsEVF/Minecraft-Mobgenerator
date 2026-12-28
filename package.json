@@ -1,0 +1,11 @@
+{
+  "name": "minecraft-datapack-generator",
+  "private": true,
+  "description": "Nur für die Tests – die App selbst braucht weder Node noch npm.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test \"tests/*.test.mjs\""
+  }
+}

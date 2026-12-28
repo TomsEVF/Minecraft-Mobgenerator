@@ -4,7 +4,8 @@
  * Ereignisse: Vorlagen und Wellen-Generator
  *
  * Vorlagen legen ein fertiges Gebiet an (Burg-Verteidigung, Dorf-Raid, Hinterhalt, Arena) – mit normalen
- * Minecraft-Mobs, die sich danach gegen eigene Mobs tauschen lassen. Der Auslöser ist frei wählbar.
+ * Minecraft-Mobs, die sich danach gegen eigene Mobs tauschen lassen. Dazu entsteht eine Regel, die die Wellen startet
+ * (wer den Bereich betritt, Glocke, Zeitpunkt) – frei wählbar.
  * Der Generator macht aus Welle 1 und ein paar Regeln (mehr Mobs je Welle, ab Welle X eine stärkere
  * Variante, Boss am Schluss) eine Reihe normaler Wellen, die man danach einzeln bearbeiten kann.
  * ===================================================================== */
@@ -14,7 +15,7 @@ const ansage = (de, en, ton, farbe = 'gold') => ({ an: true, titel: { de, en }, 
 
 const EVENT_PRESETS = [
     {
-        id: 'burg', icon: 'iron_sword', label: tr('Burg-Verteidigung'), form: 'rechteck', groesse: 40, ausloeser: 'betreten',
+        id: 'burg', icon: 'iron_sword', label: tr('Burg-Verteidigung'), form: 'rechteck', groesse: 40, ausloeser: 'betritt',
         desc: tr('Wer die Burg betritt, wird von ihren Wachen angegriffen: vier Wellen, zum Schluss der Burgherr. Eine Belohnung (z. B. die Schatzkammer öffnen) stellst du danach im Editor ein.'),
         build: g => {
             g.wellen = [
@@ -45,7 +46,7 @@ const EVENT_PRESETS = [
         }
     },
     {
-        id: 'hinterhalt', icon: 'cobweb', label: tr('Hinterhalt in der Mine'), form: 'punkte', groesse: 0, ausloeser: 'betreten',
+        id: 'hinterhalt', icon: 'cobweb', label: tr('Hinterhalt in der Mine'), form: 'punkte', groesse: 0, ausloeser: 'betritt',
         desc: tr('Plötzlich kommen sie von überall: zwei schnelle Wellen auf einmal an festen Spawnpunkten. Die Punkte setzt du danach auf der Karte.'),
         build: g => {
             g.wellen = [
@@ -57,7 +58,7 @@ const EVENT_PRESETS = [
         }
     },
     {
-        id: 'arena', icon: 'netherite_sword', label: tr('Arena (endlos)'), form: 'kreis', groesse: 20, ausloeser: 'takt',
+        id: 'arena', icon: 'netherite_sword', label: tr('Arena (endlos)'), form: 'kreis', groesse: 20, ausloeser: 'takt', takt: true,
         desc: tr('Solange jemand in der Arena steht, kommt alle 30 Sekunden die nächste Welle – nach der letzten wieder von vorn.'),
         build: g => {
             g.ausloeser.takt = 30;
@@ -65,6 +66,14 @@ const EVENT_PRESETS = [
             g.grenzen.max = 10;
         }
     }
+];
+
+// Was die Wellen einer Vorlage startet (wird eine Regel)
+const PRESET_WANN = [
+    ['betritt', tr('Wer den Bereich betritt')],
+    ['glocke', tr('Glocke im Bereich läuten')],
+    ['zeit', tr('Nach 5 Minuten')],
+    ['knopf', tr('Nur per Knopf im Panel')]
 ];
 
 function openEventPresets() {
@@ -81,7 +90,8 @@ function openEventPresets() {
             h('div', { class: 'grid-2' },
                 field(tr('Name'), textInput(opt, 'name', { ch: () => {}, placeholder: p.label })),
                 field(tr('Dimension'), selectInput(opt, 'dim', DIMENSIONS, { ch: () => {} }))),
-            field(tr('Wann geht es los?'), selectInput(opt, 'ausloeser', TRIGGERS, { ch: () => {}, style: 'max-width:340px' }), tr('Frei wählbar – auch später im Editor.'), HELP_DP.wann),
+            p.takt ? h('p', { class: 'hint' }, tr('Läuft endlos im Takt, solange jemand im Bereich ist.'))
+                : field(tr('Wann geht es los?'), selectInput(opt, 'ausloeser', PRESET_WANN, { ch: () => {}, style: 'max-width:340px' }), tr('Wird eine Regel – später frei änderbar.'), HELP_DP.wann),
             p.form !== 'punkte' ? h('div', { class: 'row', style: 'gap:14px;flex-wrap:wrap' },
                 field(tr('Mitte (X, Z)'), h('div', { class: 'range-input' }, numInput(opt, 'x', { step: 1, width: 90, ch: () => {} }), numInput(opt, 'z', { step: 1, width: 90, ch: () => {} }))),
                 field(p.form === 'kreis' ? tr('Radius') : tr('Größe (Kantenlänge)'), numInput(opt, 'groesse', { min: 1, step: 1, width: 80, ch: () => {} }), tr('Blöcke'))) : null,
@@ -106,9 +116,9 @@ function createFromPreset(opt) {
     if (p.form === 'rechteck') g.rechteck = { x1: x - Math.floor(s / 2), z1: z - Math.floor(s / 2), x2: x + Math.ceil(s / 2) - 1, z2: z + Math.ceil(s / 2) - 1 };
     p.build(g);
     g.wellen = g.wellen.map(w => withDefaults(newWelle(), { ...newWelle(), ...w, ansage: { ...newWelle().ansage, ...(w.ansage || {}) } }));
-    g.ausloeser.art = opt.ausloeser;
-    if (opt.ausloeser === 'naehe') g.ausloeser.punkt = { x, y: '', z };
+    g.ausloeser.art = p.takt ? 'takt' : 'regel';
     state.welt.gebiete.push(g);
+    regelFuerGebiet(g, opt.ausloeser);
     evUI.cur = g.id;
     evUI.fokus = -1;
     saveEvUI();

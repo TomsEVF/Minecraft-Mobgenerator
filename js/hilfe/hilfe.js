@@ -17,7 +17,7 @@ const HELP = {
 • **Anzeige**: Es erscheinen nur Items, Mobs, Biome, Verzauberungen und Einstellungen, die es in dieser Version gibt. Neue Mobs tauchen erst auf, wenn du eine passende Version wählst.
 • **Loot-Tables**: Die JSON wird im Format dieser Version geschrieben (Mojang hat es bei 1.21.4, 26.1, 26.2 und 26.3 geändert).
 • **Mobs**: Der Befehl nutzt die Schreibweise dieser Version (z. B. „equipment“ ab 1.21.5, vorher „ArmorItems“).
-• **Datapack** (Bausteine, Zusammenbau): ab 1.21.5. Spielregeln, Weltgrenze und Co. werden in der Schreibweise dieser Version erzeugt.
+• **Datapack** (Tags, Runde, Bausteine): ab 1.21.5. Spielregeln, Weltgrenze und Co. werden in der Schreibweise dieser Version erzeugt.
 
 Deine Server-Version siehst du in der Server-Liste im Multiplayer-Menü oder in der Konsole beim Start.`,
 
@@ -246,20 +246,21 @@ Zufallschancen werden ausgewürfelt, alle anderen Bedingungen (Wetter, Biom, Wer
 • Gelb/Rot: Hinweise, falls noch etwas fehlt oder nicht passt
 • **Kopieren** oder oben **JSON herunterladen** übernimmt sie`,
 
-    project: tr`Ein **Projekt** ist alles zusammen: Loot-Tables, Mobs, Bausteine, Loot-Stellen, Spawn-Gebiete, Ablauf und Karte.
+    project: tr`Ein **Projekt** ist alles zusammen: Loot-Tables, Mobs, Bausteine, Loot-Stellen, Spawn-Gebiete, Räume, Regeln und Karte.
 
-Speichern und Laden findest du in den **Einstellungen** (⚙ oben rechts):
+Speichern und Laden findest du im **Projektmenü** oben links:
 
 • **Projekt speichern** sichert alles als eine Datei (*.datapack.json) – zum Weiterarbeiten oder Weitergeben
-• **Projekt laden** öffnet so eine Datei. Alte Projektdateien (*.lootproject.json) und gespeicherte Mobs (*.mob.json) gehen weiterhin; eine einzelne Loot-Table-JSON wird als neue Loot-Table hinzugefügt
+• **Projekt öffnen** öffnet so eine Datei. Alte Projektdateien (*.lootproject.json) und gespeicherte Mobs (*.mob.json) gehen weiterhin; eine einzelne Loot-Table-JSON wird als neue Loot-Table hinzugefügt
 • **JSON herunterladen** (im Bereich Loot-Tables) lädt nur die gerade geöffnete Loot-Table herunter
 
 Zusätzlich speichert der Browser automatisch alles.`,
-    library: tr`Hier liegen **alle deine Loot-Tables**. Klicke eine an, um sie zu bearbeiten – rechts siehst du dann ihre JSON.
+    library: tr`Hier liegen **alle deine Loot-Tables**. Klicke eine an, um sie zu bearbeiten – ihre JSON steht unter „Ausgabe zeigen“.
 
 • **+ Neue Loot-Table**: legt eine weitere an, die anderen bleiben erhalten
+• **Vorschlagen lassen …**: Du beschreibst, was darin sein soll, ein Sprachmodell macht einen Vorschlag. Erst mit „Übernehmen“ kommt er ins Projekt
 • **⧉** dupliziert, **🗑** löscht
-• **Verwendet in** zeigt, wo die Loot-Table benutzt wird (Mobs, Kategorien, Belohnungen); löschst du sie, fragt der Generator nach
+• **Verwendet in** zeigt, wo die Loot-Table benutzt wird (Mobs, Tags, Belohnungen); löschst du sie, fragt der Generator nach
 
 Jede Loot-Table wird als eigene JSON-Datei ins Datapack gelegt.`,
 
@@ -280,7 +281,7 @@ const HELP_MOB = {
 Mit den Knöpfen filterst du nach friedlichen, neutralen und feindlichen Mobs. Allgemeine Einstellungen (Name, Verhalten, Ausrüstung …) bleiben beim Wechsel erhalten.`,
     scene: tr`Das ist dein Mob. Darunter stellst du ihn Schritt für Schritt ein. **Alle Optionen stammen aus den offiziellen Minecraft-Daten** der gewählten Version – du siehst also nur, was dieser Mob in deiner Version wirklich kann.
 
-Rechts entsteht automatisch der passende Befehl.`,
+Unter „Ausgabe zeigen“ entsteht automatisch der passende Befehl.`,
     look: tr`Name über dem Kopf, Baby-Version, Größe und Blickrichtung des Mobs.`,
     name: tr`Der Name erscheint über dem Kopf, wenn man den Mob anschaut – mit „immer sichtbar“ auch aus der Ferne. Benannte Mobs verschwinden übrigens nicht (kein Despawn).`,
     baby: tr`Macht den Mob zum Baby, sofern es für ihn eine Baby-Version gibt (z. B. Zombie, Kuh, Dorfbewohner). Tiere wachsen nach 20 Minuten auf – unter „Eigenschaften“ gibt es bei vielen Tieren „Wächst nie auf“.`,
@@ -315,6 +316,9 @@ Tipp: Auf den Kopf kannst du auch Blöcke setzen, z. B. einen Kürbis oder Glas.
 • **Größe**: 0,0625 bis 16
 
 Welche Attribute es gibt, hängt von der Version ab – die Liste passt sich automatisch an.`,
+    schadenGesamt: tr`Minecraft zählt den Schaden der Waffe zum **Angriffsschaden** dazu: Ein Zombie mit 3 Schaden und Netheritschwert (+7) macht 10.
+
+Mit dem Haken rechnest du anders herum: Du gibst an, was am Ende ankommen soll, und der Generator zieht die Waffe ab. Verzauberungen wie Schärfe und der Schwierigkeitsgrad kommen weiterhin dazu.`,
     effects: tr`Effekte wirken wie Tränke auf den Mob. „Dauerhaft“ hält für immer. „Partikel“ aus versteckt die Blubberblasen – z. B. für einen wirklich unsichtbaren Mob.
 
 Stufe 1 = normaler Effekt, Stufe 2 = „II“ usw.`,
@@ -490,13 +494,13 @@ function guideDiagram() {
 }
 
 const GUIDE_STEPS = [
-    { title: tr('Was ist eine Loot-Table?'), icon: 'chest', body: () => [
+    { key: 'loot', title: tr('Was ist eine Loot-Table?'), icon: 'chest', body: () => [
         h('p', null, tr('Eine '), h('b', null, tr('Loot-Table')), tr(' legt fest, welche Beute Minecraft erzeugt: was in einer Truhe liegt, was ein Mob beim Tod fallen lässt, was ein Block beim Abbauen droppt oder was man beim Angeln fängt.')),
         h('p', null, tr('Sie ist eine JSON-Datei in einem '), h('b', null, tr('Datapack')), tr('. Diese App baut dir die Datei grafisch – du musst nie selbst JSON schreiben.')),
         h('div', { class: 'g-steps' },
             h('div', { class: 'g-step' }, h('span', { class: 'step-no' }, '1'), h('div', null, h('b', null, tr('Links: Einstellungen')), h('div', { class: 'muted' }, tr('Wofür ist die Loot-Table, wie heißt sie?')))),
             h('div', { class: 'g-step' }, h('span', { class: 'step-no' }, '2'), h('div', null, h('b', null, tr('Mitte: Beute bauen')), h('div', { class: 'muted' }, tr('Pools und Items mit Chancen, Mengen, Verzauberungen und Bedingungen.')))),
-            h('div', { class: 'g-step' }, h('span', { class: 'step-no' }, '3'), h('div', null, h('b', null, tr('Rechts: Ausgabe')), h('div', { class: 'muted' }, tr('Fertige JSON herunterladen und ins Datapack legen.'))))),
+            h('div', { class: 'g-step' }, h('span', { class: 'step-no' }, '3'), h('div', null, h('b', null, tr('Ausgabe zeigen')), h('div', { class: 'muted' }, tr('Fertige JSON herunterladen und ins Datapack legen.'))))),
         h('p', { class: 'muted' }, tr('Überall findest du kleine '), h('span', { class: 'info-btn static' }, '?'), tr('-Knöpfe mit Erklärungen und Beispielen.'))
     ] },
     { title: tr('Pools, Würfe & Einträge'), icon: 'bundle', body: () => [
@@ -539,19 +543,19 @@ const GUIDE_STEPS = [
             h('li', null, h('b', null, tr('Nichts passiert? ')), tr('Stimmt das Format zur Server-Version? Liegt das Datapack in '), h('i', null, 'world/datapacks'), tr('? Mit '), h('code', null, '/datapack list'), tr(' siehst du, ob es aktiv ist.')),
             h('li', null, h('b', null, tr('Truhe unverändert? ')), tr('Die Beute entsteht nur beim ersten Öffnen. Bereits geöffnete Truhen bleiben, wie sie sind – setz zum Testen eine neue.')),
             h('li', null, h('b', null, tr('Vanilla-Beute ändern: ')), tr('Links „Vanilla-Loot-Table bearbeiten“ nutzen. Namespace muss '), h('b', null, 'minecraft'), tr(' bleiben, der Pfad genau wie im Original.')),
-            h('li', null, h('b', null, tr('Rote Hinweise ')), tr('rechts über der JSON beachten – dort steht, was noch fehlt oder nicht zur Version passt.')),
-            h('li', null, h('b', null, tr('Speichern: ')), tr('Der Browser merkt sich deinen Stand. Mit „Projekt speichern“ (⚙ Einstellungen) sicherst du ihn zusätzlich als Datei.')),
+            h('li', null, h('b', null, tr('Rote Hinweise ')), tr('über der JSON („Ausgabe zeigen“) beachten – dort steht, was noch fehlt oder nicht zur Version passt.')),
+            h('li', null, h('b', null, tr('Speichern: ')), tr('Der Browser merkt sich deinen Stand. Mit „Projekt speichern“ (Menü oben links) sicherst du ihn zusätzlich als Datei.')),
             h('li', null, h('b', null, tr('Balance: ')), tr('Mit dem Testwurf und der Statistik siehst du, wie oft etwas wirklich droppt.')))
     ] }
 ];
 
 GUIDE_STEPS.push(
-    { title: tr('Mob-Generator'), icon: 'zombie_spawn_egg', body: () => [
-        h('p', null, tr('Oben über die Reiter wechselst du zum Bereich '), h('b', null, tr('Mobs')), tr('. Damit erstellst du eigene Mobs – z. B. einen Boss-Zombie mit Diamantrüstung, einen Händler mit eigenen Angeboten oder ein Deko-Schaf, das sich nicht bewegt.')),
+    { key: 'mob', title: tr('Mob-Generator'), icon: 'zombie_spawn_egg', body: () => [
+        h('p', null, tr('In der Bibliothek unter '), h('b', null, tr('Mobs')), tr(' erstellst du eigene Mobs – z. B. einen Boss-Zombie mit Diamantrüstung, einen Händler mit eigenen Angeboten oder ein Deko-Schaf, das sich nicht bewegt.')),
         h('div', { class: 'g-steps' },
             h('div', { class: 'g-step' }, h('span', { class: 'step-no' }, '1'), h('div', null, h('b', null, tr('Links: Mob wählen')), h('div', { class: 'muted' }, tr('Nur Mobs, die es in deiner Version gibt.')))),
             h('div', { class: 'g-step' }, h('span', { class: 'step-no' }, '2'), h('div', null, h('b', null, tr('Mitte: einstellen')), h('div', { class: 'muted' }, tr('Name, Leben, Verhalten, eigene Eigenschaften, Ausrüstung, Attribute, Effekte, Drops, Handel, Reiter.')))),
-            h('div', { class: 'g-step' }, h('span', { class: 'step-no' }, '3'), h('div', null, h('b', null, tr('Rechts: Befehl')), h('div', { class: 'muted' }, tr('/summon, Spawn-Ei, Spawner oder .mcfunction – kopieren und im Spiel einfügen.'))))),
+            h('div', { class: 'g-step' }, h('span', { class: 'step-no' }, '3'), h('div', null, h('b', null, tr('Ausgabe zeigen: Befehl')), h('div', { class: 'muted' }, tr('/summon, Spawn-Ei, Spawner oder .mcfunction – kopieren und im Spiel einfügen.'))))),
         h('p', null, tr('Die Optionen jedes Mobs stammen direkt aus den offiziellen Minecraft-Daten. Wechselst du in den Einstellungen (⚙) die Version, passen sich Mobs, Optionen und die Schreibweise des Befehls automatisch an.'))
     ] },
     { title: tr('Mobs & Loot verbinden'), icon: 'diamond_sword', body: () => [

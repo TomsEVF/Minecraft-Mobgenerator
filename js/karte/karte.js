@@ -1,42 +1,52 @@
 'use strict';
 
 /* =====================================================================
- * Karte: Planungswerkzeug (eigener Tab)
+ * Karte: was ist wo in der Welt?
  *
- * Links: Dimension, Ebenen, Legende (Kategorien), Kartenbild · Mitte: Werkzeuge und Karte ·
- * Rechts: Eigenschaften der Auswahl.
+ * Die Karte füllt den ganzen Bereich, darüber schweben Fenster: links Übersicht (Tags, Orte) und Filter
+ * (oberflaeche/filter.js), oben „Karte | Liste“ und „Ansicht“ (Dimension, Ebenen, Höhe), unten die Werkzeuge mit ihren
+ * Optionen, rechts die Eigenschaften der Auswahl und der Höhen-Regler. Rechtsklick öffnet überall ein Menü.
  *
- * Werkzeuge: Auswählen (Klick, Umschalt = dazu, Rechteck oder Lasso aufziehen, Gewähltes ziehen),
- * Verschieben (Hand), Rechteck und Kreis (Spawn-Gebiet oder Planungszone), Punkt (Loot-Stelle,
- * Spawnpunkt, Startplattform), Weg, Notiz, Messen. Rückgängig/Wiederholen, Tastenkürzel.
+ * Werkzeuge: Auswählen (Klick, Umschalt = dazu, Rechteck oder Lasso aufziehen, Gewähltes ziehen), Verschieben (Hand),
+ * Rechteck und Kreis (Bereich oder Spawn-Gebiet), Raum (karte/raeume.js), Punkt (Loot-Stelle, Spawnpunkt,
+ * Startplattform), Mob (karte/mobs.js), Notiz, Regel (karte/regeln.js), Messen, Weg, Seitenansicht (karte/schnitt.js).
+ * Dinge (Loot, Mobs): karte/dinge.js · Orte: karte/orte.js · Warnungen: karte/pruefung.js · Rückgängig: kern/verlauf.js.
  *
  * Gezeichnet wird ein SVG in Weltkoordinaten (x nach rechts, z nach unten = Süden).
- * Alles wird direkt im Projekt geändert (Loot-Stellen, Gebiete, Bausteine); reine Planungs-Elemente
- * (Notizen, Zonen, Wege) liegen in state.welt.planung und kommen nicht ins Datapack.
+ * Alles wird direkt im Projekt geändert (Loot-Stellen, Gebiete, Bausteine); Bereiche (Zonen), Notizen und Wege liegen
+ * in state.welt.planung. Notizen und Wege sind nur zum Planen und kommen nicht ins Datapack.
  *
- * Auswahl als „Refs“: l~<Csv.key> Loot-Stelle · g~<id> Gebiet · sp~<id>~<i> Spawnpunkt ·
- * p~<baustein>~<i> Startplattform · w~<baustein> Weltgrenze · n~<id> Planungs-Element
+ * Auswahl als „Refs“: l~<Csv.key> Loot-Stelle · m~<uuid> Mob · mw~<id> neuer Mob · g~<id> Gebiet · sp~<id>~<i> Spawnpunkt ·
+ * p~<baustein>~<i> Startplattform · w~<baustein> Weltgrenze · n~<id> Bereich, Weg, Notiz · r~<id> Raum · e~<id> Regel
  *
- * Höhe: Der lange Regler neben der Karte rastet auf Stufen ein – oben „Oberfläche“, darunter die Schichten
- * aus dem Karten-Export (karte/bild.js) bzw. gleich dicke Stufen, wenn es keinen Export gibt. Der Hintergrund
- * zeigt das Bild der Stufe. „Nur in dieser Höhe“ zeigt Loot-Stellen, Spawnpunkte, Plattformen und Gebiete nur
- * innerhalb ihrer Y-Grenzen; an der Oberfläche immer alles.
+ * Hintergrund: das Weltmodell aus dem Welt-Export des Panels (welt/modell.js), als Bild auf einem Canvas unter dem SVG.
+ * Höhe: Der Regler rechts unten geht blockweise – oben „Oberfläche“, darunter jede Schnitthöhe Y. Die Karte
+ * zeigt dann je Säule den ersten Boden unter dem Schnitt (Höhlen, Räume, Keller); was tiefer als „Tiefe“ liegt, bleibt
+ * dunkel. Ohne Weltmodell gibt es gleich dicke Stufen zu 32 Blöcken (nur zum Filtern). „Nur in dieser Höhe“ zeigt
+ * Dinge und Orte nur innerhalb ihrer Y-Grenzen; an der Oberfläche immer alles.
  * ===================================================================== */
 
 const MAP_TOOLS = [
-    ['auswahl', '↖', tr('Auswählen'), 'V'],
-    ['hand', '✋', tr('Verschieben'), 'H'],
-    ['rechteck', '▭', tr('Rechteck'), 'R'],
-    ['kreis', '◯', tr('Kreis'), 'C'],
-    ['punkt', '⦿', tr('Punkt'), 'P'],
-    ['weg', '〰', tr('Weg'), 'W'],
-    ['notiz', '✎', tr('Notiz'), 'N'],
-    ['messen', '📏', tr('Messen'), 'M']
+    ['auswahl', tr('Auswählen'), 'V'], ['hand', tr('Verschieben'), 'H'],
+    ['rechteck', tr('Rechteck'), 'R'], ['kreis', tr('Kreis'), 'C'], ['raum', tr('Raum'), 'U'],
+    ['punkt', tr('Punkt'), 'P'], ['mob', tr('Mob'), 'B'], ['notiz', tr('Notiz'), 'N'],
+    ['regel', tr('Regel'), 'E'],
+    ['messen', tr('Messen'), 'M'], ['weg', tr('Weg'), 'W'], ['schnitt', tr('Seitenansicht'), 'S']
 ];
+// Knöpfe unten: jede Gruppe merkt sich ihr zuletzt benutztes Werkzeug
+const MAP_GRUPPEN = [
+    ['auswahl', tr('Auswählen'), ['auswahl', 'hand'], 'M4 2l9 6.5-4 .8L6.8 13z'],
+    ['ort', tr('Ort zeichnen'), ['rechteck', 'kreis', 'raum'], 'M2.5 4.5v-2h2M11.5 2.5h2v2M13.5 11.5v2h-2M4.5 13.5h-2v-2M6.5 2.5h3M6.5 13.5h3M2.5 6.5v3M13.5 6.5v3'],
+    ['setzen', tr('Einfügen'), ['punkt', 'mob', 'notiz'], 'M8 3v10M3 8h10'],
+    ['regel', tr('Regel'), ['regel'], 'M9 1.5L3.5 9H7l-1 5.5L12.5 7H9z'],
+    ['messen', tr('Messen'), ['messen', 'weg'], 'M2 10.5L10.5 2 14 5.5 5.5 14zM5 7.5l1.5 1.5M7.5 5L9 6.5'],
+    ['schnitt', tr('Von der Seite'), ['schnitt'], 'M1.5 13.5h13M3 13.5V8h3v5.5M6 13.5V4h4v9.5M10 13.5v-4h3v4']
+];
+const mapSymbol = d => svg('svg', { viewBox: '0 0 16 16', 'aria-hidden': 'true' }, svg('path', { d }));
 const MAP_LAYERS = [
-    ['bild', tr('Kartenbild')], ['gitter', tr('Gitter')], ['loot', tr('Loot-Stellen')], ['gebiete', tr('Spawn-Gebiete')],
+    ['bild', tr('Welt')], ['gitter', tr('Gitter')], ['loot', tr('Loot-Stellen')], ['planung', tr('Bereiche, Notizen und Wege')], ['raeume', tr('Räume')], ['biome', tr('Biome')], ['gebiete', tr('Spawn-Gebiete')], ['mobs', tr('Mobs')], ['regeln', tr('Regeln')],
     ['ausloeser', tr('Auslöse-Bereiche')], ['plattformen', tr('Startplattformen')], ['grenze', tr('Weltgrenze')],
-    ['planung', tr('Planung (Notizen, Zonen, Wege)')], ['namen', tr('Beschriftungen')]
+    ['pruefung', tr('Prüfung (Warnungen)')], ['namen', tr('Beschriftungen')]
 ];
 // Block für Loot-Stellen, die man auf der Karte setzt (wie das Blockobjekt in der CSV)
 const ART_BLOCK = {
@@ -50,7 +60,7 @@ const facingLabel = f => {
     const [a, b] = String(f).split('_');
     return (FACING_LABEL[a] || a) + (b ? ` (${tr('Oberseite')} ${FACING_LABEL[b] || b})` : '');
 };
-/* Loot-Stellen: Nah herangezoomt das Bild des Blocks mit Ring in der Kategoriefarbe, weit weg ein Punkt mit
+/* Loot-Stellen: Nah herangezoomt das Bild des Blocks mit Ring in der Farbe des Tags, sonst ein Punkt mit
  * eigener Form je Art. Selbst gesetzte Stellen haben einen gestrichelten Rand. */
 const SPOT_FORM = {
     behaelter: 'kreis', regal: 'quadrat', buecherregal: 'fuenfeck', topf: 'raute', ofen: 'dreieck', braustand: 'sechseck',
@@ -89,13 +99,14 @@ const formSymbol = (art, farbe = 'currentColor') => svg('svg', { class: 'form-sy
 const AREA_COLORS = ['#d14b3d', '#3d8bd1', '#5fbf4a', '#d1a43d', '#9b59b6', '#16a085'];
 
 const mapUI = {
-    tool: 'auswahl', form: 'rechteck', als: 'gebiet', punktAls: 'loot', punktZiel: '', lootArt: 'behaelter', lootKat: '', y: 64,
+    tool: 'auswahl', form: 'rechteck', als: 'zone', punktAls: 'loot', punktZiel: '', lootArt: 'behaelter', lootTag: '', y: 64,
     layers: Object.fromEntries(MAP_LAYERS.map(([k]) => [k, true])), bildDeckkraft: 100, zeigeAus: false,
-    dim: 'minecraft:overworld', sel: new Set(), vb: null, fitStep: 0, fitPx: null,
-    stufe: 0, nachHoehe: true, yAuto: true,
-    undo: [], redo: [], weg: null, mess: null, space: false, spotIdx: null
+    dim: 'minecraft:overworld', sel: new Set(), vb: null,
+    stufe: 0, tiefe: 16, nachHoehe: true, yAuto: true, hoehenTon: true, gangLinien: true, raumModus: 'fuellen', raumTeilen: true,
+    reiter: 'uebersicht', filter: newFilter(), filterBlass: true, licht: null, liste: false, listeBis: 200, listeSort: ['name', 1], ortZu: [], klappAuf: [],
+    weg: null, mess: null, schnitt: null, space: false, spotIdx: null, zuletzt: {}
 };
-const MAP_PREF_KEYS = ['tool', 'form', 'als', 'punktAls', 'lootArt', 'y', 'layers', 'bildDeckkraft', 'dim', 'stufe', 'nachHoehe', 'yAuto'];
+const MAP_PREF_KEYS = ['tool', 'form', 'als', 'punktAls', 'lootArt', 'y', 'layers', 'bildDeckkraft', 'dim', 'stufe', 'tiefe', 'nachHoehe', 'yAuto', 'hoehenTon', 'gangLinien', 'raumModus', 'raumTeilen', 'mobNeu', 'mobWann', 'zeigeAusMobs', 'pruefInfo', 'schnittBreite', 'filterBlass', 'ortZu', 'klappAuf'];
 try {
     const p = JSON.parse(localStorage.getItem('tools.karte') || '{}');
     MAP_PREF_KEYS.forEach(k => { if (p[k] !== undefined) mapUI[k] = k === 'layers' ? { ...mapUI.layers, ...p[k] } : p[k]; });
@@ -125,13 +136,19 @@ function resolveRef(ref) {
         case 'p': { const bl = blockById(a); return bl && bl.punkte?.[+b] ? { t, obj: bl, i: +b } : null; }
         case 'w': { const bl = blockById(a); return bl ? { t, obj: bl } : null; }
         case 'n': { const n = (state.welt.planung || []).find(x => x.id === a); return n ? { t, obj: n } : null; }
+        case 'r': { const r = raumById(a); return r ? { t, obj: r } : null; }
+        case 'b': { const b = biomById(a); return b ? { t, obj: b } : null; }
+        case 'e': { const r = regelById(a); return r ? { t, obj: r } : null; }
+        case 'm': { const e = mobEintrag(a); return e ? { t, obj: e } : null; }
+        case 'mw': { const w = wunschById(a); return w ? { t, obj: w } : null; }
     }
     return null;
 }
 function refOf(it) {
     switch (it.t) {
         case 'l': return 'l' + SEP + Csv.key(it.obj);
-        case 'g': case 'w': case 'n': return it.t + SEP + it.obj.id;
+        case 'g': case 'w': case 'n': case 'r': case 'b': case 'e': case 'mw': return it.t + SEP + it.obj.id;
+        case 'm': return 'm' + SEP + it.obj.uuid;
         default: return it.t + SEP + it.obj.id + SEP + it.i;
     }
 }
@@ -146,6 +163,10 @@ function anchorOf(it) {
         case 'sp': case 'p': { const p = o.punkte[it.i]; return isNum(p.x) && isNum(p.z) ? { x: N(p.x) + 0.5, z: N(p.z) + 0.5 } : null; }
         case 'w': return { x: N(o.mitte.x), z: N(o.mitte.z) };
         case 'n': return planCenter(o);
+        case 'r': { const b = raumBox(o); return b ? { x: (b.x1 + b.x2 + 1) / 2, z: (b.z1 + b.z2 + 1) / 2 } : null; }
+        case 'e': return regelAnker(o);
+        case 'm': return { x: num(o.x, 0), z: num(o.z, 0) };
+        case 'mw': return { x: N(o.x) + 0.5, z: N(o.z) + 0.5 };
     }
     return null;
 }
@@ -156,238 +177,258 @@ function planCenter(n) {
     return { x: (N(n.x1) + N(n.x2) + 1) / 2, z: (N(n.z1) + N(n.z2) + 1) / 2 };
 }
 // Was lässt sich ziehen? CSV-Stellen nicht (sie stehen so in der Welt), selbst gesetzte schon
-const movable = it => it.t !== 'l' || !!it.obj.manuell;
-const deletable = it => it.t !== 'w';
+const movable = it => (it.t === 'b' ? false : it.t === 'r' ? it.obj.quelle === 'hand' : it.t === 'e' ? it.obj.ort.art === 'punkt' : it.t === 'm' ? false : it.t !== 'l' || !!it.obj.manuell);
+const deletable = it => it.t !== 'w' && it.t !== 'm';
 
-/* ---------- Ändern mit Rückgängig ---------- */
-function mapSnapshot() {
-    return JSON.stringify({ l: state.welt.lootStellen, g: state.welt.gebiete, n: state.welt.planung, b: state.bausteine });
-}
-function mapRestore(snap) {
-    const d = JSON.parse(snap);
-    state.welt.lootStellen = d.l; state.welt.gebiete = d.g; state.welt.planung = d.n; state.bausteine = d.b;
-}
-let lastSnapAt = 0;
-function mapPushUndo(force = true) {
-    // Eingaben im Eigenschaften-Feld: höchstens ein Schritt pro Sekunde
-    if (!force && Date.now() - lastSnapAt < 1000) { lastSnapAt = Date.now(); return; }
-    lastSnapAt = Date.now();
-    mapUI.undo.push(mapSnapshot());
-    if (mapUI.undo.length > 80) mapUI.undo.shift();
-    mapUI.redo = [];
-}
-function mapUndo(redo = false) {
-    const from = redo ? mapUI.redo : mapUI.undo, to = redo ? mapUI.undo : mapUI.redo;
-    if (!from.length) { toast(redo ? tr('Nichts zum Wiederholen') : tr('Nichts zum Rückgängigmachen')); return; }
-    to.push(mapSnapshot());
-    mapRestore(from.pop());
-    mapUI.sel = new Set([...mapUI.sel].filter(r => { mapUI.spotIdx = null; return resolveRef(r); }));
-    mapCommit(true);
-}
+/* ---------- Ändern mit Rückgängig (kern/verlauf.js) ---------- */
+// Eingaben im Eigenschaften-Feld (force = false) werden beim Speichern zusammengefasst
+function mapPushUndo(force = true) { if (force) verlaufPunkt(); }
 // Nach jeder Änderung: speichern, neu zeichnen
 function mapCommit(full = false) {
     mapUI.spotIdx = null;
     saveState();
-    if (full) renderMapView(); else { drawMap(); renderMapInspector(); renderMapSide(); renderMapActions(); }
+    // Tags und Orte lassen sich auch aus anderen Bereichen heraus ändern
+    if (currentView() !== 'map') { viewRenderers[currentView()]?.(); return; }
+    if (full) { renderMapView(); return; }
+    drawMap(); renderMapInspector(); renderMapSide(); renderListe(); drawSchnitt();
 }
 function mapEdit(fn) {
     mapPushUndo();
     fn();
     mapCommit();
 }
-const inspCh = debounce(() => { mapUI.spotIdx = null; saveState(); drawMap(); renderMapSide(); }, 120);
+const inspCh = debounce(() => { mapUI.spotIdx = null; saveState(); drawMap(); renderMapSide(); renderListe(); drawSchnitt(); pruefInspectorNeu(); }, 120);
 const inspChange = () => { mapPushUndo(false); inspCh(); };
 
 /* ---------- Ansicht ---------- */
+function mapGeruest() {
+    const el = $('#map-main');
+    if (!el || $('#map-wrap')) return el;
+    el.replaceChildren(
+        h('div', { class: 'map-wrap map-big', id: 'map-wrap' }),
+        h('div', { class: 'karten-liste', id: 'map-liste', hidden: true }),
+        h('div', { class: 'oben-leiste', id: 'map-oben' }),
+        h('aside', { class: 'schwebt links', id: 'map-side' }),
+        h('div', { class: 'unten' }, h('div', { class: 'schwebt map-options', id: 'map-options' }), h('div', { class: 'schwebt werkzeuge', id: 'map-tools', role: 'toolbar', 'aria-label': tr('Werkzeuge') })),
+        h('div', { class: 'height-rail', id: 'height-rail' }),
+        h('aside', { class: 'schwebt pruefer', id: 'map-inspector' }),
+        h('div', { id: 'map-section' }));
+    return el;
+}
 function renderMapView() {
-    renderMapActions();
+    if (!mapGeruest()) return;
     renderMapSide();
     renderMapMain();
     renderMapInspector();
 }
 
-function renderMapActions() {
-    const el = $('#map-actions');
-    if (!el) return;
-    el.replaceChildren(
-        h('button', { class: 'btn', title: tr('Rückgängig (Strg/⌘ + Z)'), disabled: mapUI.undo.length ? null : true, onclick: () => mapUndo() }, '↶ ' + tr('Rückgängig')),
-        h('button', { class: 'btn', title: tr('Wiederholen (Strg/⌘ + Umschalt + Z)'), disabled: mapUI.redo.length ? null : true, onclick: () => mapUndo(true) }, '↷ ' + tr('Wiederholen')),
-        h('button', { class: 'btn', title: tr('Alles zeigen'), onclick: () => { mapUI.vb = null; drawMap(); } }, '⤢ ' + tr('Alles zeigen')));
-}
-
-// Legende der Arten: Form (weit weg) und Block-Bild (nah) – nur Arten, die es in dieser Dimension gibt
+// Formen der Arten (weit weg) und Block-Bild (nah) – nur Arten, die es in dieser Dimension gibt
 function artLegend() {
     const n = new Map();
-    for (const s of state.welt.lootStellen || []) {
-        if ((s.dimension || 'minecraft:overworld') !== mapUI.dim || (spotHidden(s) && !mapUI.zeigeAus)) continue;
-        const a = spotArt(s);
-        if (!n.has(a)) n.set(a, { anzahl: 0, item: spotItem(s) });
-        n.get(a).anzahl++;
+    for (const d of tagStand().dinge) {
+        if (d.k !== 'loot' || d.dim !== mapUI.dim) continue;
+        if (!n.has(d.art)) n.set(d.art, { anzahl: 0, item: dingIcon(d) });
+        n.get(d.art).anzahl++;
     }
     if (!n.size) return null;
-    return h('div', null,
-        h('div', { class: 'section-label', style: 'margin-top:14px' }, tr('Legende – Arten')),
+    return h('details', { class: 'ansicht-teil' }, h('summary', null, tr('Was bedeuten die Formen?')),
         h('div', { class: 'map-legend' }, [...n].map(([a, x]) => h('div', { class: 'legend-row' },
-            formSymbol(a), icon(x.item, { cls: 'legend-icon' }),
-            h('span', { class: 'legend-name' }, LOOT_ARTS[a]?.label || a), h('span', { class: 'muted' }, x.anzahl),
-            h('button', { class: 'link-btn', title: tr('Alle Stellen dieser Art auswählen'), onclick: () => selectSpots(s => spotArt(s) === a) }, tr('wählen'))))),
-        h('div', { class: 'hint' }, tr('Weit herausgezoomt zeigt die Karte die Form, nah das Bild des Blocks. Die Farbe ist die Kategorie, ein gestrichelter Rand heißt: selbst gesetzt.')));
+            formSymbol(a), icon(x.item, { cls: 'legend-icon' }), h('span', { class: 'legend-name' }, LOOT_ARTS[a]?.label || a), h('span', { class: 'muted zahl' }, nf(x.anzahl))))),
+        h('div', { class: 'hint' }, tr('Die Farbe ist der Tag, der gilt. Ein gestrichelter Rand heißt: selbst gesetzt.')));
 }
 
-// Links: Dimension, Ebenen, Legende, Kartenbild
-function renderMapSide() {
+// Oben: Karte oder Liste, Ansicht, Hilfe
+function renderMapOben() {
+    const el = $('#map-oben');
+    if (!el) return;
+    const teil = (an, text, tun, extra = {}) => h('button', { type: 'button', class: an ? 'an' : '', onclick: tun, ...extra }, text);
+    const dim = DIMENSIONS.find(d => d[0] === mapUI.dim)?.[1] || mapUI.dim;
+    el.replaceChildren(
+        h('div', { class: 'schwebt', role: 'group' },
+            teil(!mapUI.liste, tr('Karte'), () => { mapUI.liste = false; renderMapView(); }), teil(mapUI.liste, tr('Liste'), () => { mapUI.liste = true; renderMapView(); })),
+        h('div', { class: 'schwebt' }, teil(false, mapUI.dim === 'minecraft:overworld' ? tr('Ansicht') : tr`Ansicht: ${dim}`, ev => ansichtMenue(ev.currentTarget), { 'aria-haspopup': 'menu' }),
+            teil(false, '?', mapHilfe, { title: tr('Bedienung und Tastenkürzel'), 'aria-label': tr('Bedienung und Tastenkürzel') })),
+        mapUI.licht ? h('div', { class: 'schwebt' }, teil(true, tr`Nur „${mapUI.licht === '-' ? tr('ohne Tag') : tagById(mapUI.licht)?.name || ''}“ ×`, () => { mapUI.licht = null; renderMapView(); }, { title: tr('Hervorhebung aufheben') })) : null,
+        mapUI.liste && filterAktiv() ? h('div', { class: 'schwebt' }, teil(true, tr`Filter: ${filterText(mapUI.filter)}`.slice(0, 60), () => filterSetzen(newFilter()), { title: tr('Filter zurücksetzen') })) : null);
+}
+// Dimension, Ebenen, Höhe – alles, was nur die Ansicht ändert
+function ansichtMenue(el) {
+    const neu = () => { saveMapPrefs(); drawMap(); renderListe(); };
+    const welt = hatWelt();
+    const m = menueAn(el, [h('div', { class: 'ansicht' },
+        field(tr('Dimension'), selectInput(mapUI, 'dim', DIMENSIONS, { ch: () => {}, after: () => { mapUI.vb = null; mapUI.sel.clear(); mapUI.schnitt = null; saveMapPrefs(); renderMapView(); } })),
+        h('div', { class: 'section-label' }, tr('Ebenen')),
+        h('div', { class: 'map-layers' }, MAP_LAYERS.map(([k, l]) => checkInput(mapUI.layers, k, l, { ch: () => {}, after: neu }))),
+        h('div', { class: 'section-label', style: 'margin-top:12px' }, tr('Unter dem Höhen-Regler')),
+        seg(mapUI, 'nachHoehe', [[true, tr('nur diese Höhe')], [false, tr('immer alles')]], { ch: () => {}, after: () => { saveMapPrefs(); renderMapMain(); renderMapSide(); } }),
+        welt ? field(tr('Tiefe unter dem Schnitt'), selectInput(mapUI, 'tiefe', [4, 8, 16, 32, 64].map(l => [l, tr`${l} Blöcke`]),
+            { ch: () => {}, after: () => { mapUI.tiefe = +mapUI.tiefe; saveMapPrefs(); renderMapMain(); }, style: 'width:auto' }),
+        tr('Boden, der tiefer unter der Schnitthöhe liegt, bleibt dunkel. Unter freiem Himmel sieht man das Gelände immer.')) : null,
+        welt ? h('label', { class: 'map-range' }, tr('Deckkraft Welt'),
+            h('input', { type: 'range', min: 10, max: 100, step: 5, value: mapUI.bildDeckkraft, oninput: ev => { mapUI.bildDeckkraft = +ev.target.value; saveMapPrefs(); paintMapCanvas(); } })) : null,
+        welt ? h('div', { class: 'section-label', style: 'margin-top:12px' }, tr('Höhen erkennen')) : null,
+        welt ? h('div', { class: 'map-layers' }, checkInput(mapUI, 'hoehenTon', tr('Höhen einfärben, mit Kanten und Zahlen'), { ch: () => {}, after: neu, title: tr('In Räumen und Höhlen: Boden über der gewählten Höhe ist leicht orange, darunter leicht blau. Die Zahl ist die Höhe der Füße.') }),
+            checkInput(mapUI, 'gangLinien', tr('Gänge nachzeichnen'), { ch: () => {}, after: neu, title: tr('Eine Linie zeigt, wo ein Gang langführt; ▲ und ▼ heißt: Er geht über oder unter dieser Höhe weiter.') })) : null,
+        h('div', { class: 'section-label', style: 'margin-top:12px' }, tr('Ausgeblendetes')),
+        h('div', { class: 'map-layers' }, checkInput(mapUI, 'zeigeAus', tr('Ausgeblendete Loot-Stellen zeigen'), { ch: () => {}, after: neu }),
+            checkInput(mapUI, 'zeigeAusMobs', tr('Ausgeblendete Mobs zeigen'), { ch: () => {}, after: neu })),
+        artLegend())]);
+    m.classList.add('breit-menue');
+}
+function mapHilfe() {
+    const zeile = ([k, l]) => h('tr', null, h('td', null, h('kbd', null, k)), h('td', null, l));
+    openModal({ title: tr('Bedienung der Karte'), body: h('div', null,
+        h('p', null, tr('Klick wählt aus, Umschalt + Klick nimmt dazu, Ziehen im Leeren wählt einen Bereich. Rechtsklick zeigt, was an der Stelle geht. Gewählte Orte und selbst gesetzte Punkte lassen sich ziehen.')),
+        h('table', { class: 'stats keys' }, h('tbody', null,
+            MAP_TOOLS.map(([, l, k]) => zeile([k, l])),
+            [[tr('Mausrad'), tr('Zoomen')], [tr('Leertaste'), tr('gedrückt halten: Karte ziehen (geht auch mit der mittleren Maustaste)')], [tr('Bild ↑ ↓'), tr('Zur nächsten Etage mit Räumen oder Höhlen (mit Umschalt: einen Block)')], ['1 – 9', tr('Der Auswahl einen Tag geben')], ['0', tr('Alles zeigen')],
+                [tr('Entf'), tr('Auswahl löschen')], ['Esc', tr('Abbrechen / Auswahl aufheben')], [TASTE + 'A', tr('Alles Sichtbare wählen')], [TASTE + 'Z', tr('Rückgängig')], [TASTE + 'K', tr('Suchen')]].map(zeile)))) });
+}
+
+/* ---------- Links ---------- */
+let mapSideStand = '';
+function klapp(key, titel, inhalt, info = null) {
+    return klappMerken(key, h('details', { class: 'klappt' }, h('summary', null, titel, info ? infoBtn(info, titel) : null), h('div', { class: 'innen' }, inhalt)));
+}
+// Die Seitenleiste wird nach jeder Änderung neu gebaut: Aufgeklapptes merken, sonst klappt es beim Anklicken zu
+function klappMerken(key, d) {
+    d.open = mapUI.klappAuf.includes(key);
+    d.addEventListener('toggle', () => { mapUI.klappAuf = mapUI.klappAuf.filter(k => k !== key); if (d.open) mapUI.klappAuf.push(key); saveMapPrefs(); });
+    return d;
+}
+const AUGE = 'M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8zM8 6.2a1.8 1.8 0 100 3.6 1.8 1.8 0 000-3.6z';
+function auge(aus, tun, titel) {
+    return h('span', { class: 'auge' + (aus ? ' aus' : ''), role: 'button', title: titel, onclick: ev => { ev.stopPropagation(); tun(); } }, mapSymbol(aus ? AUGE + 'M2.5 13.5l11-11' : AUGE));
+}
+function renderMapSide(neu = false) {
     const el = $('#map-side');
     if (!el) return;
-    const w = state.welt;
-    const spots = w.lootStellen.filter(s => s.dimension === mapUI.dim && (mapUI.zeigeAus || !spotHidden(s)));
-    const kats = w.kategorien.map(k => [k, spots.filter(s => s.kategorie === k.id).length]);
-    const ohne = spots.filter(s => !s.kategorie || !w.kategorien.some(k => k.id === s.kategorie)).length;
-    const selectSpots = pred => { mapUI.sel = new Set(spots.filter(pred).map(s => 'l' + SEP + Csv.key(s))); mapUI.tool = 'auswahl'; renderMapView(); };
-    const fit = mapFit(w.karte);
-    el.replaceChildren(
-        h('h2', null, tr('Ansicht'), infoBtn(HELP_DP.karte, tr('Karte'))),
-        field(tr('Dimension'), selectInput(mapUI, 'dim', DIMENSIONS, { ch: () => {}, after: () => { mapUI.vb = null; mapUI.sel.clear(); saveMapPrefs(); renderMapView(); } })),
-        h('div', { class: 'section-label' }, tr('Loot & Bereiche')),
-        seg(mapUI, 'nachHoehe', [[true, tr('nur in dieser Höhe')], [false, tr('immer alle')]], { ch: () => {}, after: () => { saveMapPrefs(); renderMapView(); } }),
-        h('div', { class: 'hint', style: 'margin:4px 0 12px' }, mapUI.nachHoehe
-            ? tr('Mit dem Höhen-Regler neben der Karte zeigt die Karte nur, was in der gewählten Schicht liegt. An der Oberfläche immer alles.')
-            : tr('Der Höhen-Regler wechselt nur das Bild – Loot-Stellen und Bereiche bleiben alle sichtbar.')),
-        h('div', { class: 'section-label' }, tr('Ebenen')),
-        h('div', { class: 'map-layers' }, MAP_LAYERS.map(([k, l]) => checkInput(mapUI.layers, k, l, { ch: () => {}, after: () => { saveMapPrefs(); drawMap(); } }))),
-        mapUI.layers.bild && (karteBild || (state.welt.kartenExport || {})[mapUI.dim]) ? h('label', { class: 'map-range' }, tr('Deckkraft Bild'),
-            h('input', { type: 'range', min: 10, max: 100, step: 5, value: mapUI.bildDeckkraft, oninput: ev => { mapUI.bildDeckkraft = +ev.target.value; saveMapPrefs(); drawMap(); } })) : null,
-        checkInput(mapUI, 'zeigeAus', tr('Ausgeblendete Loot-Stellen zeigen'), { ch: () => {}, after: () => { renderMapSide(); drawMap(); } }),
-
-        h('div', { class: 'section-label', style: 'margin-top:14px' }, tr('Legende – Kategorien')),
-        h('div', { class: 'map-legend' },
-            kats.map(([k, n]) => h('div', { class: 'legend-row' },
-                h('span', { class: 'color-dot', style: `background:${k.farbe}` }), h('span', { class: 'legend-name' }, k.name || k.id), h('span', { class: 'muted' }, n),
-                n ? h('button', { class: 'link-btn', title: tr('Alle Stellen dieser Kategorie auswählen'), onclick: () => selectSpots(s => s.kategorie === k.id) }, tr('wählen')) : null)),
-            h('div', { class: 'legend-row' },
-                h('span', { class: 'color-dot', style: 'background:#888' }), h('span', { class: 'legend-name' }, tr('ohne Kategorie')), h('span', { class: 'muted' }, ohne),
-                ohne ? h('button', { class: 'link-btn', onclick: () => selectSpots(s => !s.kategorie || !w.kategorien.some(k => k.id === s.kategorie)) }, tr('wählen')) : null),
-            !w.kategorien.length ? h('div', { class: 'hint' }, tr('Kategorien legst du im Zusammenbau unter „Loot-Stellen“ an.')) : null),
-        artLegend(),
-
-        h('div', { class: 'section-label', style: 'margin-top:14px' }, tr('Kartenbild')),
-        mapImageBox(fit));
+    const w = state.welt, st = tagStand();
+    // Der Filter wird nicht neu gebaut, solange man darin arbeitet
+    const stand = JSON.stringify([mapUI.dim, w.filter.map(f => [f.id, f.name])]);
+    if (!neu && mapUI.reiter === 'filter' && filterFormEl?.isConnected && filterFormEl.von === mapUI.filter && stand === mapSideStand) { filterNachziehen(); return; }
+    mapSideStand = stand;
+    const alt = el.querySelector('.rollt'), rollt = alt && el.dataset.reiter === mapUI.reiter ? alt.scrollTop : 0;
+    const innen = new Map([...el.querySelectorAll('[data-rollt]')].map(x => [x.dataset.rollt, x.scrollTop]));   // Listen darin
+    el.dataset.reiter = mapUI.reiter;
+    const reiter = h('div', { class: 'reiter' }, [['uebersicht', tr('Übersicht')], ['filter', tr('Filter')]].map(([k, l]) => h('button', { type: 'button', class: mapUI.reiter === k ? 'an' : '', onclick: () => { mapUI.reiter = k; renderMapView(); } },
+        l, k === 'filter' && !filterLeer(mapUI.filter) ? h('span', { class: 'punkt-an', title: tr('Es ist ein Filter gesetzt') }) : null)));
+    if (mapUI.reiter === 'filter') {
+        el.replaceChildren(reiter, ...filterSpalte());
+        filterFormEl.von = mapUI.filter;
+    } else {
+        const zaehlt = st.dinge.filter(d => d.obj.ausgeblendet !== true && !(d.k === 'mob' && mobVersteckt(d.obj)));
+        const loot = zaehlt.filter(d => d.k === 'loot'), ohne = zaehlt.filter(d => !dingTags(d.key).length), mitTag = loot.filter(d => dingTags(d.key).length).length;
+        const licht = id => { mapUI.licht = mapUI.licht === id ? null : id; renderMapSide(); renderMapOben(); drawMap(); renderListe(); };
+        el.replaceChildren(reiter, h('div', { class: 'rollt' },
+            h('div', { class: 'ab-kopf' }, tr('Tags'), infoBtn(HELP_DP.tags, tr('Tags')), h('button', { class: 'rechts', title: tr('Neuer Tag'), 'aria-label': tr('Neuer Tag'), onclick: () => tagNeuUndOeffnen() }, '+')),
+            w.tags.map(t => h('div', { class: 'zeile' + (mapUI.licht === t.id ? ' an' : ''), role: 'button', tabindex: 0, title: tr('Klick hebt hervor, Doppelklick öffnet den Tag'),
+                onclick: () => licht(t.id), ondblclick: () => oeffneTag(t.id), onkeydown: ev => { if (ev.key === 'Enter') licht(t.id); }, ...kontext((X, Y) => tagMenue(X, Y, t)) },
+            schild(t), h('span', { class: 'zahl' }, nf(st.zahl[t.id] || 0)),
+            auge(t.versteckt, () => mapEdit(() => { t.versteckt = !t.versteckt; }), t.versteckt ? tr('Auf der Karte zeigen') : tr('Auf der Karte ausblenden')))),
+            zaehlt.length ? h('div', { class: 'zeile' + (mapUI.licht === '-' ? ' an' : ''), role: 'button', tabindex: 0, onclick: () => licht('-'), ...kontext((X, Y) => menue(X, Y, [
+                { text: tr('Alles ohne Tag auswählen'), rechts: nf(ohne.length), tun: () => karteWaehlen(ohne.map(d => d.key), false) }, { text: tr('Tag geben'), unter: () => tagWahl(t => dingeTaggen(ohne, t)) }])) },
+            h('span', { class: 'farbe', style: `--c:${OHNE_TAG_FARBE}` }), h('span', { class: 'z-name', style: 'color:var(--text-2)' }, tr('Ohne Tag')), h('span', { class: 'zahl' }, nf(ohne.length)), h('span', { class: 'auge' })) : null,
+            !w.tags.length ? h('p', { class: 'm-hinweis' }, tr('Ein Tag sagt, was mit allem passiert, woran er klebt. Wähl etwas auf der Karte aus und gib ihm einen Tag.')) : null,
+            h('div', { class: 'ab-kopf' }, tr('Orte'), infoBtn(HELP_DP.orte, tr('Orte')), h('button', { class: 'rechts', title: tr('Neuer Ort'), 'aria-label': tr('Neuer Ort'), onclick: ev => ortNeuMenue(ev.currentTarget) }, '+')),
+            ortBaum().length ? ortBaum() : h('p', { class: 'm-hinweis' }, tr('Zeichne Burg, Dorf oder Mine ein, oder nimm ein ganzes Biom. Orte dürfen ineinander und übereinander liegen.')),
+            h('div', { style: 'height:8px' }),
+            klapp('pruefung', tr('Prüfung'), pruefSide(), HELP_DP.kartenpruefung),
+            klapp('raeume', tr('Räume'), raumSide(), HELP_DP.raeume),
+            klapp('mobs', tr('Mobs in der Welt'), mobSide(), HELP_DP.mobplan),
+            klapp('welt', tr('Welt'), weltBox())),
+        loot.length ? h('div', { class: 'fuss' }, h('div', { class: 'row' }, h('span', null, tr('Loot mit Tag')), h('span', { class: 'spacer' }), h('span', { class: 'zahl' }, tr`${nf(mitTag)} von ${nf(loot.length)}`)),
+            h('div', { class: 'balken' }, h('i', { style: `width:${mitTag / loot.length * 100}%` }))) : null);
+    }
+    const jetzt = el.querySelector('.rollt');
+    if (jetzt && rollt) jetzt.scrollTop = rollt;
+    el.querySelectorAll('[data-rollt]').forEach(x => { x.scrollTop = innen.get(x.dataset.rollt) || 0; });
 }
 
-function mapImageBox(fit) {
-    const exp = (state.welt.kartenExport || {})[mapUI.dim];
-    const schichten = exp ? exp.ebenen.filter(e => e.ebene === 'schicht').length : 0;
+// Ist für die gewählte Dimension ein Weltmodell geladen? (nur Oberwelt)
+const hatWelt = () => !!weltModell && mapUI.dim === 'minecraft:overworld';
+
+function weltBox() {
+    const m = state.welt.modell;
+    const geladen = !!weltModell;
     return h('div', null,
         h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap' },
-            h('button', { class: 'btn btn-small', onclick: pickMapImage }, exp || karteBild ? tr('Andere Karte …') : tr('Karte laden …')),
-            exp ? h('button', { class: 'btn btn-small btn-ghost', onclick: async () => {
-                if (!confirm(tr('Karten-Export dieser Dimension entfernen? Loot-Stellen, Gebiete und Plattformen bleiben erhalten.'))) return;
-                for (const datei of exportDateien(exp)) { ebenenBilder.delete(`${mapUI.dim}|${datei}`); await MapStore.del(ebeneKey(mapUI.dim, datei)); }
-                delete state.welt.kartenExport[mapUI.dim]; mapUI.stufe = 0; saveState(); renderMapView();
-            } }, tr('Export entfernen')) : null,
-            !exp && karteBild && mapUI.dim === 'minecraft:overworld' ? h('button', { class: 'btn btn-small', onclick: () => { mapUI.fitStep = 1; mapUI.fitPx = null; mapUI.vb = null; renderMapView(); } }, tr('Neu einpassen')) : null,
-            !exp && karteBild ? h('button', { class: 'btn btn-small btn-ghost', onclick: async () => {
-                if (!confirm(tr('Kartenbild entfernen? Loot-Stellen, Gebiete und Plattformen bleiben erhalten.'))) return;
-                karteBild = null; await MapStore.del('karte'); state.welt.karte = null; saveState(); renderMapView();
-            } }, tr('Bild entfernen')) : null),
-        h('div', { class: 'hint', style: 'margin-top:6px' }, exp
-            ? tr`Karten-Export: X ${exp.x1} … ${exp.x2}, Z ${exp.z1} … ${exp.z2}, ${schichten} Schichten` + (exp.ebenen.some(e => e.ebene === 'oberflaeche') ? tr(' und Oberfläche') : '')
-            : karteBild ? (fit ? tr('Eingepasst – gilt für die Oberwelt.') : tr('Noch nicht eingepasst.'))
-            : tr('Lade den Karten-Export des Panels (die ZIP oder alle Dateien des entpackten Ordners) oder ein anderes Bild deiner Welt – das wird dann über zwei Punkte eingepasst.')));
+            h('button', { class: 'btn btn-small', onclick: pickWeltExport }, m ? tr('Neuen Welt-Export laden …') : tr('Welt-Export laden …')),
+            m ? h('button', { class: 'btn btn-small btn-ghost', onclick: async () => {
+                if (!confirm(tr('Weltmodell entfernen? Loot-Stellen, Gebiete und Plattformen bleiben erhalten.'))) return;
+                await wmEntfernen(); mapUI.stufe = 0; mapUI.schnitt = null; saveState(); renderMapView();
+            } }, tr('Entfernen')) : null),
+        h('div', { class: 'hint', style: 'margin-top:6px' }, m
+            ? [tr`${m.welt || tr('Welt')}: X ${m.x1} … ${m.x2}, Z ${m.z1} … ${m.z2}, Y ${m.y_min} … ${m.y_max}`, h('br'),
+                tr`${m.chunks} Chunks · ${m.loot} Loot-Stellen · ${m.entities} Entities`
+                + (m.erstellt ? ' · ' + tr`Stand ${new Date(m.erstellt * 1000).toLocaleDateString()}` : '')
+                + (m.fehlend ? ' · ' + tr`${m.fehlend} Chunks fehlen` : ''),
+                geladen ? null : [h('br'), h('b', null, tr('Wird geladen …'))]]
+            : tr('Lade den Welt-Export des Panels (Export → Welt für den Datapack-Generator). Er enthält die Welt blockgenau, alle Loot-Stellen und alle Mobs – und kommt mit in die Projektdatei.')),
+        abgleichZeilen());
 }
 
 // Mitte: Werkzeuge, Optionen, Karte
 function renderMapMain() {
-    const el = $('#map-main');
+    const el = mapGeruest();
     if (!el) return;
-    const fitting = !(state.welt.kartenExport || {})[mapUI.dim] && karteBild && mapUI.dim === 'minecraft:overworld' && (mapUI.fitStep || !mapFit(state.welt.karte));
-    const wrap = h('div', { class: 'map-wrap map-big', id: 'map-wrap' });
-    el.replaceChildren(
-        h('div', { class: 'map-tools', role: 'toolbar' }, MAP_TOOLS.map(([k, ic, label, key]) => h('button', {
-            type: 'button', class: 'map-tool' + (mapUI.tool === k ? ' on' : ''), title: `${label} (${key})`,
-            onclick: () => setMapTool(k)
-        }, h('span', { class: 'map-tool-ic' }, ic), h('span', null, label)))),
-        h('div', { class: 'map-options', id: 'map-options' }, toolOptions()),
-        fitting ? fitBar() : null,
-        h('div', { class: 'map-stage' }, wrap, fitting ? null : heightRail()),
-        h('div', { class: 'hint map-help' }, toolHint()));
+    if (mapUI.liste && !['auswahl', 'hand'].includes(mapUI.tool)) mapUI.liste = false;
+    el.classList.toggle('mit-schnitt', !!mapUI.schnitt && hatWelt() && !mapUI.liste);
+    renderMapOben();
+    $('#map-tools').replaceChildren(...MAP_GRUPPEN.map(([k, label, werkz, d]) => {
+        const an = werkz.includes(mapUI.tool), t = an ? mapUI.tool : mapUI.zuletzt[k] || werkz[0];
+        return h('button', { type: 'button', class: an ? 'an' : '', 'aria-pressed': String(an), title: `${label} (${werkz.map(x => MAP_TOOLS.find(y => y[0] === x)[2]).join(', ')})`, onclick: () => setMapTool(t) }, mapSymbol(d), h('span', null, label));
+    }));
+    renderMapOptionen();
+    railNeu();
+    renderListe();
     requestAnimationFrame(drawMap);
+    renderSchnitt();
 }
-
-// Langer Höhen-Regler: rastet auf Stufen ein (oben Oberfläche)
-function setStufe(i) {
-    const n = mapStufen().length;
-    const v = Math.max(0, Math.min(n - 1, i));
-    if (v === mapUI.stufe) return;
-    mapUI.stufe = v;
-    saveMapPrefs();
-    const rail = $('#height-rail');
-    if (rail) rail.replaceWith(heightRail());
-    drawMap();
-}
-function heightRail() {
-    const st = mapStufen();
-    const cur = Math.max(0, Math.min(st.length - 1, mapUI.stufe | 0));
-    mapUI.stufe = cur;
-    const exp = (state.welt.kartenExport || {})[mapUI.dim];
-    // viele dünne Schichten (z. B. 4 Blöcke): nur jede k-te beschriften, damit der Regler neben die Karte passt
-    const k = Math.max(1, Math.ceil(st.length / 24));
-    const steps = h('div', { class: 'rail-steps' + (st.length > 24 ? ' dicht' : '') }, st.map((x, i) => h('div', {
-        class: 'rail-step' + (i === cur ? ' on' : '') + (exp && !x.datei ? ' ohne-bild' : '') + (i === 0 ? ' top' : ''),
-        title: i === 0 ? tr('Oberfläche||Karte') : `Y ${x.y_oben} … ${x.y_unten}`
-    }, i === 0 || i === cur || (i % k === 0 && Math.abs(i - cur) > 1) ? h('span', null, i === 0 ? tr('Oben') : x.y_oben) : null)));
-    const pick = ev => {
-        const r = steps.getBoundingClientRect();
-        setStufe(Math.floor((ev.clientY - r.top) / r.height * st.length));
-    };
-    let down = false;
-    steps.addEventListener('pointerdown', ev => { down = true; try { steps.setPointerCapture(ev.pointerId); } catch { /* egal */ } pick(ev); });
-    steps.addEventListener('pointermove', ev => { if (down) pick(ev); });
-    steps.addEventListener('pointerup', () => { down = false; });
-    const x = st[cur];
-    const rail = h('div', { class: 'height-rail', id: 'height-rail', title: tr('Höhe: klicken, ziehen oder Mausrad · Bild auf/ab') },
-        h('div', { class: 'rail-head' }, tr('Höhe')),
-        steps,
-        h('div', { class: 'rail-foot' }, cur === 0 ? tr('Oberfläche||Karte') : h('span', null, `Y ${x.y_oben}`, h('br'), `… ${x.y_unten}`)),
-        h('button', { type: 'button', class: 'rail-mode' + (mapUI.nachHoehe ? ' on' : ''), title: mapUI.nachHoehe ? tr('Loot und Bereiche: nur in dieser Höhe (klicken: immer alle)') : tr('Loot und Bereiche: immer alle (klicken: nur in dieser Höhe)'),
-            onclick: () => { mapUI.nachHoehe = !mapUI.nachHoehe; saveMapPrefs(); renderMapView(); } }, mapUI.nachHoehe ? '⇕' : '∞'));
-    rail.addEventListener('wheel', ev => { ev.preventDefault(); setStufe(mapUI.stufe + (ev.deltaY > 0 ? 1 : -1)); }, { passive: false });
-    return rail;
+function renderMapOptionen() {
+    const el = $('#map-options');
+    if (!el) return;
+    const gr = MAP_GRUPPEN.find(g => g[2].includes(mapUI.tool));
+    const wahl = { t: mapUI.tool };
+    const inhalt = [gr && gr[2].length > 1 && mapUI.tool !== 'auswahl' && mapUI.tool !== 'hand' ? seg(wahl, 't', gr[2].map(t => [t, MAP_TOOLS.find(x => x[0] === t)[1]]), { ch: () => {}, after: () => setMapTool(wahl.t) }) : null, ...toolOptions()].flat(Infinity).filter(Boolean);
+    const tipp = mapUI.tool === 'auswahl' ? null : toolHint();
+    el.replaceChildren(...inhalt, tipp ? h('div', { class: 'm-tipp explain-inline' }, tipp) : '');
+    if (!inhalt.length && !tipp) el.replaceChildren();
 }
 
 function setMapTool(k) {
     if (mapUI.weg && k !== 'weg') finishWeg();
     mapUI.tool = k;
     mapUI.mess = null;
+    mapUI.zuletzt[MAP_GRUPPEN.find(g => g[2].includes(k))?.[0]] = k;
+    if (!['auswahl', 'hand'].includes(k)) mapUI.liste = false;
     saveMapPrefs();
-    renderMapMain();
+    if (currentView() !== 'map') showView('map'); else renderMapMain();
 }
 
 function toolHint() {
     return {
-        auswahl: tr('Klick: wählen · Umschalt + Klick: dazu/weg · Ziehen im Leeren: Bereich wählen · Gewähltes ziehen: verschieben · Entf: löschen · Mausrad: zoomen · Leertaste + Ziehen: Karte verschieben'),
         hand: tr('Ziehen: Karte verschieben · Mausrad: zoomen'),
-        rechteck: tr('Ziehen: Rechteck aufziehen. Danach kannst du es rechts benennen und an den Ecken anpassen.'),
-        kreis: tr('Von der Mitte aus ziehen: Kreis aufziehen.'),
-        punkt: tr('Klick setzt einen Punkt mit der eingestellten Höhe (Y).'),
+        rechteck: tr('Rechteck aufziehen, auch innerhalb eines anderen Orts. Unter dem Höhen-Regler bekommt es gleich die passende Höhe.'),
+        kreis: tr('Von der Mitte aus ziehen, auch innerhalb eines anderen Orts.'),
+        raum: raumToolHint(),
+        regel: regelToolHint(),
+        mob: mobToolHint(),
+        punkt: tr('Klick setzt einen Punkt. Mit Weltmodell rastet er auf den Boden unter der Schnitthöhe ein (zwei Blöcke Platz darüber).'),
         weg: tr('Klicks setzen Wegpunkte · Doppelklick oder Enter: fertig · Esc: abbrechen'),
         notiz: tr('Klick setzt eine Notiz – den Text schreibst du rechts.'),
-        messen: tr('Ziehen: Entfernung in Blöcken messen.')
+        messen: tr('Ziehen: Entfernung in Blöcken messen.'),
+        schnitt: schnittToolHint()
     }[mapUI.tool];
 }
 
 function toolOptions() {
     const after = () => { saveMapPrefs(); renderMapMain(); };
-    const gebiete = state.welt.gebiete.filter(g => g.art === 'punkte');
-    const plats = state.bausteine.filter(b => b.typ === 'plattformen');
+    const gebiete = punktZiele('spawn'), plats = punktZiele('plattform');
     switch (mapUI.tool) {
-        case 'auswahl':
-            return [h('span', { class: 'hint' }, tr('Bereich wählen als')), seg(mapUI, 'form', [['rechteck', tr('Rechteck')], ['lasso', tr('Lasso')]], { ch: () => {}, after: saveMapPrefs }),
-                h('span', { class: 'spacer' }),
-                h('button', { class: 'btn btn-small', title: tr('z. B. alle Regale, die beim Scan leer waren'), onclick: openRuleSelect }, tr('Nach Regel …')),
-                h('button', { class: 'btn btn-small', onclick: () => selectAllVisible() }, tr('Alles wählen')),
-                mapUI.sel.size ? h('button', { class: 'btn btn-small btn-ghost', onclick: () => { mapUI.sel.clear(); drawMap(); renderMapInspector(); renderMapMain(); } }, tr`Auswahl aufheben (${mapUI.sel.size})`) : null];
+        case 'auswahl': case 'hand': return [];
         case 'rechteck': case 'kreis':
-            return [h('span', { class: 'hint' }, tr('Zeichnen als')), seg(mapUI, 'als', [['gebiet', tr('Spawn-Gebiet')], ['zone', tr('Zone (nur Planung)')]], { ch: () => {}, after: saveMapPrefs })];
+            return [h('span', { class: 'hint' }, tr('Zeichnen als')), seg(mapUI, 'als', [['zone', tr('Bereich')], ['gebiet', tr('Spawn-Gebiet')]], { ch: () => {}, after: saveMapPrefs })];
         case 'punkt': {
             if (mapUI.punktAls === 'spawn' && !gebiete.some(g => g.id === mapUI.punktZiel)) mapUI.punktZiel = gebiete[0]?.id || '';
             if (mapUI.punktAls === 'plattform' && !plats.some(b => b.id === mapUI.punktZiel)) mapUI.punktZiel = plats[0]?.id || '';
@@ -395,17 +436,28 @@ function toolOptions() {
                 seg(mapUI, 'punktAls', [['loot', tr('Loot-Stelle')], ['spawn', tr('Spawnpunkt')], ['plattform', tr('Startplattform')], ...(state.spiel?.lobby?.an ? [['lobby', tr('Lobby')]] : [])], { ch: () => {}, after }),
                 mapUI.punktAls === 'loot' ? [
                     selectInput(mapUI, 'lootArt', Object.entries(LOOT_ARTS).map(([k, a]) => [k, a.label]), { ch: saveMapPrefs, style: 'width:auto' }),
-                    selectInput(mapUI, 'lootKat', [['', tr('– keine Kategorie –')], ...state.welt.kategorien.map(k => [k.id, k.name])], { ch: () => {}, style: 'width:auto' })
+                    state.welt.tags.length ? selectInput(mapUI, 'lootTag', [['', tr('ohne Tag')], ...state.welt.tags.map(t => [t.id, t.name])], { ch: () => {}, style: 'width:auto' }) : null
                 ] : null,
                 mapUI.punktAls === 'spawn' ? (gebiete.length ? selectInput(mapUI, 'punktZiel', gebiete.map(g => [g.id, g.name || g.id]), { ch: () => {}, style: 'width:auto' })
-                    : h('span', { class: 'hint' }, tr('Erst ein Gebiet mit „Feste Spawnpunkte“ anlegen'))) : null,
+                    : h('button', { class: 'btn btn-small', onclick: () => {
+                        const g = newGebietNamed();
+                        g.art = 'punkte'; g.dimension = mapUI.dim;
+                        mapEdit(() => { state.welt.gebiete.push(g); regelFuerGebiet(g); });
+                        mapUI.punktZiel = g.id;
+                        renderMapMain();
+                    } }, tr('Spawn-Gebiet mit festen Punkten anlegen'))) : null,
                 mapUI.punktAls === 'plattform' ? (plats.length ? selectInput(mapUI, 'punktZiel', plats.map(b => [b.id, b.name || b.id]), { ch: () => {}, style: 'width:auto' })
-                    : h('span', { class: 'hint' }, tr('Erst einen Baustein „Startplattformen“ anlegen'))) : null,
-                h('span', { class: 'range-input' }, h('span', null, 'Y'), hatHoehen(mapUI.dim) && mapUI.yAuto
+                    : h('span', { class: 'hint' }, tr('Der erste Punkt legt die Startplattformen an'))) : null,
+                mapUI.punktAls === 'plattform' ? spawnMarkenKnopf() : null,
+                h('span', { class: 'range-input' }, h('span', null, 'Y'), hatWelt() && mapUI.yAuto
                     ? h('span', { class: 'hint' }, tr('Bodenhöhe + 1')) : numInput(mapUI, 'y', { step: 1, width: 70, ch: saveMapPrefs })),
-                hatHoehen(mapUI.dim) ? checkInput(mapUI, 'yAuto', tr('automatisch'), { ch: saveMapPrefs, after: renderMapMain,
-                    title: tr('Y aus den Höhenkarten des Karten-Exports: in einer Schicht deren Boden, sonst das Gelände') }) : null];
+                hatWelt() ? checkInput(mapUI, 'yAuto', tr('automatisch'), { ch: saveMapPrefs, after: renderMapMain,
+                    title: tr('Y aus dem Weltmodell: der Boden unter der Schnitthöhe (an der Oberfläche das Gelände), mit zwei freien Blöcken darüber') }) : null];
         }
+        case 'raum': return raumToolOptions();
+        case 'regel': return regelToolOptions();
+        case 'mob': return mobToolOptions();
+        case 'schnitt': return schnittToolOptions();
         case 'weg':
             return mapUI.weg ? [h('span', { class: 'hint' }, tr`${mapUI.weg.punkte.length} Punkte`), h('button', { class: 'btn btn-small btn-primary', onclick: finishWeg }, tr('Fertig')),
                 h('button', { class: 'btn btn-small btn-ghost', onclick: () => { mapUI.weg = null; renderMapMain(); } }, tr('Abbrechen'))] : [h('span', { class: 'hint' }, tr('Zum Planen, z. B. Laufwege oder Grenzen – kommt nicht ins Datapack.'))];
@@ -416,46 +468,19 @@ function toolOptions() {
 }
 const fmtDist = m => Math.round(Math.hypot(m.x2 - m.x1, m.z2 - m.z1) * 10) / 10;
 
-function fitBar() {
-    const k = state.welt.karte;
-    const step = mapUI.fitStep || 1;
-    const P = step === 1 ? 'punktA' : 'punktB';
-    const inp = { x: k[P]?.x ?? '', z: k[P]?.z ?? '' };
-    return h('div', { class: 'fit-bar' },
-        h('b', null, tr`Einpassen, Schritt ${step} von 2: `),
-        mapUI.fitPx
-            ? h('span', { class: 'row', style: 'gap:6px;flex-wrap:wrap;display:inline-flex' },
-                tr`Pixel ${Math.round(mapUI.fitPx.px)}, ${Math.round(mapUI.fitPx.py)} – Weltkoordinaten dieser Stelle:`,
-                h('span', { class: 'range-input' }, h('span', null, 'X'), numInput(inp, 'x', { step: 1, width: 90, ch: () => {} }), h('span', null, 'Z'), numInput(inp, 'z', { step: 1, width: 90, ch: () => {} })),
-                h('button', { class: 'btn btn-small btn-primary', onclick: () => {
-                    if (!isNum(inp.x) || !isNum(inp.z)) { toast(tr('Bitte X und Z eingeben.')); return; }
-                    k[P] = { px: mapUI.fitPx.px, py: mapUI.fitPx.py, x: N(inp.x), z: N(inp.z) };
-                    mapUI.fitPx = null;
-                    if (step === 1) mapUI.fitStep = 2;
-                    else {
-                        if (!mapFit(k)) { toast(tr('Die zwei Punkte passen nicht zusammen – sie müssen weiter auseinander liegen (und die Karte nach Norden zeigen).')); k.punktB = null; saveState(); renderMapView(); return; }
-                        mapUI.fitStep = 0;
-                        mapUI.vb = null;
-                        toast(tr('Karte eingepasst'));
-                    }
-                    saveState();
-                    renderMapView();
-                } }, tr('Übernehmen')))
-            : h('span', null, step === 1 ? tr('Klick auf eine Stelle im Bild, deren Koordinaten du kennst (z. B. Spawn, eine Burg-Ecke).') : tr('Klick auf eine zweite Stelle, möglichst weit weg von der ersten.')),
-        h('button', { class: 'btn btn-small btn-ghost', onclick: () => { mapUI.fitStep = 0; mapUI.fitPx = null; mapUI.vb = null; renderMapView(); } }, tr('Abbrechen')));
-}
-
 /* ---------- Was liegt in dieser Dimension? ---------- */
 const inDim = d => (d || 'minecraft:overworld') === mapUI.dim;
-// Höhen-Stufen: Oberfläche, dann die Schichten des Karten-Exports von oben nach unten
-// (ohne Export gleich dicke Stufen zu 32 Blöcken, damit die Höhe trotzdem filterbar ist)
+// Höhen-Stufen: Oberfläche, dann mit Weltmodell jede Schnitthöhe von oben nach unten (der Filter reicht von „Tiefe“
+// unter dem Schnitt bis einen Block darüber), ohne Weltmodell gleich dicke Stufen zu 32 Blöcken
 function mapStufen(dim = mapUI.dim) {
-    const exp = (state.welt.kartenExport || {})[dim];
-    const top = { name: tr('Oberfläche||Karte'), ebene: 'oberflaeche', datei: exp?.ebenen.find(e => e.ebene === 'oberflaeche')?.datei };
-    const schichten = exp ? exp.ebenen.filter(e => e.ebene === 'schicht') : [];
-    if (schichten.length) return [top, ...schichten];
-    const [ymin, ymax] = DIM_Y[dim] || [-64, 320];
+    const top = { name: tr('Oberfläche||Karte'), ebene: 'oberflaeche' };
     const out = [top];
+    if (weltModell && dim === 'minecraft:overworld') {
+        const t = Math.max(1, +mapUI.tiefe || 16);
+        for (let y = weltModell.yMax - 1; y >= weltModell.yMin; y--) out.push({ ebene: 'schicht', schnitt: y, y_oben: y + 1, y_unten: y - t });
+        return out;
+    }
+    const [ymin, ymax] = DIM_Y[dim] || [-64, 320];
     for (let y = ymax - 1; y >= ymin; y -= 32) out.push({ name: `Y ${y} … ${Math.max(ymin, y - 31)}`, ebene: 'schicht', y_oben: y, y_unten: Math.max(ymin, y - 31) });
     return out;
 }
@@ -468,7 +493,6 @@ function yRange() {
 }
 const yOverlap = (a1, a2, b1, b2) => Math.min(a2, b2) >= Math.max(a1, b1);
 const inY = y => { const r = yRange(); return !r || !isNum(y) || (N(y) >= r[0] && N(y) <= r[1]); };
-const mapSpots = () => state.welt.lootStellen.filter(s => inDim(s.dimension) && (mapUI.zeigeAus || !spotHidden(s)) && inY(s.y));
 // Gebiete: in der Höhen-Ansicht nur, wenn ihr Auslöse-Bereich (bzw. ihre Spawnpunkte) in die Höhe reichen
 const gebietInY = g => {
     const r = yRange();
@@ -477,67 +501,21 @@ const gebietInY = g => {
     const tb = triggerBox(g);
     return !tb || yOverlap(tb.y1, tb.y2, r[0], r[1]);
 };
-const mapGebiete = () => state.welt.gebiete.filter(g => inDim(g.dimension) && gebietInY(g));
+const mapGebiete = () => state.welt.gebiete.filter(g => !g.vorlage && inDim(g.dimension) && gebietInY(g));
 
-const mapPlans = () => (state.welt.planung || []).filter(n => inDim(n.dim));
+const mapPlans = () => {
+    const r = yRange();
+    return (state.welt.planung || []).filter(n => {
+        if (!inDim(n.dim)) return false;
+        const b = r && n.typ === 'zone' && zoneBox(n);
+        return !b || yOverlap(b.y1, b.y2, r[0], r[1]);
+    });
+};
 const mapPlatforms = () => state.bausteine.filter(b => b.typ === 'plattformen' && inDim(b.dimension));
 const mapBorders = () => (mapUI.dim === 'minecraft:overworld' ? state.bausteine.filter(b => b.typ === 'weltgrenze') : []);
 
-// Auswahl nach Regel: Art, Kategorie, Zustand beim Scan, Höhe, Ausschnitt, Name
-const ruleSel = { art: '', kategorie: '', scan: '', hoehe: true, ausschnitt: false, ausgeblendete: false, text: '', modus: 'neu' };
-function ruleMatches() {
-    const r = ruleSel, vb = mapUI.vb;
-    const q = r.text.trim().toLowerCase();
-    const st = aktStufe();
-    return state.welt.lootStellen.filter(s => inDim(s.dimension)
-        && (r.ausgeblendete || !spotHidden(s))
-        && (!r.art || spotArt(s) === r.art)
-        && (!r.kategorie || (r.kategorie === '#ohne' ? !s.kategorie : s.kategorie === r.kategorie))
-        && (!r.scan || (r.scan === 'leer' ? spotEmptyAtScan(s) : (s.inhalt !== '' && s.inhalt != null && Number(s.inhalt) > 0)))
-        && (!r.hoehe || st.ebene !== 'schicht' || (N(s.y) >= st.y_unten && N(s.y) <= st.y_oben))
-        && (!r.ausschnitt || !vb || (s.x >= vb.x && s.x <= vb.x + vb.w && s.z >= vb.z && s.z <= vb.z + vb.h))
-        && (!q || `${s.name} ${s.block} ${itemName(spotItem(s))}`.toLowerCase().includes(q)));
-}
-function openRuleSelect() {
-    const w = state.welt;
-    const arten = Object.keys(LOOT_ARTS).filter(a => w.lootStellen.some(s => spotArt(s) === a && inDim(s.dimension)));
-    const count = h('b');
-    const upd = () => { count.textContent = tr`${ruleMatches().length} Loot-Stellen passen`; };
-    const ch = () => upd();
-    const st = aktStufe();
-    const body = h('div', null,
-        h('div', { class: 'grid-2' },
-            field(tr('Art'), selectInput(ruleSel, 'art', [['', tr('alle Arten')], ...arten.map(a => [a, LOOT_ARTS[a].label])], { ch })),
-            field(tr('Kategorie'), selectInput(ruleSel, 'kategorie', [['', tr('egal')], ['#ohne', tr('ohne Kategorie')], ...w.kategorien.map(k => [k.id, k.name])], { ch }))),
-        field(tr('Beim Scan'), seg(ruleSel, 'scan', [['', tr('egal')], ['leer', tr('leer')], ['voll', tr('nicht leer')]], { ch }), tr('Spalte „inhalt_jetzt“ der CSV – Baublöcke sind meist leer')),
-        field(tr('Name oder Block enthält'), textInput(ruleSel, 'text', { ch, placeholder: tr('optional') })),
-        h('div', { class: 'row', style: 'gap:14px;flex-wrap:wrap' },
-            st.ebene === 'schicht' ? checkInput(ruleSel, 'hoehe', tr`nur in der gewählten Höhe (Y ${st.y_oben} … ${st.y_unten})`, { ch }) : null,
-            checkInput(ruleSel, 'ausschnitt', tr('nur im sichtbaren Kartenausschnitt'), { ch }),
-            checkInput(ruleSel, 'ausgeblendete', tr('auch ausgeblendete'), { ch })),
-        field(tr('Auswahl'), seg(ruleSel, 'modus', [['neu', tr('neu wählen')], ['dazu', tr('zur Auswahl hinzufügen')], ['weg', tr('aus der Auswahl nehmen')]], { ch })),
-        h('div', { style: 'margin-top:8px' }, count));
-    upd();
-    const m = openModal({
-        title: tr('Loot-Stellen nach Regel wählen'), body,
-        foot: [h('button', { class: 'btn', onclick: () => m.close() }, tr('Abbrechen')),
-            h('button', { class: 'btn btn-primary', onclick: () => {
-                const refs = ruleMatches().map(s => 'l' + SEP + Csv.key(s));
-                if (ruleSel.modus === 'neu') mapUI.sel = new Set(refs);
-                else if (ruleSel.modus === 'dazu') refs.forEach(r => mapUI.sel.add(r));
-                else refs.forEach(r => mapUI.sel.delete(r));
-                if (ruleSel.ausgeblendete) mapUI.zeigeAus = true;
-                m.close();
-                mapUI.tool = 'auswahl';
-                renderMapView();
-                toast(tr`${mapUI.sel.size} ausgewählt – rechts zuordnen oder ausblenden`);
-            } }, tr('Auswählen'))]
-    });
-}
-
 function selectAllVisible() {
-    const refs = [];
-    if (mapUI.layers.loot) mapSpots().forEach(s => refs.push('l' + SEP + Csv.key(s)));
+    const refs = kartenDinge().hell.map(d => d.key);
     if (mapUI.layers.gebiete) mapGebiete().forEach(g => refs.push('g' + SEP + g.id));
     if (mapUI.layers.planung) mapPlans().forEach(n => refs.push('n' + SEP + n.id));
     mapUI.sel = new Set(refs);
@@ -547,19 +525,18 @@ function selectAllVisible() {
 
 function mapContentBounds() {
     const pts = [];
-    mapSpots().forEach(s => pts.push([s.x, s.z]));
+    tagStand().dinge.forEach(d => { if (d.dim === mapUI.dim && inY(d.y)) pts.push([d.x, d.z]); });
     mapGebiete().forEach(g => { const b = triggerBox(g) || spawnBox(g); if (b) pts.push([b.x1, b.z1], [b.x2, b.z2]); });
     mapPlatforms().forEach(b => b.punkte.forEach(p => isNum(p.x) && pts.push([N(p.x), N(p.z)])));
-    const exp = (state.welt.kartenExport || {})[mapUI.dim];
-    if (exp) pts.push([exp.x1, exp.z1], [exp.x2, exp.z2]);
+    mapRaeume().forEach(r => { const b = raumBox(r); if (b) pts.push([b.x1, b.z1], [b.x2 + 1, b.z2 + 1]); });
+    if (hatWelt()) pts.push([weltModell.x1, weltModell.z1], [weltModell.x2, weltModell.z2]);
     mapBorders().forEach(b => { if (isNum(b.start)) pts.push([N(b.mitte.x) - N(b.start) / 2, N(b.mitte.z) - N(b.start) / 2], [N(b.mitte.x) + N(b.start) / 2, N(b.mitte.z) + N(b.start) / 2]); });
     mapPlans().forEach(n => { const c = planCenter(n); if (c) pts.push([c.x, c.z]); });
-    const fit = mapFit(state.welt.karte);
-    if (fit && karteBild && mapUI.dim === 'minecraft:overworld') pts.push([fit.x, fit.z], [fit.x + fit.w, fit.z + fit.h]);
+    if (mapUI.layers.mobs) mapWuensche().forEach(w => pts.push([N(w.x), N(w.z)]));
     if (!pts.length) return { x: -128, z: -128, w: 256, h: 256 };
-    const xs = pts.map(p => p[0]), zs = pts.map(p => p[1]);
-    const x1 = Math.min(...xs), x2 = Math.max(...xs), z1 = Math.min(...zs), z2 = Math.max(...zs);
-    const pad = Math.max(16, (x2 - x1 + z2 - z1) * 0.06);
+    let x1 = Infinity, x2 = -Infinity, z1 = Infinity, z2 = -Infinity;
+    for (const [x, z] of pts) { x1 = Math.min(x1, x); x2 = Math.max(x2, x); z1 = Math.min(z1, z); z2 = Math.max(z2, z); }
+    const pad = Math.max(16, (x2 - x1 + z2 - z1) * 0.025);
     return { x: x1 - pad, z: z1 - pad, w: Math.max(32, x2 - x1 + 2 * pad), h: Math.max(32, z2 - z1 + 2 * pad) };
 }
 
@@ -581,64 +558,80 @@ function drawMapSoon() {
 
 function drawMap() {
     const wrap = $('#map-wrap');
-    if (!wrap || !wrap.isConnected) return;
-    const k = state.welt.karte || {};
-    const exp = (state.welt.kartenExport || {})[mapUI.dim];
-    const fitMode = !!(!exp && karteBild && mapUI.dim === 'minecraft:overworld' && (mapUI.fitStep || !mapFit(k)));
-    const fit = mapFit(k);
-    const content = fitMode ? { x: 0, z: 0, w: k.w, h: k.h } : mapContentBounds();
-    if (!mapUI.vb || mapUI.vbFit !== fitMode) { mapUI.vb = { ...content }; mapUI.vbFit = fitMode; }
+    if (!wrap || !wrap.isConnected || !wrap.clientWidth) return;
+    if (!mapUI.vb) mapUI.vb = mapContentBounds();
     const vb = mapUI.vb;
     const W = wrap.clientWidth || 800;
-    const H = Math.max(420, Math.round(window.innerHeight - wrap.getBoundingClientRect().top - 46));
+    const H = Math.max(200, wrap.clientHeight);
     const ratio = W / H;
     if (vb.w / vb.h > ratio) { const nh = vb.w / ratio; vb.z -= (nh - vb.h) / 2; vb.h = nh; } else { const nw = vb.h * ratio; vb.x -= (nw - vb.w) / 2; vb.w = nw; }
     const u = vb.w / W;           // Welt-Einheiten pro Bildschirm-Pixel
     const root = svg('svg', { class: 'map-svg tool-' + mapUI.tool, width: W, height: H, viewBox: `${vb.x} ${vb.z} ${vb.w} ${vb.h}`, preserveAspectRatio: 'none' });
-    if (fitMode) {
-        root.append(svg('image', { href: karteBild, x: 0, y: 0, width: k.w, height: k.h, preserveAspectRatio: 'none', style: 'image-rendering:pixelated' }));
-        for (const P of ['punktA', 'punktB']) if (k[P]) root.append(svg('circle', { cx: k[P].px, cy: k[P].py, r: 6 * u, class: 'fit-pt' }));
-        if (mapUI.fitPx) root.append(svg('circle', { cx: mapUI.fitPx.px, cy: mapUI.fitPx.py, r: 7 * u, class: 'fit-pt new' }));
-    } else {
-        const L = mapUI.layers;
-        // Bild der Höhen-Stufe aus dem Export, sonst das eingepasste Oberwelt-Bild (nur an der Oberfläche)
-        const st = aktStufe();
-        const expBild = exp && st.datei ? ebenenBilder.get(`${mapUI.dim}|${st.datei}`) : null;
-        // Schicht: darunter die (leicht abgedunkelte) Oberfläche – sie scheint überall durch, wo die Schicht keinen Boden hat
-        const oben = exp && st.ebene === 'schicht' ? exp.ebenen.find(e => e.ebene === 'oberflaeche') : null;
-        const obenBild = oben ? ebenenBilder.get(`${mapUI.dim}|${oben.datei}`) : null;
-        const expImg = href => svg('image', { href, x: exp.x1, y: exp.z1, width: exp.x2 - exp.x1, height: exp.z2 - exp.z1, preserveAspectRatio: 'none', opacity: mapUI.bildDeckkraft / 100, style: 'image-rendering:pixelated' });
-        let hatBild = false;
-        const stE = exp && st.datei ? exp.ebenen.find(e => e.datei === st.datei) : null;
-        if (L.bild && expBild && stE?.transparent) {
-            // neuer Export: Schicht ist über dem Gelände schon durchsichtig – darunter die Oberfläche (freier Himmel, hell),
-            // darüber die Abdunkelung aus den Höhenkarten (alles unter Blöcken dunkel)
-            if (obenBild) root.append(expImg(obenBild));
-            // Höhlenluft: Blöcke der tieferen Schichten zeigen (sobald zusammengesetzt, bis dahin das Original)
-            root.append(expImg(schichtDurchblick(mapUI.dim, stE, drawMapSoon) || expBild));
-            const schatten = schichtSchatten(mapUI.dim, stE, drawMapSoon);
-            if (schatten) root.append(expImg(schatten));
-            hatBild = true;
-        } else if (L.bild && expBild && obenBild) {
-            root.append(expImg(obenBild),
-                svg('rect', { x: exp.x1, y: exp.z1, width: exp.x2 - exp.x1, height: exp.z2 - exp.z1, class: 'map-abdunkeln', opacity: 0.35 * mapUI.bildDeckkraft / 100 }));
-            const frei = schichtDurchsichtig(mapUI.dim, st.datei, expBild, drawMapSoon);
-            if (frei) root.append(expImg(frei));
-            hatBild = true;
-        } else if (L.bild && expBild) {
-            root.append(expImg(expBild));
-            hatBild = true;
-        } else if (L.bild && !exp && fit && karteBild && mapUI.dim === 'minecraft:overworld' && st.ebene === 'oberflaeche') {
-            root.append(svg('image', { href: karteBild, x: fit.x, y: fit.z, width: fit.w, height: fit.h, preserveAspectRatio: 'none', opacity: mapUI.bildDeckkraft / 100, style: 'image-rendering:pixelated' }));
-            hatBild = true;
-        }
-        if (L.gitter || !hatBild) root.append(gridLayer(vb, u));
-        root.append(...overlayLayers(u));
-    }
+    const L = mapUI.layers;
+    const welt = L.bild && hatWelt();
+    if (L.gitter || !welt) root.append(gridLayer(vb, u));
+    root.append(svg('g', { class: 'hoehen-layer' }, hoehenLayer(u)), ...overlayLayers(u));
     root.append(svg('g', { id: 'map-draft' }));
-    wrap.replaceChildren(root, h('div', { class: 'map-coords' }));
-    attachMapEvents(wrap, root, fitMode);
+    const canvas = h('canvas', { class: 'map-canvas', id: 'map-canvas' });
+    canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
+    wrap.replaceChildren(canvas, root, h('div', { class: 'map-coords' }), kartenLeer() || '');
+    paintMapCanvas();
+    attachMapEvents(wrap, root);
     drawDraft();
+    railBald();
+}
+
+/* Weltbild der aktuellen Höhe (1 Pixel je Block) – je Schnitt einmal berechnet */
+let mapBild = { key: null, canvas: null };
+function weltBildCanvas() {
+    const m = weltModell;
+    if (!m || !hatWelt()) return null;
+    const st = aktStufe();
+    const schnitt = st.ebene === 'schicht' && st.schnitt != null ? st.schnitt : null;
+    const tiefe = Math.max(1, +mapUI.tiefe || 16);
+    const key = `${m.info.erstellt}|${m.x1}|${m.z1}|${schnitt}|${tiefe}|${mapUI.hoehenTon}`;
+    if (mapBild.key === key) return mapBild.canvas;
+    const b = wmBildCache(m, schnitt, tiefe);
+    const c = mapBild.canvas || document.createElement('canvas');
+    c.width = b.W; c.height = b.H;
+    c.getContext('2d').putImageData(new ImageData(mapUI.hoehenTon ? wmHoehenTon(b, schnitt) : b.px, b.W, b.H), 0, 0);
+    mapBild = { key, canvas: c };
+    return c;
+}
+// Canvas unter dem SVG passend zum Ausschnitt malen (auch beim Zoomen und Verschieben)
+function paintMapCanvas() {
+    const cv = document.getElementById('map-canvas');
+    if (!cv || !mapUI.vb) return;
+    const vb = mapUI.vb, dpr = window.devicePixelRatio || 1;
+    const W = parseFloat(cv.style.width) || cv.clientWidth, H = parseFloat(cv.style.height) || cv.clientHeight;
+    if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+    const g = cv.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, cv.width, cv.height);
+    const src = mapUI.layers.bild ? weltBildCanvas() : null;
+    if (!src) { g.setTransform(cv.width / vb.w, 0, 0, cv.height / vb.h, -vb.x * cv.width / vb.w, -vb.z * cv.height / vb.h); biomeMalen(g); return; }
+    const sx = cv.width / vb.w, sz = cv.height / vb.h;
+    g.setTransform(sx, 0, 0, sz, -vb.x * sx, -vb.z * sz);
+    g.imageSmoothingEnabled = false;
+    g.globalAlpha = mapUI.bildDeckkraft / 100;
+    g.drawImage(src, weltModell.x1, weltModell.z1);
+    // Schleier, damit sich Dinge und Orte vom Gelände abheben
+    g.globalAlpha = 1;
+    g.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--welt-schleier') || 'rgba(16,20,20,.38)';
+    g.fillRect(weltModell.x1, weltModell.z1, src.width, src.height);
+    hoehenKanten(g, vb, sx);
+    biomeMalen(g);
+}
+
+// Noch nichts da: womit fängt man an?
+function kartenLeer() {
+    if (hatWelt() || tagStand().dinge.length || (state.welt.planung || []).length || state.welt.gebiete.length || state.welt.biome.length || state.welt.modell) return null;
+    return h('div', { class: 'karte-leer' }, h('b', null, tr('Womit willst du anfangen?')),
+        h('p', null, tr('Am schnellsten geht es mit dem Welt-Export aus dem Server-Panel: Er bringt die Welt, alle Truhen und alle Mobs mit.')),
+        h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;justify-content:center' },
+            h('button', { class: 'btn btn-primary', onclick: pickWeltExport }, tr('Welt-Export laden …')),
+            h('button', { class: 'btn', onclick: pickLootCsv }, tr('Loot-Stellen importieren (CSV) …')),
+            h('button', { class: 'btn', onclick: () => { mapUI.als = 'zone'; setMapTool('rechteck'); } }, tr('Ort zeichnen'))));
 }
 
 function gridLayer(vb, u) {
@@ -657,7 +650,6 @@ function gridLayer(vb, u) {
 }
 
 function overlayLayers(u) {
-    const w = state.welt;
     const L = mapUI.layers;
     const sel = mapUI.sel;
     const isSel = r => sel.has(r);
@@ -676,10 +668,23 @@ function overlayLayers(u) {
             svg('title', null, tr`Weltgrenze „${b.name}“: ${s} Blöcke`)));
     });
 
-    // Planung: Zonen und Wege (unter allem anderen)
+    // Orte, die großen zuerst: Was innen liegt, liegt auch oben und lässt sich anklicken
+    const orte = [], idx = tagStand().orte.idx;
+    const ort = (key, g) => {
+        const t = mapUI.licht && mapUI.licht !== '-' ? tagById(mapUI.licht) : null;
+        g.classList.add('map-ort');
+        if (mapUI.licht && !t?.orte.includes(key)) g.classList.add('blass');
+        // Ein gewählter Ort liegt über denen, die an derselben Stelle darüber oder darunter liegen – aber unter dem, was in ihm liegt
+        let vorn = 0;
+        const o = idx.get(key);
+        for (let e = o; e; e = idx.get(e.eltern)) if (isSel(e.key)) vorn = 1;
+        orte.push({ g, vorn, groesse: o?.groesse || 0 });
+    };
+
+    // Bereiche und Wege
     if (L.planung) mapPlans().filter(n => n.typ !== 'notiz').forEach(n => {
         const r = 'n' + SEP + n.id;
-        const cls = 'map-plan ' + n.typ + (isSel(r) ? ' sel' : '');
+        const cls = 'map-plan ' + n.typ + (isSel(r) ? ' sel' : '') + (n.typ === 'zone' && zoneHatHoehe(n) ? ' begrenzt' : '');
         if (n.typ === 'weg') {
             if (n.punkte.length < 2) return;
             out.push(svg('g', { class: cls, style: `--c:${n.farbe}`, 'data-ref': r },
@@ -691,9 +696,13 @@ function overlayLayers(u) {
         const shape = n.form === 'kreis'
             ? svg('circle', { cx: N(n.x) + 0.5, cy: N(n.z) + 0.5, r: N(n.r) })
             : svg('rect', { x: Math.min(N(n.x1), N(n.x2)), y: Math.min(N(n.z1), N(n.z2)), width: Math.abs(N(n.x2) - N(n.x1)) + 1, height: Math.abs(N(n.z2) - N(n.z1)) + 1 });
-        const c = planCenter(n);
-        out.push(svg('g', { class: cls, style: `--c:${n.farbe}`, 'data-ref': r }, shape, label(c.x, c.z, n.text, 12)));
+        const o = idx.get(r), c = planCenter(n), oben = o ? o.box.z1 : c.z;
+        ort(r, svg('g', { class: cls, style: `--c:${n.farbe}`, 'data-ref': r }, shape, label(c.x, oben + 14 * u, n.text, 12),
+            svg('title', null, [zoneName(n), o && ortHoeheText(o), ...ortTags(r).map(t => t.name)].filter(Boolean).join(' · '))));
     });
+
+    // Räume
+    if (L.raeume) for (const g of raumLayer(u, isSel, label)) ort(g.getAttribute('data-ref'), g);
 
     // Spawn-Gebiete
     if (L.gebiete) mapGebiete().forEach(g => {
@@ -703,6 +712,7 @@ function overlayLayers(u) {
         if (tb && L.ausloeser) grp.append(svg('rect', { x: tb.x1, y: tb.z1, width: tb.x2 - tb.x1 + 1, height: tb.z2 - tb.z1 + 1, class: 'trigger' }));
         if (g.art === 'kreis' && isNum(g.kreis.x) && isNum(g.kreis.r)) grp.append(svg('circle', { cx: N(g.kreis.x) + 0.5, cy: N(g.kreis.z) + 0.5, r: N(g.kreis.r), class: 'spawn', 'data-ref': r }));
         else if (g.art === 'rechteck') { const b = spawnBox(g); if (b) grp.append(svg('rect', { x: b.x1, y: b.z1, width: b.x2 - b.x1 + 1, height: b.z2 - b.z1 + 1, class: 'spawn', 'data-ref': r })); }
+        else if (g.art === 'raum') (raumById(g.raum)?.quader || []).forEach(q => grp.append(svg('rect', { x: q.x1, y: q.z1, width: q.x2 - q.x1 + 1, height: q.z2 - q.z1 + 1, class: 'spawn raum', 'data-ref': r })));
         else {
             const b = spawnBox(g);
             if (b) grp.append(svg('rect', { x: b.x1 - 1, y: b.z1 - 1, width: b.x2 - b.x1 + 3, height: b.z2 - b.z1 + 3, class: 'spawn hull', 'data-ref': r }));
@@ -716,8 +726,9 @@ function overlayLayers(u) {
         const c = gebietCenter(g);
         if (c) grp.append(label(c.x + 0.5, (tb ? tb.z1 : c.z) - 4 * u, g.name || g.id));
         grp.append(svg('title', null, `${g.name || g.id} – ${gebietSummary(g)}`));
-        out.push(grp);
+        ort(r, grp);
     });
+    out.push(...orte.sort((a, b) => a.vorn - b.vorn || b.groesse - a.groesse).map(x => x.g));
 
     // Lobby-Punkt (Spiel-Einstellungen)
     const lp = state.spiel?.lobby?.an && state.spiel.lobby.punkt;
@@ -741,42 +752,12 @@ function overlayLayers(u) {
             svg('title', null, tr`${b.name} – Plattform ${i + 1} (${p.x} ${p.y} ${p.z})`)));
     }));
 
-    // Loot-Stellen
-    if (L.loot) {
-        const kat = new Map(w.kategorien.map(k => [k.id, k]));
-        const bilder = u < ICON_ZOOM;
-        const rr = bilder ? 13 * u : Math.max(5 * u, 0.6);
-        const lg = svg('g', { class: 'map-loot' });
-        // Blickrichtung (Spalte facing) als kleiner Pfeil – erst, wenn ein Block groß genug zu sehen ist
-        const DIR = { north: [0, -1], south: [0, 1], east: [1, 0], west: [-1, 0] };
-        const arrows = u < 0.35;
-        for (const s of mapSpots()) {
-            const k = kat.get(s.kategorie);
-            const r = 'l' + SEP + Csv.key(s);
-            const on = isSel(r);
-            const farbe = k ? k.farbe : '#888';
-            const cls = 'spot' + (k ? '' : ' none') + (on ? ' sel' : '') + (s.status === 'weg' ? ' weg' : '') + (spotHidden(s) ? ' aus' : '') + (s.manuell ? ' manuell' : '');
-            const titel = svg('title', null, `${spotLabel(s)}${k ? ' – ' + k.name : ''}${spotHidden(s) ? ' · ' + tr('ausgeblendet') : ''}`);
-            const cx = s.x + 0.5, cz = s.z + 0.5;
-            const url = bilder ? iconUrl(spotItem(s), drawMapSoon) : null;
-            if (url) {
-                // Block-Bild in einer Scheibe, Ring in der Kategoriefarbe
-                lg.append(svg('g', { class: cls + ' bild', 'data-ref': r },
-                    svg('circle', { cx, cy: cz, r: rr * (on ? 1.15 : 1), class: 'ring', stroke: farbe }),
-                    svg('image', { href: url, x: cx - rr * 0.68, y: cz - rr * 0.68, width: rr * 1.36, height: rr * 1.36, style: 'image-rendering:pixelated' }),
-                    titel));
-            } else {
-                lg.append(svg('path', { d: formPath(SPOT_FORM[spotArt(s)] || "kreis", cx, cz, on ? rr * 1.35 : rr), 'fill-rule': 'evenodd', class: cls, fill: farbe, 'data-ref': r }, titel));
-            }
-            const d = arrows && s.facing && DIR[s.facing.split('_')[0]];   // Werkzeugbank: erster Teil von „orientation“
-            if (d) {
-                const L = bilder ? rr * 1.6 : rr * 2.4, w = bilder ? rr * 0.45 : rr * 0.9;
-                const tx = cx + d[0] * L, tz = cz + d[1] * L;
-                lg.append(svg('path', { class: 'map-facing', d: `M${tx} ${tz} L${cx + d[0] * rr - d[1] * w} ${cz + d[1] * rr + d[0] * w} L${cx + d[0] * rr + d[1] * w} ${cz + d[1] * rr - d[0] * w} Z`, fill: k ? k.farbe : '#888' }));
-            }
-        }
-        out.push(lg);
-    }
+    // Loot-Stellen und gescannte Mobs (karte/dinge.js), darüber die neuen Mobs
+    out.push(...dingeLayer(u, isSel, label));
+    if (L.mobs) out.push(...wunschLayer(u, isSel, label));
+
+    // Regeln (⚡ am Ort, Linien zu dem, worauf sie wirken)
+    if (L.regeln) out.push(...regelLayer(u, isSel, label));
 
     // Notizen (ganz oben)
     if (L.planung) mapPlans().filter(n => n.typ === 'notiz').forEach(n => {
@@ -785,6 +766,9 @@ function overlayLayers(u) {
             svg('circle', { cx: N(n.x), cy: N(n.z), r: 4 * u }),
             svg('text', { x: N(n.x) + 7 * u, y: N(n.z) + 4 * u, 'font-size': 12 * u, class: 'map-label' }, n.text || tr('Notiz'))));
     });
+
+    // Warnungen der Prüfung
+    if (L.pruefung) out.push(...pruefLayer(u));
 
     // Griffe zum Anpassen (eine gewählte Fläche)
     const one = sel.size === 1 ? resolveRef([...sel][0]) : null;
@@ -798,6 +782,7 @@ function shapeOf(it) {
     if (it.t === 'g' && o.art === 'rechteck' && spawnBox(o)) return { form: 'rechteck', r: o.rechteck };
     if (it.t === 'g' && o.art === 'kreis' && spawnBox(o)) return { form: 'kreis', r: o.kreis };
     if (it.t === 'n' && o.typ === 'zone') return o.form === 'kreis' ? { form: 'kreis', r: o } : { form: 'rechteck', r: o };
+    if (it.t === 'r' && o.quelle === 'hand' && o.quader.length === 1) return { form: 'rechteck', r: o.quader[0] };
     return null;
 }
 function handlesFor(it, u) {
@@ -832,6 +817,7 @@ function drawDraft() {
         kids.push(svg('circle', { cx: c.x + 0.5, cy: c.z + 0.5, r: rad, class: 'map-band' }),
             svg('text', { x: c.x + rad + 4 * u, y: c.z, 'font-size': 11 * u, class: 'map-label' }, `r = ${rad}`));
     }
+    if (d?.linie) kids.push(svg('line', { x1: d.a.x, y1: d.a.z, x2: d.b.x, y2: d.b.z, class: 'map-measure' }));
     if (mapUI.weg?.punkte.length) {
         const pts = [...mapUI.weg.punkte, ...(mapUI.weg.maus ? [mapUI.weg.maus] : [])];
         kids.push(svg('polyline', { points: pts.map(p => `${p.x},${p.z}`).join(' '), class: 'map-draft-line' }));
@@ -842,6 +828,7 @@ function drawDraft() {
         kids.push(svg('line', { x1: m.x1, y1: m.z1, x2: m.x2, y2: m.z2, class: 'map-measure' }),
             svg('text', { x: (m.x1 + m.x2) / 2, y: (m.z1 + m.z2) / 2 - 5 * u, 'font-size': 12 * u, 'text-anchor': 'middle', class: 'map-label' }, tr`${fmtDist(m)} Blöcke`));
     }
+    if (mapUI.schnitt) kids.push(...schnittAufKarte(u));
     g.replaceChildren(...kids);
 }
 
@@ -860,14 +847,16 @@ function pointInPoly(p, poly) {
 }
 
 /* ---------- Bedienung ---------- */
-function attachMapEvents(wrap, root, fitMode) {
+function attachMapEvents(wrap, root) {
     const vb = mapUI.vb;
     const coords = wrap.querySelector('.map-coords');
     const toWorld = ev => {
         const r = root.getBoundingClientRect();
         return { x: vb.x + (ev.clientX - r.left) / r.width * vb.w, z: vb.z + (ev.clientY - r.top) / r.height * vb.h };
     };
-    const setVB = () => root.setAttribute('viewBox', `${vb.x} ${vb.z} ${vb.w} ${vb.h}`);
+    const waehle = (keys, dazu) => { if (!dazu) mapUI.sel.clear(); keys.forEach(k => mapUI.sel.add(k)); drawMap(); renderMapInspector(); renderMapSide(); };
+    const haufenAn = ev => { const g = ev.target.closest?.('[data-haufen]'); return g ? mapHaufen[+g.getAttribute('data-haufen')] : null; };
+    const setVB = () => { root.setAttribute('viewBox', `${vb.x} ${vb.z} ${vb.w} ${vb.h}`); paintMapCanvas(); railBald(); };
     root.addEventListener('wheel', ev => {
         ev.preventDefault();
         const p = toWorld(ev);
@@ -877,7 +866,19 @@ function attachMapEvents(wrap, root, fitMode) {
         clearTimeout(attachMapEvents.t);
         attachMapEvents.t = setTimeout(drawMap, 120);   // Größen der Punkte anpassen
     }, { passive: false });
-    root.addEventListener('contextmenu', ev => ev.preventDefault());
+    root.addEventListener('contextmenu', ev => {
+        ev.preventDefault();
+        if (mapUI.weg) { finishWeg(); return; }
+        const X = ev.clientX, Y = ev.clientY, p = toWorld(ev), c = haufenAn(ev);
+        const ref = ev.target.closest?.('[data-ref]')?.getAttribute('data-ref');
+        if (c) { if (!c.dinge.every(d => mapUI.sel.has(d.key))) waehle(c.dinge.map(d => d.key)); dingMenue(X, Y); return; }
+        if (!ref) { kartenMenue(X, Y, p); return; }
+        if (mapDing(ref)) { if (!mapUI.sel.has(ref)) waehle([ref]); dingMenue(X, Y); return; }
+        // im gewählten Ort gilt das Menü dem Ort, sonst der Stelle darunter (die Orte stehen mit darin)
+        if (istFlaeche(ref)) { if (mapUI.sel.has(ref)) ortMenue(X, Y, ref); else kartenMenue(X, Y, p); return; }
+        if (!mapUI.sel.has(ref)) waehle([ref]);
+        elementMenue(X, Y, resolveRef(ref));
+    });
 
     let drag = null;
     root.addEventListener('pointerdown', ev => {
@@ -888,14 +889,19 @@ function attachMapEvents(wrap, root, fitMode) {
         try { root.setPointerCapture(ev.pointerId); } catch { /* z. B. simulierte Ereignisse */ }
         const base = { start: p, sx: ev.clientX, sy: ev.clientY, moved: false, vb0: { ...vb } };
         if (ev.button === 1 || mapUI.tool === 'hand' || mapUI.space) { drag = { ...base, kind: 'pan' }; return; }
-        if (fitMode) { drag = { ...base, kind: 'fit' }; return; }
         switch (mapUI.tool) {
-            case 'auswahl':
+            case 'auswahl': {
                 if (handle) { drag = { ...base, kind: 'resize', handle, item: resolveRef([...mapUI.sel][0]), orig: null }; return; }
+                const haufen = haufenAn(ev), was = ref && mapUI.sel.has(ref), dazu = ev.shiftKey || ev.metaKey || ev.ctrlKey;
+                // Häufchen und noch nicht gewählte Flächen: Klick wählt, Ziehen zieht einen Auswahl-Rahmen auf
+                if (haufen || (ref && istFlaeche(ref) && !was)) {
+                    drag = { ...base, kind: mapUI.form === 'lasso' ? 'lasso' : 'band', add: dazu, klick: haufen ? haufen.dinge.map(d => d.key) : [ref] };
+                    if (drag.kind === 'lasso') mapDraft = { lasso: [p] };
+                    return;
+                }
                 if (ref) {
-                    const was = mapUI.sel.has(ref);
-                    if (ev.shiftKey || ev.metaKey || ev.ctrlKey) { was ? mapUI.sel.delete(ref) : mapUI.sel.add(ref); drawMap(); renderMapInspector(); drag = null; return; }
-                    if (!was) { mapUI.sel = new Set([ref]); drawMap(); renderMapInspector(); }
+                    if (dazu) { was ? mapUI.sel.delete(ref) : mapUI.sel.add(ref); drawMap(); renderMapInspector(); drag = null; return; }
+                    if (!was) waehle([ref]);
                     const items = selItems();
                     drag = { ...base, kind: items.every(movable) ? 'move' : 'click', ref, was, items, orig: null };
                     return;
@@ -903,10 +909,21 @@ function attachMapEvents(wrap, root, fitMode) {
                 drag = { ...base, kind: mapUI.form === 'lasso' ? 'lasso' : 'band', add: ev.shiftKey || ev.metaKey || ev.ctrlKey };
                 if (drag.kind === 'lasso') mapDraft = { lasso: [p] };
                 return;
+            }
             case 'rechteck': case 'kreis':
                 drag = { ...base, kind: 'shape' };
                 mapDraft = { shape: mapUI.tool, a: p, b: p };
                 drawDraft();
+                return;
+            case 'raum':
+                if (mapUI.raumModus === 'fuellen') { drag = { ...base, kind: 'click' }; return; }
+                drag = { ...base, kind: mapUI.raumModus === 'teilen' ? 'linie' : 'shape' };
+                mapDraft = mapUI.raumModus === 'teilen' ? { linie: true, a: p, b: p } : { shape: 'rechteck', a: p, b: p };
+                drawDraft();
+                return;
+            case 'schnitt':
+                drag = { ...base, kind: 'linie' };
+                mapDraft = { linie: true, a: p, b: p };
                 return;
             case 'messen':
                 drag = { ...base, kind: 'mess' };
@@ -918,8 +935,8 @@ function attachMapEvents(wrap, root, fitMode) {
     });
     root.addEventListener('pointermove', ev => {
         const p = toWorld(ev);
-        coords.textContent = fitMode ? tr`Pixel ${Math.round(p.x)}, ${Math.round(p.z)}` : `X ${Math.floor(p.x)} · Z ${Math.floor(p.z)}`;
-        if (!fitMode && hatHoehen(mapUI.dim)) zeigeHoehe(coords, p);
+        coords.textContent = `X ${Math.floor(p.x)} · Z ${Math.floor(p.z)}`;
+        if (hatWelt()) zeigeHoehe(coords, p);
         if (mapUI.weg && !drag) { mapUI.weg.maus = { x: Math.floor(p.x) + 0.5, z: Math.floor(p.z) + 0.5 }; drawDraft(); }
         if (!drag) return;
         if (Math.abs(ev.clientX - drag.sx) + Math.abs(ev.clientY - drag.sy) > 4) drag.moved = true;
@@ -935,7 +952,7 @@ function attachMapEvents(wrap, root, fitMode) {
             }
             case 'band': mapDraft = { band: true, a: drag.start, b: p }; drawDraft(); return;
             case 'lasso': mapDraft.lasso.push(p); drawDraft(); return;
-            case 'shape': mapDraft.b = p; drawDraft(); return;
+            case 'shape': case 'linie': mapDraft.b = p; drawDraft(); return;
             case 'mess': Object.assign(mapUI.mess, { x2: p.x, z2: p.z }); drawDraft(); return;
             case 'move':
                 if (!drag.orig) { mapPushUndo(); drag.orig = drag.items.map(it => clone(it.obj)); }
@@ -958,28 +975,37 @@ function attachMapEvents(wrap, root, fitMode) {
         const p = toWorld(ev);
         switch (d.kind) {
             case 'pan': return;
-            case 'fit': if (!d.moved) { mapUI.fitPx = { px: p.x, py: p.z }; mapUI.fitStep = mapUI.fitStep || 1; renderMapMain(); } return;
             case 'band': case 'lasso': {
                 const draft = mapDraft;
                 mapDraft = null;
-                if (!d.moved) { if (!d.add) mapUI.sel.clear(); drawMap(); renderMapInspector(); renderMapMain(); return; }
+                if (!d.moved) {
+                    // Umschalt-Klick auf ein ganz gewähltes Häufchen nimmt es wieder heraus
+                    if (d.add && d.klick?.every(k => mapUI.sel.has(k))) { d.klick.forEach(k => mapUI.sel.delete(k)); waehle([], true); } else waehle(d.klick || [], d.add);
+                    return;
+                }
                 const inside = d.kind === 'band'
                     ? (q => q.x >= Math.min(d.start.x, p.x) && q.x <= Math.max(d.start.x, p.x) && q.z >= Math.min(d.start.z, p.z) && q.z <= Math.max(d.start.z, p.z))
                     : (q => pointInPoly(q, draft.lasso));
                 if (!d.add) mapUI.sel.clear();
                 selectableItems().forEach(it => { const a = anchorOf(it); if (a && inside(a)) mapUI.sel.add(refOf(it)); });
-                renderMapMain();
+                drawMap();
                 renderMapInspector();
+                renderMapSide();
                 return;
             }
             case 'move':
                 if (d.orig) {
                     // neue Schlüssel (Koordinaten der Loot-Stellen haben sich geändert)
                     mapUI.sel = new Set(d.items.map(refOf));
+                    if (hatWelt()) d.items.filter(it => it.t === 'r').forEach(it => raumPlaetzeNeu(weltModell, it.obj));
+                    d.items.filter(it => it.t === 'n' && it.obj.typ === 'zone').forEach(it => zonePlaetzeNeu(it.obj));
                     mapCommit();
                 } else if (d.was && mapUI.sel.size > 1) { mapUI.sel = new Set([d.ref]); drawMap(); renderMapInspector(); }
                 return;
-            case 'resize': if (d.orig) mapCommit(); return;
+            case 'resize':
+                if (d.orig && d.item?.t === 'r') raumHandNeu(d.item.obj);
+                else if (d.orig) { if (d.item?.t === 'n') zonePlaetzeNeu(d.item.obj); mapCommit(); }
+                return;
             case 'click':
                 if (d.moved) return;
                 if (d.ref && d.was && mapUI.sel.size > 1) { mapUI.sel = new Set([d.ref]); drawMap(); renderMapInspector(); }
@@ -988,26 +1014,40 @@ function attachMapEvents(wrap, root, fitMode) {
             case 'shape': {
                 mapDraft = null;
                 if (!d.moved) { drawDraft(); return; }
+                if (mapUI.tool === 'raum') { drawDraft(); raumRechteck(normRect(d.start, p)); return; }
                 createShape(d.start, p);
                 return;
             }
+            case 'linie':
+                mapDraft = null;
+                drawDraft();
+                if (d.moved) { if (mapUI.tool === 'schnitt') schnittLinie(d.start, p); else raumLinie(d.start, p); }
+                return;
             case 'mess': renderMapMain(); return;
         }
     });
-    root.addEventListener('dblclick', ev => { if (mapUI.tool === 'weg' && mapUI.weg) { ev.preventDefault(); finishWeg(); } });
+    root.addEventListener('dblclick', ev => {
+        if (mapUI.tool === 'weg' && mapUI.weg) { ev.preventDefault(); finishWeg(); return; }
+        const c = mapUI.tool === 'auswahl' && haufenAn(ev);
+        if (c) karteHinZu(c.dinge);
+    });
 }
 
+const istFlaeche = ref => { const it = resolveRef(ref); return !!it && (it.t === 'r' || it.t === 'g' || (it.t === 'n' && it.obj.typ === 'zone')); };
 // Alles, was sich mit Rechteck/Lasso wählen lässt (sichtbare Ebenen)
 function selectableItems() {
     const out = [];
     const L = mapUI.layers;
-    if (L.loot) mapSpots().forEach(s => out.push({ t: 'l', obj: s }));
+    kartenDinge().hell.forEach(d => out.push({ t: d.k === 'mob' ? 'm' : 'l', obj: d.obj }));
     if (L.gebiete) mapGebiete().forEach(g => {
         if (g.art === 'punkte') g.punkte.forEach((p, i) => { if (inY(p.y)) out.push({ t: 'sp', obj: g, i }); });
         else out.push({ t: 'g', obj: g });
     });
     if (L.plattformen) mapPlatforms().forEach(b => b.punkte.forEach((p, i) => { if (inY(p.y)) out.push({ t: 'p', obj: b, i }); }));
     if (L.planung) mapPlans().forEach(n => out.push({ t: 'n', obj: n }));
+    if (L.raeume) mapRaeume().forEach(r => out.push({ t: 'r', obj: r }));
+    if (L.regeln) mapRegeln().forEach(r => out.push({ t: 'e', obj: r }));
+    if (L.mobs) mapWuensche().forEach(w => out.push({ t: 'mw', obj: w }));
     return out;
 }
 
@@ -1020,10 +1060,15 @@ function moveItem(it, o, dx, dz) {
             if (x.art === 'rechteck') Object.assign(x.rechteck, { x1: addN(o.rechteck.x1, dx), x2: addN(o.rechteck.x2, dx), z1: addN(o.rechteck.z1, dz), z2: addN(o.rechteck.z2, dz) });
             else if (x.art === 'kreis') Object.assign(x.kreis, { x: addN(o.kreis.x, dx), z: addN(o.kreis.z, dz) });
             else x.punkte.forEach((p, i) => { p.x = addN(o.punkte[i].x, dx); p.z = addN(o.punkte[i].z, dz); });
-            if (isNum(o.ausloeser.punkt.x)) Object.assign(x.ausloeser.punkt, { x: addN(o.ausloeser.punkt.x, dx), z: addN(o.ausloeser.punkt.z, dz) });
             break;
+        case 'e': Object.assign(x.ort.punkt, { x: addN(o.ort.punkt.x, dx), z: addN(o.ort.punkt.z, dz) }); break;
+        case 'mw': x.x = addN(o.x, dx); x.z = addN(o.z, dz); break;
         case 'sp': case 'p': { const p = x.punkte[it.i], q = o.punkte[it.i]; p.x = addN(q.x, dx); p.z = addN(q.z, dz); break; }
         case 'w': x.mitte.x = addN(o.mitte.x, dx); x.mitte.z = addN(o.mitte.z, dz); break;
+        case 'r':
+            x.quader.forEach((q, i) => Object.assign(q, { x1: o.quader[i].x1 + dx, x2: o.quader[i].x2 + dx, z1: o.quader[i].z1 + dz, z2: o.quader[i].z2 + dz }));
+            x.plaetze = o.plaetze.map(([px, py, pz]) => [px + dx, py, pz + dz]);
+            break;
         case 'n':
             if (x.typ === 'weg') x.punkte.forEach((p, i) => { p.x = o.punkte[i].x + dx; p.z = o.punkte[i].z + dz; });
             else if (x.typ === 'notiz' || x.form === 'kreis') { x.x = addN(o.x, dx); x.z = addN(o.z, dz); }
@@ -1043,38 +1088,38 @@ function resizeItem(it, handle, p) {
     Object.assign(r, { x1: nx1, z1: nz1, x2: nx2, z2: nz2 });
 }
 
-// Höhe unter der Maus an die Koordinaten hängen (nur die letzte Anfrage zählt)
-let hoeheSeq = 0;
+// Höhe und Block unter der Maus an die Koordinaten hängen
 function zeigeHoehe(el, p) {
-    const n = ++hoeheSeq, x = Math.floor(p.x), z = Math.floor(p.z), st = aktStufe();
-    hoeheAn(mapUI.dim, x, z, st).then(h => {
-        if (n !== hoeheSeq || !h) return;
-        const teile = [`X ${x} · Z ${z}`];
-        if (st.ebene === 'schicht') teile.push(h.fels ? tr('Fels') : h.boden != null ? tr`Boden Y ${h.boden}` : tr('kein Boden'));
-        if (h.gelaende != null) teile.push(tr`Gelände Y ${h.gelaende}`);
-        el.textContent = teile.join(' · ');
-    });
+    const x = Math.floor(p.x), z = Math.floor(p.z), st = aktStufe();
+    const info = wmInfo(weltModell, x, z, st.ebene === 'schicht' ? st.schnitt : null);
+    if (!info) return;
+    const teile = [`X ${x} · Z ${z}`];
+    if (info.fels) teile.push(tr('im Fels'));
+    if (info.boden != null) teile.push(tr`Boden Y ${info.boden}` + (info.block ? ` (${itemName(info.block)})` : ''));
+    if (info.gelaende != null && info.gelaende !== info.boden) teile.push(tr`Gelände Y ${info.gelaende}`);
+    const biom = biomBei(x, z);
+    if (biom) teile.push(biomName(biom));
+    el.textContent = teile.join(' · ');
 }
-// Y für einen neuen Punkt: aus den Höhenkarten (Boden + 1), sonst das Feld in der Werkzeugleiste
-async function punktY(x, z) {
-    if (mapUI.yAuto && hatHoehen(mapUI.dim)) {
-        const h = await hoeheAn(mapUI.dim, x, z, aktStufe());
-        const y = h && (h.boden ?? (h.fels ? null : h.gelaende));
-        if (y != null) return y + 1;
+// Y für einen neuen Punkt: aus dem Weltmodell (Boden + 1 unter der Schnitthöhe, zwei Blöcke frei), sonst das Feld
+function punktY(x, z) {
+    if (mapUI.yAuto && hatWelt()) {
+        const st = aktStufe();
+        const y = wmStehY(weltModell, x, z, st.ebene === 'schicht' ? st.schnitt : null);
+        if (y != null) return y;
     }
     return Math.round(num(mapUI.y, 64));
 }
 
 // Klick mit Punkt-, Weg- oder Notiz-Werkzeug
-async function toolClick(p) {
+function toolClick(p) {
     const pt = { x: Math.floor(p.x), y: Math.round(num(mapUI.y, 64)), z: Math.floor(p.z) };
-    if (mapUI.tool === 'punkt') pt.y = await punktY(pt.x, pt.z);
+    if (mapUI.tool === 'punkt') pt.y = punktY(pt.x, pt.z);
     if (mapUI.tool === 'weg') {
         if (!mapUI.weg) mapUI.weg = { punkte: [] };
         mapUI.weg.punkte.push({ x: pt.x + 0.5, z: pt.z + 0.5 });
         drawDraft();
-        const opt = $('#map-options');
-        if (opt) opt.replaceChildren(...toolOptions().flat(Infinity).filter(Boolean));
+        renderMapOptionen();
         return;
     }
     if (mapUI.tool === 'notiz') {
@@ -1083,6 +1128,9 @@ async function toolClick(p) {
         setTimeout(() => $('#map-inspector input[type=text]')?.focus(), 30);
         return;
     }
+    if (mapUI.tool === 'raum') { raumKlick(pt); return; }
+    if (mapUI.tool === 'regel') { regelKlick(pt); return; }
+    if (mapUI.tool === 'mob') { mobKlick(pt); return; }
     if (mapUI.tool !== 'punkt') return;
     if (mapUI.punktAls === 'lobby') {
         state.spiel.lobby.punkt = { dim: mapUI.dim, ...pt };
@@ -1093,14 +1141,15 @@ async function toolClick(p) {
     if (mapUI.punktAls === 'loot') {
         const key = Csv.key({ dimension: mapUI.dim, ...pt, uuid: '' });
         if (spotByKey(key)) { toast(tr('Dort gibt es schon eine Loot-Stelle.')); return; }
-        const s = { dimension: mapUI.dim, ...pt, block: ART_BLOCK[mapUI.lootArt], gruppe: mapUI.lootArt, plaetze: '', inhalt: '', name: '', uuid: '', kategorie: mapUI.lootKat, status: '', manuell: true };
+        const s = { dimension: mapUI.dim, ...pt, block: ART_BLOCK[mapUI.lootArt], gruppe: mapUI.lootArt, plaetze: '', inhalt: '', name: '', uuid: '', kategorie: '', status: '', manuell: true, ...(tagById(mapUI.lootTag) ? { tags: [mapUI.lootTag] } : {}) };
         mapEdit(() => { state.welt.lootStellen.push(s); mapUI.sel = new Set(['l' + SEP + key]); });
         toast(tr`${LOOT_ARTS[mapUI.lootArt].label} bei ${pt.x} ${pt.y} ${pt.z} gesetzt`);
         return;
     }
-    const target = mapUI.punktAls === 'spawn' ? gebietById(mapUI.punktZiel) : blockById(mapUI.punktZiel);
-    if (!target) { toast(mapUI.punktAls === 'spawn' ? tr('Erst ein Gebiet mit „Feste Spawnpunkte“ anlegen') : tr('Erst einen Baustein „Startplattformen“ anlegen')); return; }
+    let target = mapUI.punktAls === 'spawn' ? gebietById(mapUI.punktZiel) : null;
+    if (!target && mapUI.punktAls === 'spawn') { toast(tr('Erst ein Spawn-Gebiet mit festen Punkten anlegen')); return; }
     mapEdit(() => {
+        target ||= plattformZiel();
         target.punkte.push(mapUI.punktAls === 'spawn' ? pt : { ...pt, team: '' });
         mapUI.sel = new Set([(mapUI.punktAls === 'spawn' ? 'sp' : 'p') + SEP + target.id + SEP + (target.punkte.length - 1)]);
     });
@@ -1121,8 +1170,11 @@ function createShape(a, b) {
     const c = snap(a), rad = Math.max(1, Math.round(Math.hypot(b.x - a.x, b.z - a.z)));
     const r = normRect(a, b);
     if (mapUI.als === 'zone') {
-        const n = newPlanItem('zone', kreis ? { form: 'kreis', x: c.x, z: c.z, r: rad } : { form: 'rechteck', ...r });
+        const [yVon, yBis] = zoneHoeheVorschlag(kreis ? { x1: c.x - rad, x2: c.x + rad, z1: c.z - rad, z2: c.z + rad } : r);
+        const n = newPlanItem('zone', { ...(kreis ? { form: 'kreis', x: c.x, z: c.z, r: rad } : { form: 'rechteck', ...r }), yVon, yBis, farbe: TAG_FARBEN[state.welt.planung.length % TAG_FARBEN.length] });
+        zonePlaetzeNeu(n);
         mapEdit(() => { state.welt.planung.push(n); mapUI.sel = new Set(['n' + SEP + n.id]); });
+        setMapTool('auswahl');
         setTimeout(() => $('#map-inspector input[type=text]')?.focus(), 30);
         return;
     }
@@ -1132,8 +1184,8 @@ function createShape(a, b) {
     g.farbe = AREA_COLORS[list.length % AREA_COLORS.length];
     g.dimension = mapUI.dim;
     if (kreis) { g.art = 'kreis'; g.kreis = { x: c.x, z: c.z, r: rad }; } else { g.art = 'rechteck'; g.rechteck = { ...r }; }
-    mapEdit(() => { list.push(g); mapUI.sel = new Set(['g' + SEP + g.id]); });
-    toast(tr`Spawn-Gebiet „${g.name}“ angelegt – Wellen und Auslöser stellst du rechts über „Wellen bearbeiten“ ein.`);
+    mapEdit(() => { list.push(g); regelFuerGebiet(g); mapUI.sel = new Set(['g' + SEP + g.id]); });
+    toast(tr`Spawn-Gebiet „${g.name}“ angelegt, dazu die Regel „wer den Bereich betritt, startet die Wellen“. Die Wellen stellst du rechts über „Wellen bearbeiten“ ein.`);
 }
 
 /* ---------- Löschen ---------- */
@@ -1142,10 +1194,16 @@ function deleteSelection() {
     if (!items.length) return;
     const csv = items.filter(it => it.t === 'l' && !it.obj.manuell);
     const areas = items.filter(it => it.t === 'g');
+    const rooms = items.filter(it => it.t === 'r');
+    const nutzer = [...rooms.flatMap(it => raumBenutzer(it.obj)), ...areas.flatMap(it => gebietBenutzer(it.obj).map(r => tr`Regel „${regelName(r)}“`)),
+        ...items.filter(it => it.t === 'n').flatMap(it => state.regeln.filter(r => r.ort.art === 'zone' && r.ort.zone === it.obj.id).map(r => tr`Regel „${regelName(r)}“`)),
+        ...items.filter(it => it.t === 'b').flatMap(it => state.regeln.filter(r => r.ort.art === 'biom' && r.ort.biom === it.obj.id).map(r => tr`Regel „${regelName(r)}“`))];
+    const regeln = items.filter(it => it.t === 'e');
     let msg = tr`${items.length} ${items.length === 1 ? tr('Element') : tr('Elemente')} löschen?`;
     if (areas.length) msg += '\n\n' + tr`Darunter Spawn-Gebiete mit allen Wellen: ${areas.map(it => it.obj.name).join(', ')}`;
+    if (nutzer.length) msg += '\n\n' + tr`Das wird noch gebraucht von: ${nutzer.join(', ')}`;
     if (csv.length) msg += '\n\n' + tr`${csv.length} Loot-Stellen stammen aus der CSV – sie werden ausgeblendet statt gelöscht (beim nächsten Import kämen sie sonst wieder).`;
-    if ((items.length > 1 || areas.length) && !confirm(msg)) return;
+    if ((items.length > 1 || areas.length || nutzer.length) && !confirm(msg)) return;
     mapEdit(() => {
         const w = state.welt;
         csv.forEach(it => setSpotHidden(it.obj, true));
@@ -1155,11 +1213,20 @@ function deleteSelection() {
         w.gebiete = w.gebiete.filter(x => !g.has(x));
         const n = new Set(items.filter(it => it.t === 'n').map(it => it.obj));
         w.planung = w.planung.filter(x => !n.has(x));
+        ortVerweise(new Set(items.filter(it => ['g', 'n', 'r', 'b'].includes(it.t)).map(refOf)));
+        const rr = new Set(rooms.map(it => it.obj));
+        w.raeume = w.raeume.filter(x => !rr.has(x));
+        const bi = new Set(items.filter(it => it.t === 'b').map(it => it.obj));
+        w.biome = w.biome.filter(x => !bi.has(x));
+        const re = new Set(regeln.map(it => it.obj));
+        state.regeln = state.regeln.filter(x => !re.has(x));
+        const mw = new Set(items.filter(it => it.t === 'mw').map(it => it.obj));
+        if (mw.size) mobplan().wunsch = mobplan().wunsch.filter(x => !mw.has(x));
         // Punkte: von hinten löschen, damit die Nummern stimmen
         items.filter(it => it.t === 'sp' || it.t === 'p').sort((a, b) => b.i - a.i).forEach(it => it.obj.punkte.splice(it.i, 1));
         mapUI.sel.clear();
     });
-    if (csv.length) toast(tr`${csv.length} Loot-Stellen ausgeblendet`);
+    melde(csv.length ? tr`${csv.length} Loot-Stellen ausgeblendet` : tr`${items.length} ${items.length === 1 ? tr('Element') : tr('Elemente')} gelöscht`);
 }
 
 /* ---------- Rechts: Eigenschaften ---------- */
@@ -1174,30 +1241,32 @@ function schichtZurAuswahl() {
     if (!s || !isNum(s.y)) return;
     const st = mapStufen(), cur = aktStufe();
     if (cur.ebene === 'schicht' && N(s.y) >= cur.y_unten && N(s.y) <= cur.y_oben) return;
-    const i = st.findIndex(x => x.ebene === 'schicht' && N(s.y) >= x.y_unten && N(s.y) <= x.y_oben);
+    const i = st.findIndex(x => x.ebene === 'schicht' && (x.schnitt != null ? x.schnitt === N(s.y) + 1 : N(s.y) >= x.y_unten && N(s.y) <= x.y_oben));
     if (i > 0) setTimeout(() => setStufe(i), 0);
 }
 
 function renderMapInspector() {
     const el = $('#map-inspector');
     if (!el) return;
+    // Aufgeklapptes und Rollstand derselben Auswahl behalten
+    const rollt = el.scrollTop, offen = [...el.querySelectorAll('details[open] > summary')].map(s => s.textContent);
     const items = selItems();
     if (items.length !== mapUI.sel.size) mapUI.sel = new Set(items.map(refOf));
     schichtZurAuswahl();
-    const head = (title, sub) => h('div', { class: 'insp-head' }, h('h2', null, title), sub ? h('div', { class: 'hint' }, sub) : null);
-    if (!items.length) {
-        el.replaceChildren(h('div', { class: 'insp' }, head(tr('Nichts ausgewählt')),
-            explain(tr('Wähle etwas auf der Karte aus, um es hier zu bearbeiten – oder zeichne mit den Werkzeugen oben neue Gebiete, Zonen, Wege und Punkte.')),
-            h('div', { class: 'section-label' }, tr('Tastenkürzel')),
-            h('table', { class: 'stats keys' }, h('tbody', null,
-                MAP_TOOLS.map(([, ic, l, k]) => h('tr', null, h('td', null, h('kbd', null, k)), h('td', null, `${ic} ${l}`))),
-                [['Entf', tr('Auswahl löschen')], ['Esc', tr('Abbrechen / Auswahl aufheben')], ['⌘/Strg Z', tr('Rückgängig')], ['⌘/Strg ⇧ Z', tr('Wiederholen')], ['⌘/Strg A', tr('Alles wählen')], [tr('Leertaste'), tr('gedrückt halten: Karte ziehen')]]
-                    .map(([k, l]) => h('tr', null, h('td', null, h('kbd', null, k)), h('td', null, l)))))));
-        return;
+    const zu = () => { mapUI.sel.clear(); drawMap(); renderMapInspector(); renderMapSide(); renderListe(); drawSchnitt(); };
+    const head = (title, sub, bild = null) => h('div', { class: 'insp-head' }, bild, h('div', null, h('h2', null, title), sub ? h('div', { class: 'hint' }, sub) : null),
+        h('button', { type: 'button', class: 'zu', title: tr('Auswahl aufheben (Esc)'), 'aria-label': tr('Auswahl aufheben'), onclick: zu }, '×'));
+    $('#map-main').classList.toggle('voll', !items.length);
+    railSichtbar($('#height-rail .rail-liste')?.scrollTop || 0);   // der Regler ist jetzt höher oder niedriger
+    if (!items.length) { el.replaceChildren(); return; }
+    const it = items[0], stand = items.length > 1 ? 'viele' : refOf(it);
+    if (items.length > 1) el.replaceChildren(h('div', { class: 'insp' }, multiInspector(items, head)));
+    else el.replaceChildren(h('div', { class: 'insp' }, pruefInspector(refOf(it)), ({ l: spotInspector, g: gebietInspector, sp: pointInspector, p: pointInspector, w: borderInspector, n: planInspector, r: raumInspector, b: biomInspector, e: regelInspector, m: mobInspector, mw: wunschInspector }[it.t])(it, head)));
+    if (el.dataset.stand === stand) {
+        el.querySelectorAll('details > summary').forEach(s => { if (offen.includes(s.textContent)) s.parentElement.open = true; });
+        el.scrollTop = rollt;
     }
-    if (items.length > 1) { el.replaceChildren(h('div', { class: 'insp' }, multiInspector(items, head))); return; }
-    const it = items[0];
-    el.replaceChildren(h('div', { class: 'insp' }, ({ l: spotInspector, g: gebietInspector, sp: pointInspector, p: pointInspector, w: borderInspector, n: planInspector }[it.t])(it, head)));
+    el.dataset.stand = stand;
 }
 
 function delBtn(label = tr('Löschen')) {
@@ -1206,23 +1275,22 @@ function delBtn(label = tr('Löschen')) {
 const coordRow = (obj, keys, ch = inspChange) => h('div', { class: 'range-input' }, keys.map(k => [h('span', null, k.toUpperCase().replace(/\d/, '')), numInput(obj, k, { step: 1, width: 74, ch })]));
 
 function spotInspector(it, head) {
-    const s = it.obj;
-    const w = state.welt;
-    const hidden = spotHidden(s);
+    const s = it.obj, d = mapDing(refOf(it));
+    const hidden = s.ausgeblendet === true;
     const reselect = () => { mapUI.sel = new Set(['l' + SEP + Csv.key(s)]); };
     return [
-        head(h('span', { class: 'item-cell' }, icon(spotItem(s)), LOOT_ARTS[spotArt(s)].label), s.manuell ? tr('Auf der Karte gesetzt') : tr('Aus der CSV')),
-        field(tr('Kategorie'), selectInput(s, 'kategorie', [['', tr('– keine –')], ...w.kategorien.map(k => [k.id, k.name])], { ch: () => { mapPushUndo(); mapCommit(); }, style: 'width:100%' })),
-        s.manuell ? field(tr('Art'), selectInput(s, 'gruppe', Object.entries(LOOT_ARTS).map(([k, a]) => [k, a.label]), { ch: () => { mapPushUndo(); s.block = ART_BLOCK[s.gruppe]; mapCommit(); }, style: 'width:100%' })) : null,
-        field(tr('Position'), s.manuell
-            ? h('div', { class: 'range-input' }, ['x', 'y', 'z'].map(k => [h('span', null, k.toUpperCase()), numInput(s, k, { step: 1, width: 70, ch: () => {} })]),
-                h('button', { class: 'btn btn-small', onclick: () => { mapPushUndo(); ['x', 'y', 'z'].forEach(k => { s[k] = Math.floor(num(s[k], 0)); }); reselect(); mapCommit(); } }, tr('Übernehmen')))
-            : h('span', { class: 'mono' }, `${s.x} ${s.y} ${s.z}`), s.manuell ? tr('Ziehen auf der Karte geht auch.') : null),
-        field(tr('Name'), textInput(s, 'name', { ch: inspChange, placeholder: tr('optional') })),
-        h('div', { class: 'hint' }, tr`${spotSlots(s)} Plätze` + (s.inhalt !== '' && s.inhalt != null ? ' · ' + tr`beim Scan ${s.inhalt} belegt` : '')
-            + (s.facing ? ' · ' + tr`schaut nach ${facingLabel(s.facing)}` : '') + (s.uuid ? ` · UUID ${s.uuid.slice(0, 8)}…` : '')),
-        h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap;margin-top:12px' },
-            h('button', { class: 'btn btn-small', onclick: () => mapEdit(() => setSpotHidden(s, !hidden)) }, hidden ? tr('↺ Einblenden') : tr('⊘ Ausblenden')),
+        head(dingName(d), `${LOOT_ARTS[d.art].label} · ${s.x} / ${s.y} / ${s.z}`, icon(spotItem(s))),
+        tagLeiste([d]),
+        dingFolgeBlock(d),
+        h('details', { open: s.manuell || null }, h('summary', null, tr('Details')),
+            field(tr('Eigener Name'), textInput(s, 'name', { ch: inspChange, placeholder: tr('optional') })),
+            s.manuell ? field(tr('Art'), selectInput(s, 'gruppe', Object.entries(LOOT_ARTS).filter(([k]) => ART_BLOCK[k]).map(([k, a]) => [k, a.label]), { ch: () => { mapPushUndo(); s.block = ART_BLOCK[s.gruppe]; mapCommit(); }, style: 'width:100%' })) : null,
+            s.manuell ? field(tr('Position'), h('div', { class: 'range-input' }, ['x', 'y', 'z'].map(k => [h('span', null, k.toUpperCase()), numInput(s, k, { step: 1, width: 62, ch: () => {} })]),
+                h('button', { class: 'btn btn-small', onclick: () => { mapPushUndo(); ['x', 'y', 'z'].forEach(k => { s[k] = Math.floor(num(s[k], 0)); }); reselect(); mapCommit(); } }, tr('Übernehmen'))), tr('Ziehen auf der Karte geht auch.')) : null,
+            h('div', { class: 'hint' }, [s.manuell ? tr('Auf der Karte gesetzt') : tr('Aus der CSV'), tr`${spotSlots(s)} Plätze`, s.inhalt !== '' && s.inhalt != null ? tr`beim Scan ${s.inhalt} belegt` : '',
+                s.facing ? tr`schaut nach ${facingLabel(s.facing)}` : '', s.status === 'neu' ? tr('neu seit dem letzten Import') : s.status === 'weg' ? tr('beim letzten Import verschwunden') : '', s.uuid ? `UUID ${s.uuid.slice(0, 8)}…` : ''].filter(Boolean).join(' · '))),
+        h('div', { class: 'knoepfe' },
+            h('button', { class: 'btn btn-small', title: tr('Ausgeblendete Stellen werden nie befüllt'), onclick: () => dingeAusblenden([d], !hidden) }, hidden ? tr('Wieder einblenden') : tr('Ausblenden')),
             s.manuell ? delBtn() : null)
     ];
 }
@@ -1231,15 +1299,21 @@ function gebietInspector(it, head) {
     const g = it.obj;
     const shape = g.art === 'rechteck' ? coordRow(g.rechteck, ['x1', 'z1', 'x2', 'z2']) : g.art === 'kreis' ? coordRow(g.kreis, ['x', 'z', 'r']) : null;
     return [
-        head(h('span', { class: 'item-cell' }, h('span', { class: 'color-dot', style: `background:${g.farbe}` }), tr('Spawn-Gebiet')), gebietSummary(g)),
+        head(g.name || g.id, [tr('Spawn-Gebiet'), gebietSummary(g)].join(' · '), h('span', { class: 'farbe', style: `--c:${g.farbe};margin-top:4px` })),
+        g.art === 'raum' ? null : ortTeil('g' + SEP + g.id),
+        h('details', { open: true }, h('summary', null, tr('Name, Lage und Höhe')),
         field(tr('Name'), textInput(g, 'name', { ch: inspChange })),
+        g.vorlage || g.art === 'raum' ? null : ortsnameFeld(g, inspChange),
         field(tr('Farbe'), h('input', { type: 'color', class: 'color-input', value: g.farbe, oninput: ev => { g.farbe = ev.target.value; inspChange(); } })),
-        field(tr('Form'), h('span', null, { punkte: tr('Feste Spawnpunkte'), rechteck: tr('Fläche: Rechteck'), kreis: tr('Fläche: Kreis') }[g.art])),
+        field(tr('Form'), h('span', null, { punkte: tr('Feste Spawnpunkte'), rechteck: tr('Fläche: Rechteck'), kreis: tr('Fläche: Kreis'), raum: tr('Im Raum') }[g.art])),
         shape ? field(g.art === 'kreis' ? tr('Mitte und Radius') : tr('Ecken'), shape, tr('Auf der Karte: ziehen zum Verschieben, Griffe zum Anpassen.')) : null,
         g.art === 'punkte' ? h('div', { class: 'hint' }, tr`${g.punkte.length} Spawnpunkte – neue setzt du mit dem Punkt-Werkzeug („Spawnpunkt“).`) : null,
-        field(tr('Rand des Auslöse-Bereichs'), numInput(g.ausloeser, 'rand', { min: 0, step: 1, width: 80, ch: inspChange }), tr('Blöcke um das Gebiet (gestrichelt)')),
-        h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap;margin-top:12px' },
-            h('button', { class: 'btn btn-small btn-primary', onclick: () => openGebietEditor(g.id) }, tr('Wellen bearbeiten →')),
+        g.art === 'raum' ? null : field(tr('Höhe'), h('div', { class: 'range-input' }, numInput(g.ausloeser, 'yVon', { step: 1, width: 74, ch: inspChange, placeholder: tr('unten') }), h('span', null, tr('bis')), numInput(g.ausloeser, 'yBis', { step: 1, width: 74, ch: inspChange, placeholder: tr('oben') })),
+            tr('Nur wer in dieser Höhe ist, löst das Gebiet aus. Leer heißt: ganze Höhe.')),
+        field(tr('Rand des Auslöse-Bereichs'), numInput(g.ausloeser, 'rand', { min: 0, step: 1, width: 80, ch: inspChange }), tr('Blöcke um das Gebiet (gestrichelt)'))),
+        h('div', { class: 'knoepfe' },
+            h('button', { class: 'btn btn-small btn-primary', onclick: () => openGebietEditor(g.id) }, tr('Wellen bearbeiten')),
+            h('button', { class: 'btn btn-small', title: tr('Regel mit dem Bereich dieses Gebiets als Ort anlegen'), onclick: () => regelAmOrt({ art: 'gebiet', gebiet: g.id }, g.name) }, tr('Regel hier')),
             delBtn())
     ];
 }
@@ -1252,8 +1326,8 @@ function pointInspector(it, head) {
         field(tr('Position'), coordRow(p, ['x', 'y', 'z'])),
         isPlat ? field(tr('Team'), selectInput(p, 'team', teamOptions(tr('jedes Team')), { ch: inspChange, style: 'width:100%' })) : null,
         h('div', { class: 'row', style: 'gap:6px;margin-top:12px' },
-            isPlat ? h('button', { class: 'btn btn-small', onclick: () => { state.currentBlock = it.obj.id; showView('blocks'); } }, tr('Baustein öffnen →'))
-                : h('button', { class: 'btn btn-small', onclick: () => openGebietEditor(it.obj.id) }, tr('Gebiet öffnen →')),
+            isPlat ? h('button', { class: 'btn btn-small', onclick: () => { state.currentBlock = it.obj.id; showView('blocks'); } }, tr('Baustein öffnen'))
+                : h('button', { class: 'btn btn-small', onclick: () => openGebietEditor(it.obj.id) }, tr('Gebiet öffnen')),
             delBtn())
     ];
 }
@@ -1265,73 +1339,114 @@ function borderInspector(it, head) {
         field(tr('Mitte'), coordRow(b.mitte, ['x', 'z']), tr('Auf der Karte: ziehen zum Verschieben.')),
         field(tr('Startgröße'), numInput(b, 'start', { min: 1, step: 1, width: 90, ch: inspChange }), tr('Blöcke Kantenlänge')),
         h('div', { class: 'hint' }, tr`${b.phasen.length} Schrumpf-Phasen (gestrichelt)`),
-        h('button', { class: 'btn btn-small', style: 'margin-top:12px', onclick: () => { state.currentBlock = b.id; showView('blocks'); } }, tr('Baustein öffnen →'))
+        h('button', { class: 'btn btn-small', style: 'margin-top:12px', onclick: () => { state.currentBlock = b.id; showView('blocks'); } }, tr('Baustein öffnen'))
     ];
 }
 
 function planInspector(it, head) {
     const n = it.obj;
-    const title = { zone: tr('Zone'), weg: tr('Weg'), notiz: tr('Notiz') }[n.typ];
+    if (n.typ === 'zone') return zoneInspector(it, head);
+    const title = { weg: tr('Weg'), notiz: tr('Notiz') }[n.typ];
     const len = n.typ === 'weg' ? Math.round(n.punkte.slice(1).reduce((s, p, i) => s + Math.hypot(p.x - n.punkte[i].x, p.z - n.punkte[i].z), 0)) : 0;
     return [
         head(title, tr('Nur zur Planung – kommt nicht ins Datapack')),
         field(n.typ === 'notiz' ? tr('Text') : tr('Beschriftung'), textInput(n, 'text', { ch: inspChange, placeholder: n.typ === 'notiz' ? tr('z. B. Hier kommt die Brücke hin') : tr('optional') })),
         field(tr('Farbe'), h('input', { type: 'color', class: 'color-input', value: n.farbe, oninput: ev => { n.farbe = ev.target.value; inspChange(); } })),
-        n.typ === 'zone' ? field(n.form === 'kreis' ? tr('Mitte und Radius') : tr('Ecken'), n.form === 'kreis' ? coordRow(n, ['x', 'z', 'r']) : coordRow(n, ['x1', 'z1', 'x2', 'z2'])) : null,
-        n.typ === 'zone' ? h('button', { class: 'btn btn-small', title: tr('Aus der Zone ein Spawn-Gebiet machen'), onclick: () => zoneToGebiet(n) }, tr('→ Spawn-Gebiet daraus machen')) : null,
         n.typ === 'weg' ? h('div', { class: 'hint' }, tr`${n.punkte.length} Punkte · etwa ${len} Blöcke lang`) : null,
         n.typ === 'notiz' ? field(tr('Position'), coordRow(n, ['x', 'z'])) : null,
         h('div', { style: 'margin-top:12px' }, delBtn())
     ];
 }
 
-function zoneToGebiet(n) {
+// Aus einem Bereich ein Spawn-Gebiet machen. dazu = der Bereich bleibt, das Gebiet kommt in dieselbe Fläche
+function zoneToGebiet(n, dazu = false) {
     const list = state.welt.gebiete;
     const g = newGebiet(n.text || tr`Gebiet ${list.length + 1}`);
     g.id = uniqueId(list, g.name);
     g.farbe = AREA_COLORS[list.length % AREA_COLORS.length];
     g.dimension = n.dim;
     if (n.form === 'kreis') { g.art = 'kreis'; g.kreis = { x: N(n.x), z: N(n.z), r: N(n.r) }; } else { g.art = 'rechteck'; g.rechteck = { x1: N(n.x1), z1: N(n.z1), x2: N(n.x2), z2: N(n.z2) }; }
-    mapEdit(() => { list.push(g); state.welt.planung = state.welt.planung.filter(x => x !== n); mapUI.sel = new Set(['g' + SEP + g.id]); });
+    Object.assign(g.ausloeser, { yVon: n.yVon ?? '', yBis: n.yBis ?? '' });
+    if (n.plaetze?.length) g.plaetze = clone(n.plaetze);
+    mapEdit(() => {
+        list.push(g);
+        if (dazu) regelFuerGebiet(g);
+        else {
+            state.welt.planung = state.welt.planung.filter(x => x !== n);
+            // Regeln, Tags und Filter an diesem Bereich gelten jetzt für das Gebiet
+            for (const r of state.regeln) if (r.ort.art === 'zone' && r.ort.zone === n.id) Object.assign(r.ort, { art: 'gebiet', gebiet: g.id });
+            ortVerweise(new Set(['n' + SEP + n.id]), 'g' + SEP + g.id);
+        }
+        mapUI.sel = new Set(['g' + SEP + g.id]);
+    });
+    if (dazu) openGebietEditor(g.id);
 }
 
 function multiInspector(items, head) {
-    const w = state.welt;
-    const spots = items.filter(it => it.t === 'l').map(it => it.obj);
+    const dinge = wahlDinge(), loot = dinge.filter(d => d.k === 'loot');
     const counts = {};
     items.forEach(it => { counts[it.t] = (counts[it.t] || 0) + 1; });
-    const names = { l: tr('Loot-Stellen'), g: tr('Spawn-Gebiete'), sp: tr('Spawnpunkte'), p: tr('Startplattformen'), w: tr('Weltgrenzen'), n: tr('Planungs-Elemente') };
-    const arten = {};
-    spots.forEach(s => { const a = spotArt(s); arten[a] = (arten[a] || 0) + 1; });
-    const assign = { v: '' };
+    const names = { l: tr('Loot-Stellen'), g: tr('Spawn-Gebiete'), sp: tr('Spawnpunkte'), p: tr('Startplattformen'), w: tr('Weltgrenzen'), n: tr('Bereiche und Notizen'), r: tr('Räume'), e: tr('Regeln'), m: tr('Mobs'), mw: tr('neue Mobs') };
+    const eins = { l: tr('Loot-Stelle'), g: tr('Spawn-Gebiet'), sp: tr('Spawnpunkt'), p: tr('Startplattform'), w: tr('Weltgrenze'), n: tr('Bereich'), r: tr('Raum'), e: tr('Regel'), m: tr('Mob'), mw: tr('neuer Mob') };
+    const raeume = items.filter(it => it.t === 'r').map(it => it.obj), orte = items.filter(it => istFlaeche(refOf(it))).map(refOf);
+    const arten = new Map();
+    dinge.forEach(d => arten.set(d.art, (arten.get(d.art) || 0) + 1));
     const keepOnly = pred => { mapUI.sel = new Set(items.filter(pred).map(refOf)); renderMapView(); };
+    const folgen = new Map();
+    loot.forEach(d => { const t = folgeText(d); folgen.set(t, (folgen.get(t) || 0) + 1); });
     return [
-        head(tr`${items.length} ausgewählt`, Object.entries(counts).map(([t, n]) => `${n} ${names[t]}`).join(' · ')),
-        spots.length ? [
-            h('div', { class: 'section-label' }, tr`Loot-Stellen (${spots.length})`),
-            h('div', { class: 'hint', style: 'margin-bottom:6px' }, Object.entries(arten).map(([a, n]) => `${n} ${LOOT_ARTS[a].label}`).join(', ')),
-            h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap' },
-                selectInput(assign, 'v', [['', tr('– Kategorie wählen –')], ['#ohne', tr('(keine)')], ...w.kategorien.map(k => [k.id, k.name])], { ch: () => {}, style: 'width:auto' }),
-                h('button', { class: 'btn btn-small btn-primary', onclick: () => {
-                    if (!assign.v) { toast(tr('Erst eine Kategorie wählen.')); return; }
-                    mapEdit(() => spots.forEach(s => { s.kategorie = assign.v === '#ohne' ? '' : assign.v; }));
-                    toast(tr`${spots.length} Stellen zugeordnet`);
-                } }, tr('Zuordnen'))),
-            h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap;margin-top:8px' },
-                h('button', { class: 'btn btn-small', onclick: () => { mapEdit(() => spots.forEach(s => setSpotHidden(s, true))); toast(tr`${spots.length} Stellen ausgeblendet`); } }, tr('⊘ Ausblenden')),
-                spots.some(spotHidden) ? h('button', { class: 'btn btn-small', onclick: () => mapEdit(() => spots.forEach(s => setSpotHidden(s, false))) }, tr('↺ Einblenden')) : null)
-        ] : null,
-        h('div', { class: 'section-label', style: 'margin-top:14px' }, tr('Auswahl eingrenzen')),
-        h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap' },
-            Object.keys(counts).length > 1 ? Object.keys(counts).map(t => h('button', { class: 'btn btn-small', onclick: () => keepOnly(it => it.t === t) }, tr`nur ${names[t]}`)) : null,
-            Object.keys(arten).length > 1 ? Object.keys(arten).map(a => h('button', { class: 'btn btn-small', onclick: () => keepOnly(it => it.t === 'l' && spotArt(it.obj) === a) }, tr`nur ${LOOT_ARTS[a].label}`)) : null,
-            spots.length ? h('button', { class: 'btn btn-small', title: tr('Alle sichtbaren Loot-Stellen derselben Arten dazunehmen'), onclick: () => {
-                const a = new Set(Object.keys(arten));
-                mapSpots().filter(s => a.has(spotArt(s))).forEach(s => mapUI.sel.add('l' + SEP + Csv.key(s)));
+        head(tr`${nf(items.length)} ausgewählt`, Object.entries(counts).map(([t, n]) => `${nf(n)} ${n === 1 ? eins[t] : names[t]}`).join(' · ')),
+        dinge.length ? tagLeiste(dinge) : null,
+        loot.length ? h('div', { class: 'folge' }, folgeZeile(tr('Bekommt'), h('div', null, [...folgen].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([t, n]) => h('div', { class: 'row' }, h('span', { style: 'flex:1;min-width:0' }, t), h('span', { class: 'zahl muted' }, nf(n))))))) : null,
+        orte.length > 1 ? h('div', { class: 'knoepfe' }, h('button', { class: 'btn btn-small btn-primary', onclick: ev => menueAn(ev.currentTarget, tagWahl(t => { mapEdit(() => orte.forEach(k => ortTagSetzen(k, t.id, true))); melde(tr`Tag „${t.name}“ an ${orte.length} Orten`); })) }, tr`Tag an ${orte.length} Orte`),
+            raeume.length > 1 ? h('button', { class: 'btn btn-small', title: tr('Alle gewählten Räume zu einem machen (Name und ID vom ersten)'), onclick: () => raeumeZusammenfassen(raeume) }, tr('Zu einem Raum zusammenfassen')) : null) : null,
+        arten.size > 1 || Object.keys(counts).length > 1 ? h('details', { open: true }, h('summary', null, tr('Auswahl eingrenzen')),
+            Object.keys(counts).length > 1 ? Object.entries(counts).map(([t, n]) => h('button', { class: 'zeile', onclick: () => keepOnly(it => it.t === t) }, h('span', { class: 'z-name' }, tr`nur ${names[t]}`), h('span', { class: 'zahl' }, nf(n)))) : null,
+            arten.size > 1 ? [...arten].sort((a, b) => b[1] - a[1]).map(([a, n]) => h('button', { class: 'zeile', onclick: () => karteWaehlen(dinge.filter(d => d.art === a).map(d => d.key), false) },
+                icon(a.startsWith('mob:') ? dingIcon(dinge.find(d => d.art === a)) : LOOT_ARTS[a].icon), h('span', { class: 'z-name' }, tr`nur ${artLabel(a)}`), h('span', { class: 'zahl' }, nf(n)))) : null) : null,
+        mobMulti(items),
+        h('div', { class: 'knoepfe' },
+            dinge.length ? h('button', { class: 'btn btn-small', onclick: () => dingeAusblenden(dinge, true) }, tr('Ausblenden')) : null,
+            dinge.some(d => (d.k === 'mob' ? mobVersteckt(d.obj) : d.obj.ausgeblendet === true)) ? h('button', { class: 'btn btn-small', onclick: () => dingeAusblenden(dinge, false) }, tr('Einblenden')) : null,
+            loot.length ? h('button', { class: 'btn btn-small', title: tr('Alle sichtbaren Loot-Stellen derselben Arten dazunehmen'), onclick: () => {
+                kartenDinge().hell.filter(d => d.k === 'loot' && arten.has(d.art)).forEach(d => mapUI.sel.add(d.key));
                 renderMapView();
-            } }, tr('+ gleiche Art überall')) : null),
-        h('div', { style: 'margin-top:14px' }, items.some(deletable) ? delBtn(tr('Auswahl löschen')) : null)
+            } }, tr('Gleiche Art überall')) : null,
+            items.some(it => deletable(it) && !(it.t === 'l' && !it.obj.manuell)) ? delBtn(tr('Auswahl löschen')) : null)
     ];
+}
+
+// Menü für alles, was kein Ding und kein Ort ist
+function elementMenue(X, Y, it) {
+    if (!it) return;
+    const o = it.obj, name = { e: () => regelName(o), p: () => tr`Startplattform ${it.i + 1}`, sp: () => tr`Spawnpunkt ${it.i + 1}`, w: () => tr('Weltgrenze'), mw: () => wunschName(o), n: () => o.text || (o.typ === 'weg' ? tr('Weg') : tr('Notiz')) }[it.t]?.() || '';
+    menue(X, Y, [
+        it.t === 'e' ? { text: tr('Aktiv'), haken: o.an, tun: () => mapEdit(() => { o.an = !o.an; }) } : null,
+        it.t === 'e' ? { text: tr('In der Runde zeigen'), tun: () => openRegel(o.id) } : null,
+        it.t === 'p' || it.t === 'w' ? { text: tr('Baustein öffnen'), tun: () => { state.currentBlock = o.id; showView('blocks'); } } : null,
+        it.t === 'sp' ? { text: tr('Wellen bearbeiten'), tun: () => openGebietEditor(o.id) } : null,
+        deletable(it) ? { text: tr('Löschen'), rot: true, rechts: tr('Entf'), tun: deleteSelection } : null
+    ], [h('b', null, name)]);
+}
+
+// Im Mob-Scan stehen oft unsichtbare Rüstungsständer als Startmarken (Tags spawn_1, spawn_2 …): als Startplattformen übernehmen
+const spawnMarken = () => (typeof weltEntities !== 'undefined' && weltEntities || []).filter(e => (e.tags || []).some(t => /^spawn(_|$)|spawn_?point/i.test(t)));
+function spawnMarkenKnopf() {
+    const l = spawnMarken();
+    if (!l.length) return null;
+    return h('button', { class: 'btn btn-small', title: tr('Im Mob-Scan stehen unsichtbare Markierungen mit Tags wie spawn_1'), onclick: () => {
+        const nr = e => Number(((e.tags || []).join(' ').match(/spawn_(\d+)/) || [])[1] || 1e6);
+        let neu = 0;
+        mapEdit(() => {
+            const b = plattformZiel();
+            for (const e of [...l].sort((a, c) => nr(a) - nr(c))) {
+                const p = { x: Math.floor(e.x), y: Math.floor(e.y), z: Math.floor(e.z), team: '' };
+                if (!b.punkte.some(q => +q.x === p.x && +q.y === p.y && +q.z === p.z)) { b.punkte.push(p); neu++; }
+            }
+        });
+        renderMapMain();
+        melde(tr`${neu} Startplattformen übernommen`);
+    } }, tr`${l.length} Startmarken aus dem Scan übernehmen`);
 }
 
 /* ---------- Tastatur ---------- */
@@ -1342,24 +1457,28 @@ function mapKeys(ev) {
     const mod = ev.metaKey || ev.ctrlKey;
     if (ev.type === 'keyup') { if (ev.code === 'Space') { mapUI.space = false; $('#map-wrap')?.classList.remove('panning'); } return; }
     if (ev.code === 'Space') { mapUI.space = true; $('#map-wrap')?.classList.add('panning'); ev.preventDefault(); return; }
-    if (mod && ev.key.toLowerCase() === 'z') { ev.preventDefault(); mapUndo(ev.shiftKey); return; }
-    if (mod && ev.key.toLowerCase() === 'y') { ev.preventDefault(); mapUndo(true); return; }
+    if (ev.target.closest?.('.menue,.befehl')) return;
     if (mod && ev.key.toLowerCase() === 'a') { ev.preventDefault(); selectAllVisible(); return; }
     if (mod) return;
     if (ev.key === 'Delete' || ev.key === 'Backspace') { ev.preventDefault(); deleteSelection(); return; }
     if (ev.key === 'Escape') {
         if (mapUI.weg) { mapUI.weg = null; renderMapMain(); return; }
-        mapUI.mess = null; mapUI.sel.clear(); renderMapMain(); renderMapInspector(); return;
+        // erst das Werkzeug weglegen, dann Seitenansicht und Auswahl, zuletzt die Hervorhebung
+        if (!['auswahl', 'hand'].includes(mapUI.tool)) { setMapTool('auswahl'); return; }
+        if (mapUI.sel.size) mapUI.sel.clear(); else if (mapUI.schnitt) mapUI.schnitt = null; else mapUI.licht = null;
+        renderMapView(); return;
     }
     if (ev.key === 'Enter' && mapUI.weg) { finishWeg(); return; }
-    if (ev.key === 'PageUp' || ev.key === 'PageDown') { ev.preventDefault(); setStufe(mapUI.stufe + (ev.key === 'PageDown' ? 1 : -1)); return; }
-    const t = MAP_TOOLS.find(x => x[3].toLowerCase() === ev.key.toLowerCase());
+    if (ev.key === 'PageUp' || ev.key === 'PageDown') { ev.preventDefault(); const d = ev.key === 'PageDown' ? 1 : -1; if (ev.shiftKey) setStufe(mapUI.stufe + d); else etageWechseln(d); return; }
+    if (ev.key === '0') { mapUI.vb = null; drawMap(); return; }
+    const zahl = /^[1-9]$/.test(ev.key) && state.welt.tags[+ev.key - 1], dinge = zahl ? wahlDinge() : [];
+    if (zahl) { if (dinge.length) dingeTaggen(dinge, zahl, !dinge.every(d => dingTags(d.key).some(x => x.tag === zahl))); else if (mapUI.sel.size === 1 && istFlaeche([...mapUI.sel][0])) ortTaggen([...mapUI.sel][0], zahl); return; }
+    const t = MAP_TOOLS.find(x => x[2].toLowerCase() === ev.key.toLowerCase());
     if (t) setMapTool(t[0]);
 }
 
 function initMapView() {
     viewRenderers.map = renderMapView;
-    $('#tab-icon-map').append(icon('map', { eager: true }));
     document.addEventListener('keydown', mapKeys);
     document.addEventListener('keyup', mapKeys);
     window.addEventListener('resize', debounce(() => { if (currentView() === 'map') drawMap(); }, 150));

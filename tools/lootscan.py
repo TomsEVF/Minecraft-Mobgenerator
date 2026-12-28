@@ -104,7 +104,9 @@ class _Reader:
         if tag_type == 9:
             item_type = self.u8()
             length = self.unpack(">i")
-            return [self.payload(item_type) for _ in range(max(length, 0))]
+            items = [self.payload(item_type) for _ in range(max(length, 0))]
+            # ab 1.21.5: gemischte Listen; Einträge, die kein Compound sind, stehen als {"": wert} darin
+            return [v[""] if isinstance(v, dict) and len(v) == 1 and "" in v else v for v in items]
         if tag_type == 10:
             result: dict[str, Any] = {}
             while True:
@@ -160,6 +162,7 @@ _EXACT = {
     "item_frame": "rahmen", "glow_item_frame": "rahmen",
     "lectern": "lesepult", "jukebox": "plattenspieler", "armor_stand": "ruestungsstaender",
     "chest_minecart": "fahrzeug", "hopper_minecart": "fahrzeug", "bamboo_chest_raft": "fahrzeug",
+    "chest_boat": "fahrzeug",  # bis 1.21.1; danach ein Entity-Typ je Holzart
 }
 # Gruppen, die Entities sind (mit UUID) – alle anderen sind Blockobjekte
 ENTITY_GROUPS = {"rahmen", "ruestungsstaender", "fahrzeug"}
@@ -176,7 +179,7 @@ def group_of(object_id: str) -> str | None:
         return "behaelter"
     if name.endswith("_shelf"):
         return "regal"
-    if name.endswith("_chest_boat"):
+    if name.endswith("_chest_boat") or name.endswith("_chest_raft"):
         return "fahrzeug"
     return None
 
@@ -280,9 +283,11 @@ def uuid_of(value: Any) -> str:
 # -- Dateien ---------------------------------------------------------------------------
 
 def dimension_dirs(world: Path) -> list[tuple[str, Path]]:
-    """Ordner jeder Dimension (darin region/ und entities/) – altes und 26.1-Format."""
+    """Ordner jeder Dimension (darin region/ und entities/) – ab 26.1 alle unter dimensions/."""
     found: list[tuple[str, Path]] = []
     for dim, rel in (("minecraft:overworld", "."), ("minecraft:the_nether", "DIM-1"), ("minecraft:the_end", "DIM1")):
+        if (world / "dimensions" / dim.replace(":", "/") / "region").is_dir():
+            continue  # neues Format; ein alter Ordner daneben wäre nur ein Rest von früher
         if (world / rel / "region").is_dir():
             found.append((dim, (world / rel).resolve() if rel != "." else world))
     dims = world / "dimensions"
@@ -376,7 +381,7 @@ def _block_state(chunk: dict[str, Any], x: int, y: int, z: int) -> dict[str, Any
 
 
 def _default_facing(block_id: str) -> str:
-    """Blickrichtung im Standardzustand (ab 26.x steht ein Block im Standardzustand nur als Name in der Palette)."""
+    """Blickrichtung im Standardzustand (ab 26.3 steht ein Block im Standardzustand nur als Name in der Palette)."""
     name = block_id.split(":", 1)[-1]
     if name.endswith("shulker_box"):
         return "up"
@@ -393,7 +398,7 @@ def _facing_of_block(chunk: dict[str, Any], x: int, y: int, z: int) -> str:
     state = _block_state(chunk, x, y, z)
     if isinstance(state, str):
         return _default_facing(state)
-    # bis 1.21: {Name, Properties}, ab 26.x: {id, properties}; Blöcke ohne Zustand ab 26.x als einfacher Text
+    # bis 26.2: {Name, Properties}, ab 26.3: {id, properties}; Blöcke im Standardzustand ab 26.3 als einfacher Text
     props = (state.get("Properties") or state.get("properties")) if isinstance(state, dict) else None
     # Werkzeugbank: „orientation“ (z. B. up_east) statt „facing“
     facing = (props.get("facing") or props.get("orientation")) if isinstance(props, dict) else None

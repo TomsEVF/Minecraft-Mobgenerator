@@ -222,6 +222,8 @@ window.LootExport = (() => {
             if (e.glint === 'on') comps['minecraft:enchantment_glint_override'] = true;
             if (e.glint === 'off') comps['minecraft:enchantment_glint_override'] = false;
             if (e.rarity) comps['minecraft:rarity'] = e.rarity;
+            const buch = e.kind === 'item' && buchKomponenteJson({ ...e, id: e.name });
+            if (buch) comps[buch[0]] = buch[1];
             if (Object.keys(comps).length) f.push(F('set_components', { components: comps }));
 
             const floats = String(e.cmd.floats || '').split(',').map(s => s.trim()).filter(Boolean).map(Number).filter(Number.isFinite);

@@ -3,10 +3,10 @@
 /* =====================================================================
  * Bausteine – Datenmodell und Datapack-Funktionen
  *
- * Jeder Baustein wird eine Funktion <ns>:bausteine/<id>, die der Ablauf zu einem Zeitpunkt aufruft
+ * Jeder Baustein wird eine Funktion <ns>:bausteine/<id>, die eine Regel aufruft (Dann: Baustein)
  * (bei der Weltgrenze je Phase eine eigene). Was ein Baustein während der ganzen Runde braucht
  * (z. B. Effekt-Zonen), hängt er an den Takt – es wirkt aber erst, wenn der
- * Ablauf ihn aufgerufen hat. Die Oberfläche steht in bausteine/bausteine.js.
+ * Regel ihn aufgerufen hat. Die Oberfläche steht in bausteine/bausteine.js.
  * ===================================================================== */
 
 // Was für die ganze Runde gilt (Spielmodus, Teams, Kit, Regeln, Sieg), steht in den Spiel-Einstellungen (datapack/spiel.js).
@@ -33,14 +33,14 @@ function newTeam(i) {
 const BLOCK_DEFAULTS = {
     modus: () => ({ modus: 'teams', teams: [newTeam(0), newTeam(1)], maxGroesse: '', freundbeschuss: false, aufteilung: 'zufall' }),
     runde: () => ({ modus: 'serie', anzahl: 3, pause: 30, punkte: { sieg: 3, kill: 1, ueberleben: 1 } }),
-    kit: () => ({ fuer: '', leeren: true, items: [], effekte: [], beiRespawn: false, waehlbar: false }),
+    kit: () => ({ fuer: '', leeren: true, items: [], effekte: [], wann: 'start', waehlbar: false }),
     plattformen: () => ({ dimension: 'minecraft:overworld', punkte: [], verteilung: 'zufall' }),
     countdown: () => ({ sekunden: 10, anzeige: 'titel', ton: true, festhalten: true, text: { de: '', en: '' }, endtext: { de: 'Los!', en: 'Go!' } }),
     weltgrenze: () => ({ dim: 'minecraft:overworld', mitte: { x: 0, z: 0 }, start: 500, schaden: 0.2, puffer: 5, warnBloecke: 5, warnSekunden: 15, phasen: [{ warten: 300, groesse: 100, dauer: 300 }], nachher: 'start' }),
     nachricht: () => ({ art: 'titel', titel: { de: '', en: '' }, untertitel: { de: '', en: '' }, farbe: 'gold', fett: true, ton: '', an: '' }),
     regeln: () => ({ werte: { mobSpawn: 'aus' }, tageszeit: '', zeit: 6000, wetter: '', spielmodus: 'survival', spielerReset: true, zuruecksetzen: true }),
     effekte: () => ({ effekt: 'speed', stufe: 1, sekunden: 30, unendlich: false, ziel: 'alle', gebiet: '', partikel: false }),
-    sieg: () => ({ art: 'spieler', leben: 1, respawn: 'welt', plattformen: '', nachzuegler: 'zuschauer', ansage: { de: '{sieger} hat gewonnen!', en: '{sieger} wins!' }, feiern: 10 })
+    sieg: () => ({ art: 'spieler', leben: 1, spielerTod: 'leben', kampfSek: 0, respawn: 'welt', plattformen: '', nachzuegler: 'zuschauer', ansage: { de: '{sieger} hat gewonnen!', en: '{sieger} wins!' }, feiern: 10 })
 };
 
 function newBlock(typ, name = '') {
@@ -81,8 +81,6 @@ function targetSel(team) {
     const found = allTeams().find(x => x.t.id === team);
     return dpPlayers(found ? `,team=${teamId(found.b, found.t)}` : '');
 }
-// Welche Bausteine ruft der Ablauf auf?
-const blocksInAblauf = () => new Set((state.ablauf || []).filter(a => a.aktion === 'baustein').map(a => a.baustein));
 
 /* ---------- Prüfung ---------- */
 function checkBlock(b, problems) {
@@ -108,7 +106,9 @@ function checkBlock(b, problems) {
 DATAPACK_PARTS.push(rt => {
     if (!datapackSupported()) return;
     const ids = new Set();
-    const used = blocksInAblauf();
+    const used = blocksInRegeln();
+    // Startplattformen des Startpakets laufen über die Spiel-Einstellungen
+    if (state.spiel?.start?.an && state.spiel.start.plattformen) used.add(state.spiel.start.plattformen);
     for (const b of state.bausteine || []) {
         if (ids.has(b.id)) { rt.problems.push(['err', tr`Zwei Bausteine haben die ID „${b.id}“.`]); continue; }
         ids.add(b.id);
@@ -117,8 +117,8 @@ DATAPACK_PARTS.push(rt => {
         if (rt.problems.filter(p => p[0] === 'err').length > before) continue;
         if (used.has(b.id)) BLOCK_WRITERS[b.typ](rt, b);
         else {
-            // nicht im Ablauf: Funktionen trotzdem schreiben (von Hand aufrufbar), aber nichts an Takt, Start oder Stop hängen
-            rt.problems.push(['warn', tr`Baustein „${b.name}“ steht nicht im Ablauf und wird nie ausgeführt.`]);
+            // in keiner Regel: Funktionen trotzdem schreiben (von Hand aufrufbar), aber nichts an Takt, Start oder Stop hängen
+            rt.problems.push(['warn', tr`Baustein „${b.name}“ steht in keiner Regel und wird nie ausgeführt.`]);
             const hook = Object.fromEntries(Object.keys(rt.hook).map(k => [k, []]));
             BLOCK_WRITERS[b.typ]({ ...rt, hook }, b);
         }

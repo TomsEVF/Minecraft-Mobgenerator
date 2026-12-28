@@ -6,7 +6,7 @@ on:
 
 jobs:
   tests:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04   # für neuere Ubuntu-Versionen gibt es kein Python 3.9 mehr
     steps:
       - uses: actions/checkout@v4
 

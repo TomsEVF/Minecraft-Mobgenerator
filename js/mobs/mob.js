@@ -1372,14 +1372,14 @@ function tradeEditor(fm) {
                     mob.spec.VillagerData = { ...(mob.spec.VillagerData || {}), profession: 'mason', level: vd.level || 5 };
                     mobRedraw();
                 } }, tr('Beruf auf „Maurer“ setzen'))) : null,
-            ...mob.trades.map((tr, i) => h('div', { class: 'trade-row' },
-                itemButton(tr, 'buy', tr('Preis'), false), h('span', { class: 'trade-plus' }, '+'), itemButton(tr, 'buyB', tr('2. Preis (optional)'), false),
-                h('span', { class: 'trade-arrow' }, '➜'), itemButton(tr, 'sell', tr('Ware'), true),
+            ...mob.trades.map((an, i) => h('div', { class: 'trade-row' },
+                itemButton(an, 'buy', tr('Preis'), false), h('span', { class: 'trade-plus' }, '+'), itemButton(an, 'buyB', tr('2. Preis (optional)'), false),
+                h('span', { class: 'trade-arrow' }, '➜'), itemButton(an, 'sell', tr('Ware'), true),
                 h('div', { class: 'trade-opts' },
-                    field(tr('Max. Nutzungen'), numInput(tr, 'maxUses', { min: 1, step: 1, width: 90, ch: mobChanged })),
-                    field(tr('Händler-EP'), numInput(tr, 'xp', { min: 0, step: 1, width: 80, ch: mobChanged })),
-                    field(tr('Preis-Schwankung'), numInput(tr, 'priceMultiplier', { min: 0, step: 0.01, width: 80, ch: mobChanged }), null, HELP_MOB.priceMultiplier),
-                    checkInput(tr, 'rewardExp', tr('Spieler bekommt EP'), { ch: mobChanged })),
+                    field(tr('Max. Nutzungen'), numInput(an, 'maxUses', { min: 1, step: 1, width: 90, ch: mobChanged })),
+                    field(tr('Händler-EP'), numInput(an, 'xp', { min: 0, step: 1, width: 80, ch: mobChanged })),
+                    field(tr('Preis-Schwankung'), numInput(an, 'priceMultiplier', { min: 0, step: 0.01, width: 80, ch: mobChanged }), null, HELP_MOB.priceMultiplier),
+                    checkInput(an, 'rewardExp', tr('Spieler bekommt EP'), { ch: mobChanged })),
                 h('button', { class: 'icon-btn', title: tr('Angebot löschen'), onclick: () => { mob.trades.splice(i, 1); mobChanged(); draw(); } }, '🗑'))),
             h('button', { class: 'btn btn-small', onclick: () => {
                 mob.trades.push({ buy: { ...newItem('emerald'), count: 5 }, buyB: null, sell: newItem('diamond'), maxUses: 12, xp: 5, rewardExp: true, priceMultiplier: 0.05 });

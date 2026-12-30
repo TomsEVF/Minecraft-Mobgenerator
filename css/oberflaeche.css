@@ -440,3 +440,59 @@ body.ohne-ausgabe .layout > .output { display: none; }
 .fehlend-zeile + .fehlend-zeile { border-top: 1px solid color-mix(in srgb, var(--line) 50%, transparent); }
 .fehlend-name { flex: 1 1 180px; min-width: 0; }
 .fehlend .seg button:disabled { opacity: .4; cursor: not-allowed; }
+
+/* Bibliothek: Vergleich (oberflaeche/vergleich.js) */
+.vgl-kopf { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.vgl-kopf .seg { flex-wrap: wrap; }
+.vgl-n { margin-left: 6px; font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.breit > p.vgl-text { margin: 14px 0; max-width: 760px; }
+.vgl-fuss { margin-top: 18px !important; }
+.vgl-karten { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin-top: 12px; }
+.vgl-karte { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 13px; display: flex; flex-direction: column; gap: 8px; }
+.vgl-karte h3 { font-size: 14px; font-weight: 600; margin: 0; }
+.vgl-karte p { flex: 1; margin: 0; color: var(--text-2); }
+.vgl-karte small { color: var(--text-3); font-size: 12px; }
+.vgl-bilder { display: flex; gap: 4px; min-height: 22px; }
+.vgl-bilder .mc-icon, .vgl-bilder .mc-icon img, .vgl-wert .mc-icon, .vgl-wert .mc-icon img { width: 22px; height: 22px; }
+.vgl-balken { display: flex; align-items: center; gap: 8px; min-width: 90px; }
+.vgl-bahn { flex: 1 1 40px; min-width: 40px; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.vgl-bahn i { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--accent); }
+.vgl-balken b { flex: none; min-width: 26px; text-align: right; font-weight: 500; font-variant-numeric: tabular-nums; }
+.vgl-funde { margin: 10px 0; }
+.vgl-fund { display: flex; align-items: flex-start; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); }
+.vgl-fund:last-child { border-bottom: 1px solid var(--line); }
+.vgl-fund > div { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--text-2); }
+.vgl-fund > div > b { color: var(--text); font-weight: 600; }
+.vgl-fund .badge { flex: none; width: 104px; justify-content: center; text-align: center; }
+.vgl-fund.warn .badge { border-color: var(--warn); color: var(--text); }
+.vgl-vorschlag { cursor: pointer; }
+.vgl-vorschlag.aus { cursor: default; opacity: .65; }
+.vgl-vorschlag input { accent-color: var(--accent); width: 15px; height: 15px; margin-top: 2px; }
+.vgl-urteil { max-width: 760px; margin-top: 6px !important; line-height: 1.55; }
+ul.vgl-urteil { padding-left: 18px; color: var(--text-2); }
+.vgl-wirkung { display: block; }
+.vgl-rollt { overflow-x: auto; }
+.stats.vgl { font-size: 13px; }
+.stats.vgl th { text-transform: none; letter-spacing: 0; white-space: nowrap; }
+.stats.vgl td { vertical-align: top; }
+.stats.vgl td:first-child { min-width: 200px; overflow-wrap: anywhere; }
+.vgl-gruppe th { padding-top: 18px !important; font-size: 13px !important; color: var(--text) !important; }
+.vgl-gruppe th span { margin-left: 8px; font-weight: 400; color: var(--text-3); }
+.vgl-name { text-align: left; font-weight: 600; color: var(--text) !important; }
+.vgl-hinweis { font-size: 12px; color: var(--text-2); margin-top: 3px; padding-left: 9px; border-left: 2px solid var(--line-2); }
+.vgl-hinweis.warn { border-left-color: var(--warn); }
+.vgl-stufe { width: auto; max-width: 200px; padding: 3px 6px; font-size: 12.5px; }
+.vgl-anders { font-weight: 600; text-decoration: underline dotted var(--warn); text-underline-offset: 3px; }
+.vgl-lasten, .vgl-legende { display: flex; gap: 4px; flex-wrap: nowrap; }
+.vgl-legende { gap: 16px; flex-wrap: wrap; margin-bottom: 8px; }
+.vgl-last { display: inline-flex; gap: 4px; align-items: baseline; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.vgl-lasten .vgl-last { width: 66px; }
+.vgl-last i { font-style: normal; font-weight: 700; }
+.vgl-last.ok i { color: var(--accent); }
+.vgl-last.knapp i { color: var(--warn); }
+.vgl-last.nein i { color: var(--rot); }
+.vgl-werte { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 4px 18px; margin-top: 6px; }
+.vgl-wert { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.vgl-wert span:not(.mc-icon) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.vgl-wert input { width: 76px; padding: 3px 6px; text-align: right; }
+.vgl-wert.eigen input { border-color: var(--accent); }

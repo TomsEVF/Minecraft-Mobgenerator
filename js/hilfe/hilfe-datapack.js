@@ -280,6 +280,27 @@ Jede Regel ist eine Funktion <namespace>:regeln/<id>/ausloesen – von Hand aufr
 
 Auf der **Karte** steht jede Regel mit Ort als ⚡; Werkzeug „Regel“ (E) legt eine an, wo du klickst.`,
 
+    vergleich: tr`Hier siehst du, ob Kits, Loot, Drops und Wellen zueinander passen. Alles wird in **Punkten** gemessen, berechnet aus den Werten von Minecraft: Schaden, Rüstung, Heilung, Verzauberungen. 10 Punkte mehr heißt etwa 1,3-mal so stark, 40 Punkte mehr etwa 2,7-mal.
+
+**Die vier Stufen**
+
+• **Stufe 1**: mit dem Start-Kit schaffbar
+• **Stufe 2**: mit dem, was man in Stufe 1 dazu findet
+• **Stufe 3**: mit Items der Stufe 2
+• **Stufe 4**: schwierig, mit gutem Spielen machbar
+
+Steht die Stufe im Namen (zum Beispiel „Loot-Stufe 3“ oder „stufe_3“), gilt sie als gewollt. Sonst wird sie berechnet. In jeder Tabelle kannst du sie unter **Gedacht für** selbst festlegen. Passt der Inhalt nicht dazu, steht es unter **Auffällig**.
+
+**Was verglichen wird**
+
+• **Kits**: Ist eines deutlich stärker oder schwächer als das mittlere?
+• **Loot**: Passt die Ausrüstung zur Stufe, und sticht eine Loot-Table heraus?
+• **Drops**: Lassen stärkere Gegner auch mehr fallen?
+• **Wellen**: Mit welcher Ausrüstung sind sie zu schaffen, und lohnen sie sich?
+
+**Sprachmodell** beurteilt dasselbe in Worten und schlägt Änderungen vor. Nur was du anhakst und übernimmst, kommt ins Projekt.
+
+Die Punkte sind Schätzungen. Können, Gelände und besondere Fähigkeiten zählen nicht mit. Unter **Maßstab** gibst du Items und Gegnern eigene Punkte und stellst die Regeln ein. Im Datapack steht von alldem nichts.`,
     geschichte: tr`Auf der Seite **Geschichte** schreibst du auf, worum es in deiner Welt geht: wer dort lebte, was geschah, was heute los ist. Der Text ist das Konzept im Hintergrund. Er steht nur im Projekt, nie im Datapack.
 
 Ein Sprachmodell kann daraus Entwürfe machen, in zwei Schritten:
@@ -468,7 +489,7 @@ GUIDE_STEPS.unshift({ key: 'start', title: tr('Überblick'), icon: 'command_bloc
     h('div', { class: 'g-steps' },
         guideBox('1', tr('Karte'), tr('Wo ist was? Welt laden, Orte einzeichnen, Truhen und Mobs auswählen und ihnen Tags geben.')),
         guideBox('2', tr('Tags'), tr('Was passiert damit? Je Tag: welcher Loot, was mit den Mobs geschieht, was beim Betreten passiert.')),
-        guideBox('3', tr('Bibliothek'), tr('Die Einzelteile, die Tags und Runde benutzen: Loot-Tables, Mobs, Wellen, Bausteine und Kits.')),
+        guideBox('3', tr('Bibliothek'), tr('Die Einzelteile, die Tags und Runde benutzen: Loot-Tables, Mobs, Wellen, Bausteine und Kits. „Vergleich“ zeigt, ob alles zusammenpasst.')),
         guideBox('4', tr('Runde'), tr('Wie läuft es ab? Lobby, Start, Schutzzeit, Weltgrenze, Ende, Spielregeln und eigene Regeln.')),
         guideBox('5', tr('Geschichte'), tr('Hintergrund und Entwürfe, die dazu passen') + '.')),
     h('p', null, tr('Ein typischer Weg: Welt laden, die Burg einzeichnen, ihr den Tag „Burgbeute“ geben und auf der Tag-Seite eine Loot-Table wählen. Oben rechts exportierst du das Datapack.')),
@@ -530,7 +551,8 @@ GUIDE_STEPS.push(
         h('p', null, tr('Bausteine sind alles, was eine Runde braucht und weder Loot noch Mob ist. Leg links einen an, stell ihn in der Mitte ein. „Ausgabe zeigen“ zeigt, was im Datapack daraus wird.')),
         h('ul', null, BLOCK_TYPES.map(t => h('li', null, h('b', null, t.label + ': '), t.desc))),
         h('p', null, tr('Ein Baustein wirkt erst, wenn ihn eine '), h('b', null, tr('Regel')), tr(' ausführt – zum Beispiel beim Rundenstart oder nach dem Countdown.'))
-    ] }
+    ] },
+    { key: 'vergleich', title: tr('Bibliothek: Vergleich'), icon: 'comparator', body: () => [renderHelp(HELP_DP.vergleich)].flat() }
 );
 // Mit welchem Schritt die Anleitung im jeweiligen Bereich beginnt
 function guideStartFor(view) {

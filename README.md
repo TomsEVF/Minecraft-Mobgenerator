@@ -11,7 +11,8 @@ Die Oberfläche hat fünf Bereiche:
 - **Tags** – *Was passiert damit?* Je Tag: welcher Loot hineinkommt, was mit Mobs geschieht, welche Wellen und Regeln an
   jedem Ort mit diesem Tag gelten
 - **Bibliothek** – die Einzelteile: **Loot-Tables** (Truhen, Regale, Töpfe, Mobs, Blöcke, Angeln …), **Mobs** (mit
-  Varianten; auch als `/summon`, Spawn-Ei, Spawner oder `.mcfunction`), **Wellen**, **Bausteine** und **Kits**
+  Varianten; auch als `/summon`, Spawn-Ei, Spawner oder `.mcfunction`), **Wellen**, **Bausteine** und **Kits**. **Vergleich** zeigt, ob alles zusammenpasst (siehe
+  [Kits, Loot, Drops und Wellen vergleichen](#kits-loot-drops-und-wellen-vergleichen))
 - **Runde** – Ablauf als Zeitstrahl von der Lobby bis zum Ende, Spielmodus und Spielregeln, eigene Regeln
 - **Geschichte** – der Hintergrund der Welt und Entwürfe, die dazu passen (siehe
   [Geschichte und Entwürfe](#geschichte-und-entwürfe))
@@ -338,6 +339,34 @@ Einrichtung ist dieselbe wie bei den [Loot-Vorschlägen](#loot-tables-vorschlage
 (höchstens 16.000 Zeichen) und eine Übersicht des Projekts: Namen, Lage und Inhalt der Orte (höchstens 140), Mobs, Loot-Tables,
 Wellen, Regeln und Tags. „Ansehen“ zeigt den genauen Text.
 
+## Kits, Loot, Drops und Wellen vergleichen
+
+**Bibliothek → Vergleich** misst alles in Punkten, berechnet aus den Werten von Minecraft (Schaden, Rüstung, Heilung,
+Verzauberungen). 10 Punkte mehr heißt etwa 1,3-mal so stark, 40 Punkte mehr etwa 2,7-mal. Daraus ergeben sich vier Stufen:
+
+| Stufe | zu schaffen |
+| --- | --- |
+| 1 | mit dem Start-Kit |
+| 2 | mit dem, was man in Stufe 1 dazu findet |
+| 3 | mit Items der Stufe 2 |
+| 4 | schwierig, mit gutem Spielen |
+
+Steht die Stufe im Namen einer Loot-Table, eines Mobs, der Wellen oder des Tags („Stufe 3“, `stufe_3`, „Tier 3“), gilt sie als
+gewollt; unter „Gedacht für“ lässt sie sich auch festlegen. Feste Regeln melden, was nicht passt:
+
+- **Kits**: deutlich stärker oder schwächer als das mittlere
+- **Loot**: Ausrüstung passt nicht zur Stufe, eine Loot-Table sticht heraus, zwischen zwei Stufen fehlt der Sprung
+- **Drops**: starke Gegner lassen kaum etwas fallen oder schwache zu viel
+- **Wellen**: zu schwer, falsche Stufe, Belohnung passt nicht
+
+Unter **Maßstab** bekommen Items und Gegner eigene Punkte, und die Regeln lassen sich einstellen oder abschalten. Unter
+**Sprachmodell** beurteilt ein Modell dasselbe in Worten und schlägt Änderungen vor (Anzahl, Gewicht, Leben, Wellengröße …). Neben
+den Vorschlägen steht, was die festen Regeln danach melden würden; ins Projekt kommt nur, was man anhakt und übernimmt.
+**Gesendet werden** Kits, Loot-Tables, Mobs und Wellen mit ihren Punkten, „Ansehen“ zeigt den genauen Text. Die Einrichtung ist
+dieselbe wie bei den Loot-Vorschlägen.
+
+Es sind Schätzungen: Können, Gelände, Glück und besondere Fähigkeiten zählen nicht mit. Im Datapack steht davon nichts.
+
 ## Loot-Tables vorschlagen lassen
 
 Bibliothek → Loot-Tables → „Vorschlagen lassen …“: beschreiben, was darin sein soll („Schmiede, mittlere Stärke“), Vorschau
@@ -493,7 +522,8 @@ js/
                            verlauf.js (Rückgängig/Wiederholen für das ganze Projekt), api.js (Werkzeuge für Sprachmodelle)
   oberflaeche/             rahmen.js (Kopfzeile, Projektmenü, Suche, Hinweise), menue.js (Kontextmenüs), filter.js,
                            tagseite.js (Bereich Tags), bibliothek.js, runde.js (Zeitstrahl, Seiten der Runde),
-                           verbindung.js (Leitung zum Sprachmodell), geschichte.js (Seite Geschichte)
+                           verbindung.js (Leitung zum Sprachmodell), geschichte.js (Seite Geschichte),
+                           vergleich.js (Bibliothek → Vergleich)
   daten/                   mcdata.js, mobdata.js, befehle.js (Befehlslisten je Version) – Minecraft-Daten (erzeugt, nicht von Hand bearbeiten)
   sprache/                 en.js, en-datapack.js – englische Texte
   hilfe/                   hilfe.js, hilfe-datapack.js – Erklärtexte, „?“-Popover, Anleitung
@@ -501,6 +531,8 @@ js/
                            export.js (Loot-Table → JSON, alle Formate), buecherregal.js (Bücherregal-Baukasten),
                            vorschlag.js (Loot-Table vom Sprachmodell vorschlagen lassen, Anfragen an das Modell)
   geschichte/              geschichte.js (Geschichte, Ideen und Entwürfe: fragen, prüfen, übernehmen)
+  vergleich/               werte.js (Punkte für Items, Ausrüstung, Loot und Mobs), vergleich.js (Stufen und feste Regeln),
+                           ki.js (Beurteilung durch ein Sprachmodell: fragen, prüfen, übernehmen)
   mobs/                    mob.js (Bereich Mobs), vorlagen.js (Mob-Vorlagen, Varianten, Mob-Funktionen)
   bausteine/               bausteine.js – Bereich Bausteine
   ereignisse/              ereignisse.js (Bereich: Gebiete, Wellen, Zeitleiste), werkzeuge.js (Vorlagen, Wellen-Generator)

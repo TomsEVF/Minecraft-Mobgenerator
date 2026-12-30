@@ -41,7 +41,8 @@ const Api = (() => {
         spiel: { was: 'Einstellungen der Runde: Teams, Kits, Spielregeln, Sieg, Schutzzeit, Zeitlimit, Lobby, Startpaket …', einzeln: true, objekt: () => state.spiel, standard: () => newSpiel() },
         datapack: { was: 'Name, Namespace, Beschreibung, Sprache der Ansagen', einzeln: true, objekt: () => state.datapack, standard: () => newDatapackSettings() },
         geschichte: { was: 'Hintergrundgeschichte (text): das Konzept, zu dem Namen, Mobs, Loot und Ereignisse passen sollen. Steht nicht im Datapack. ideen: Vorschläge auf der Seite „Geschichte“ [{ art: ort | mob | loot | ereignis, name, text, ort: Schlüssel oder "" }]', einzeln: true, objekt: () => state.geschichte, standard: () => newGeschichte() },
-        karte: { was: 'maxMobs (Höchstzahl der Mobs einer Runde), raumAnzeige und ortsname { an, form: stufe | schaedel | farbe } (Name und Gefahr beim Betreten; gefahr 1–5 und ohneName stehen am Ort selbst), aufstellenImmer (Rahmen, Rüstungsständer und Fahrzeuge mit Loot-Tag bei jedem Rundenstart wieder aufstellen, falls sie fehlen)', einzeln: true, objekt: () => ({ maxMobs: state.welt.maxMobs, raumAnzeige: state.welt.raumAnzeige, ortsname: state.welt.ortsname, aufstellenImmer: state.welt.aufstellenImmer }), standard: () => ({ maxMobs: 60, raumAnzeige: false, ortsname: newOrtsname(), aufstellenImmer: false }) }
+        karte: { was: 'maxMobs (Höchstzahl der Mobs einer Runde), raumAnzeige und ortsname { an, form: stufe | schaedel | farbe } (Name und Gefahr beim Betreten; gefahr 1–5 und ohneName stehen am Ort selbst), aufstellenImmer (Rahmen, Rüstungsständer und Fahrzeuge mit Loot-Tag bei jedem Rundenstart wieder aufstellen, falls sie fehlen)', einzeln: true, objekt: () => ({ maxMobs: state.welt.maxMobs, raumAnzeige: state.welt.raumAnzeige, ortsname: state.welt.ortsname, aufstellenImmer: state.welt.aufstellenImmer }), standard: () => ({ maxMobs: 60, raumAnzeige: false, ortsname: newOrtsname(), aufstellenImmer: false }) },
+        vergleich: { was: 'Einstellungen des Vergleichs (Werkzeug „vergleichen“): werte { Item-ID: Punkte } und mobWerte { Mob-ID: Punkte } überschreiben die berechneten Punkte, stufen { Schlüssel: 1–4 } legt fest, für welche Stufe etwas gedacht ist, regeln { kits, loot, drops, wellen: an/aus, toleranz: erlaubte Abweichung der Kits in %, truhen, gegner: je Stufe und Spieler, spieler: gemeinsam gegen eine Welle, gut: so viel mehr halten gute Spieler aus }. Steht nicht im Datapack', einzeln: true, objekt: () => state.vergleich, standard: () => newVergleich() }
     };
     const GEZEICHNET = ['bereich', 'notiz', 'weg'];
     const zonen = typ => state.welt.planung.filter(n => n.typ === typ);
@@ -236,7 +237,7 @@ const Api = (() => {
     /* ---------- Ändern ---------- */
     // Wie nach dem Öffnen einer Datei: fehlende Felder auffüllen, kaputte Einträge weg
     function aufbereiten() {
-        const j = clone(Object.fromEntries(['datapack', 'mobs', 'currentMob', 'spiel', 'bausteine', 'currentBlock', 'welt', 'regeln', 'geschichte'].map(k => [k, state[k]])));
+        const j = clone(Object.fromEntries(['datapack', 'mobs', 'currentMob', 'spiel', 'bausteine', 'currentBlock', 'welt', 'regeln', 'geschichte', 'vergleich'].map(k => [k, state[k]])));
         state.tables = clone(state.tables).map(hydrate);
         hydrateProject(state, j);
         if (!state.tables.some(t => t.id === state.current)) state.current = state.tables[0]?.id;
@@ -601,6 +602,7 @@ const Api = (() => {
             const p = probleme(), karte = DIMS().flatMap(d => kartenPruefung(d)).filter(e => e.stufe !== 'info');
             return { ...p, karte: karte.slice(0, 60).map(e => ({ stufe: e.stufe, wo: e.ref, x: Math.floor(e.x), y: e.y, z: Math.floor(e.z), text: e.text })), ...(karte.length > 60 ? { weitere: karte.length - 60 } : {}), offen: hinweisListe().map(x => x.text) };
         } },
+        vergleichen: { b: 'Kits, Loot-Tables, Drops und Wellen nach festen Regeln vergleichen: Stärke in Punkten (40 mehr = 2,7-mal so stark), Stufe 1–4 (1 = mit dem Start-Kit schaffbar, 2 = mit zusätzlich gefundenen Items, 3 = mit Items der Stufe 2, 4 = schwierig, mit gutem Spielen) und was unausgeglichen ist. Es sind Schätzungen. Vorschläge dem Menschen zeigen, bevor du etwas mit „schreiben“ änderst.', e: S({ was: { type: 'array', items: { type: 'string', enum: ['kits', 'loot', 'drops', 'wellen'] }, description: 'nur diese Teile (Standard: alle)' } }), fn: ({ was }) => vgKurz(was) },
         datapack_lesen: { b: 'Die Dateien, die der Generator gerade erzeugen würde: ohne pfad die Liste, mit pfad der Inhalt (Anfang des Pfads reicht für mehrere).', e: S({ pfad: T('z. B. data/pvp_event/function/spawn/') }), fn: ({ pfad }) => {
             const { files } = buildDatapack();
             if (!pfad) return { dateien: files.length, liste: files.map(([p, t]) => `${p} (${t.length})`) };

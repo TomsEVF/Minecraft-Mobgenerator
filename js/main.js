@@ -11,6 +11,7 @@ initWeltModell(); // welt/modell.js – Weltmodell aus IndexedDB
 initSettings();  // kern/einstellungen.js – Einstellungsfenster
 initTagSeite();  // oberflaeche/tagseite.js
 initBibliothek(); // oberflaeche/bibliothek.js
+initVergleich(); // oberflaeche/vergleich.js – Bibliothek, Abschnitt „Vergleich“
 initGeschichte(); // oberflaeche/geschichte.js
 initRahmen();    // oberflaeche/rahmen.js – Kopfzeile, Suche, Bereiche, Rückgängig
 showLastView();

@@ -367,7 +367,8 @@ So vorgehen:
 1. uebersicht lesen. Ist kein Generator im Browser verbunden, dem Menschen den Link oder Code aus „verbindung“ nennen oder mit projekt_oeffnen eine Datei öffnen.
 2. Vor dem ersten schreiben einer Art „vorlage“ dieser Art lesen, dort stehen alle Felder und erlaubten Werte. IDs von Mobs, Items und Biomen mit nachschlagen prüfen.
 3. Zusammengehöriges in einem Aufruf von schreiben anlegen, der Reihe nach: erst Orte, Loot-Tables und Mobs, dann Tags und Regeln, die darauf verweisen. Namen genügen als Verweis.
-4. Am Ende pruefen. Im Modus „datei“ mit projekt_speichern sichern.
+4. Geht es um Stärke, Balance oder Schwierigkeit, vergleichen lesen: Es zeigt Stufen und was unausgeglichen ist.
+5. Am Ende pruefen. Im Modus „datei“ mit projekt_speichern sichern.
 
 Beispiel „In der Wüste sollen Wüstenzombies spawnen“: schreiben mit [{ art: "biom", daten: { name: "Wüste", biome: ["desert"] } }, { art: "tag", daten: { name: "Mobs: Wüste", orte: ["Wüste"], tut: [{ art: "spawn", mobs: [{ vanilla: "husk", gewicht: 1, von: 1, bis: 3 }], max: 8, je: "spieler", wann: "immer" }] } }].
 

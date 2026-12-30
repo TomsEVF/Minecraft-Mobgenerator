@@ -7,7 +7,7 @@
  * auf den Stapel. verlaufPunkt() hält den Stand sofort fest (vor einem größeren Schritt). Kurz hintereinander Getipptes
  * wird zu einem Schritt. Das Weltmodell und die Auswahl gehören nicht dazu.
  * ===================================================================== */
-const VERLAUF_TEILE = ['datapack', 'tables', 'mobs', 'spiel', 'bausteine', 'welt', 'regeln', 'geschichte'];
+const VERLAUF_TEILE = ['datapack', 'tables', 'mobs', 'spiel', 'bausteine', 'welt', 'regeln', 'geschichte', 'vergleich'];
 const VERLAUF_MAX = 60;
 const verlauf = { zurueck: [], vor: [], stand: null, zeit: 0 };
 

@@ -133,6 +133,7 @@ Du musst sie nicht kennen, das Modell wählt selbst. Die Liste zeigt, was mögli
 | `stelle` | was an einer Stelle ist: Böden, Höhe, Biom, Orte und Dinge in der Nähe |
 | `karte_bild` | die Karte als Bild, auch als Schnitt in einer Höhe |
 | `pruefen` | dieselbe Prüfung wie vor dem Export |
+| `vergleichen` | Kits, Loot, Drops und Wellen nach festen Regeln vergleichen: Punkte, Stufe 1–4, Auffälliges |
 | `datapack_lesen` | die Dateien ansehen, die gerade herauskämen |
 | `nachschlagen` | Mobs, Items, Biome, Effekte, Verzauberungen, Tränke, Strukturen und Töne der Version suchen |
 | `vorlage` | alle Felder und erlaubten Werte einer Art |

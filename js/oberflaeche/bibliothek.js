@@ -4,7 +4,8 @@
  * Bereich Bibliothek: Kacheln für Loot-Tables, Mobs, Wellen, Bausteine und Kits
  *
  * Hier stehen die Einzelteile, die Tags und Runde benutzen. Eine Kachel öffnet den jeweiligen Editor (eigene Ansichten
- * loot, mob, events, blocks; Kits stehen in der Runde). Die Krume oben im Editor führt zurück.
+ * loot, mob, events, blocks; Kits stehen in der Runde). Die Krume oben im Editor führt zurück. Der letzte Abschnitt,
+ * „Vergleich“, steht in oberflaeche/vergleich.js.
  * ===================================================================== */
 
 const bibUI = { gruppe: 'loot', text: '' };
@@ -77,6 +78,8 @@ function kitBilder(k) {
 function renderBibliothek() {
     const el = $('#bibliothek');
     if (!el || currentView() !== 'library') return;
+    const reiter = () => h('div', { class: 'gruppen' }, [...Object.entries(BIB).map(([k, x]) => [k, `${x.label} ${x.liste().length}`]), ['vergleich', tr('Vergleich')]].map(([k, text]) => h('button', { type: 'button', class: k === bibUI.gruppe ? 'an' : '', onclick: () => { bibUI.gruppe = k; bibUI.text = ''; renderBibliothek(); } }, text)));
+    if (bibUI.gruppe === 'vergleich') { vglSeite(el, reiter()); return; }
     const g = BIB[bibUI.gruppe], q = bibUI.text.trim().toLowerCase(), alle = g.liste(), l = alle.filter(x => !q || (x.name + ' ' + x.sub).toLowerCase().includes(q));
     const kachel = x => {
         const punkte = () => [{ text: tr('Bearbeiten'), tun: x.auf }, ...x.menue, '-', { text: tr('Löschen'), rot: true, tun: x.weg }];
@@ -89,7 +92,7 @@ function renderBibliothek() {
     const neu = g.neu.length > 2 ? h('button', { type: 'button', class: 'btn btn-primary', onclick: ev => menueAn(ev.currentTarget, g.neu.map(([text, tun, ic]) => ({ el: h('span', { class: 'm-zwei' }, icon(ic), h('span', null, text)), tun }))) }, tr('+ Neuer Baustein'))
         : g.neu.map(([text, tun], i) => h('button', { type: 'button', class: 'btn' + (i ? '' : ' btn-primary'), onclick: tun }, text));
     el.replaceChildren(h('h1', null, tr('Bibliothek')), h('p', null, tr('Einzelteile, die Tags und Runde benutzen. Was hier steht, wirkt erst, wenn etwas es verwendet.')),
-        h('div', { class: 'gruppen' }, Object.entries(BIB).map(([k, x]) => h('button', { type: 'button', class: k === bibUI.gruppe ? 'an' : '', onclick: () => { bibUI.gruppe = k; bibUI.text = ''; renderBibliothek(); } }, `${x.label} ${x.liste().length}`))),
+        reiter(),
         h('div', { class: 'bib-leiste' }, neu, h('span', { class: 'spacer' }), alle.length > 6 || q ? suche : null),
         l.length ? h('div', { class: 'kacheln' }, l.map(kachel)) : h('p', null, q ? tr('Nichts gefunden.') : g.leer));
 }

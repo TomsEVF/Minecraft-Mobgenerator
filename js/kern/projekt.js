@@ -13,6 +13,7 @@
  *                Tags (welt/tags.js), Spawn-Gebiete, Räume, Biome als Orte (welt/biome.js), Zonen und Notizen
  *   regeln       Logik der Runde: Ort · Wenn · Nur wenn · Dann · Wie oft (datapack/regeln.js)
  *   geschichte   Hintergrundgeschichte und die Ideen und Entwürfe daraus (geschichte/geschichte.js) – nur im Projekt
+ *   vergleich    eigene Punkte, Stufen und Einstellungen der Seite „Vergleich“ (vergleich/werte.js) – nur im Projekt
  *
  * Alles liegt im selben Zustand `state` aus loot/loot.js und wird mit ihm im Browser gespeichert.
  * Verweise laufen über IDs: Tag → Loot-Table (state.tables[].id), Welle → Mob (mobs[].id),
@@ -128,6 +129,7 @@ function hydrateProject(target, src = {}) {
     }
     delete target.ablauf;
     target.geschichte = hydrateGeschichte(src.geschichte);
+    target.vergleich = hydrateVergleich(src.vergleich);
     return target;
 }
 
@@ -154,7 +156,8 @@ function projectJson() {
         // das Weltmodell liegt nicht im Browser-Speicher, sondern in IndexedDB – in die Datei kommt die ZIP (Base64)
         welt: { ...state.welt, modellZip: state.welt.modell && typeof wmFuerDatei === 'function' ? wmFuerDatei() : undefined },
         regeln: state.regeln,
-        geschichte: state.geschichte
+        geschichte: state.geschichte,
+        vergleich: state.vergleich
     };
 }
 

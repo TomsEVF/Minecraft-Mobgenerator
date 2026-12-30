@@ -1288,9 +1288,10 @@ function spotInspector(it, head) {
             s.manuell ? field(tr('Position'), h('div', { class: 'range-input' }, ['x', 'y', 'z'].map(k => [h('span', null, k.toUpperCase()), numInput(s, k, { step: 1, width: 62, ch: () => {} })]),
                 h('button', { class: 'btn btn-small', onclick: () => { mapPushUndo(); ['x', 'y', 'z'].forEach(k => { s[k] = Math.floor(num(s[k], 0)); }); reselect(); mapCommit(); } }, tr('Übernehmen'))), tr('Ziehen auf der Karte geht auch.')) : null,
             h('div', { class: 'hint' }, [s.manuell ? tr('Auf der Karte gesetzt') : tr('Aus der CSV'), tr`${spotSlots(s)} Plätze`, s.inhalt !== '' && s.inhalt != null ? tr`beim Scan ${s.inhalt} belegt` : '',
-                s.facing ? tr`schaut nach ${facingLabel(s.facing)}` : '', s.status === 'neu' ? tr('neu seit dem letzten Import') : s.status === 'weg' ? tr('beim letzten Import verschwunden') : '', s.uuid ? `UUID ${s.uuid.slice(0, 8)}…` : ''].filter(Boolean).join(' · '))),
+                s.facing ? tr`schaut nach ${facingLabel(s.facing)}` : '', s.status === 'neu' ? tr('neu seit dem letzten Import') : s.status === 'weg' ? tr('beim letzten Import verschwunden') : s.fehlt ? tr('fehlt in der Welt, wird beim Rundenstart wieder aufgestellt') : '', s.uuid ? `UUID ${s.uuid.slice(0, 8)}…` : ''].filter(Boolean).join(' · '))),
         h('div', { class: 'knoepfe' },
             h('button', { class: 'btn btn-small', title: tr('Ausgeblendete Stellen werden nie befüllt'), onclick: () => dingeAusblenden([d], !hidden) }, hidden ? tr('Wieder einblenden') : tr('Ausblenden')),
+            istFehlend(s) ? h('button', { class: 'btn btn-small', onclick: () => fehlendeFragen([s]) }, tr('Fehlt: entscheiden …')) : null,
             s.manuell ? delBtn() : null)
     ];
 }

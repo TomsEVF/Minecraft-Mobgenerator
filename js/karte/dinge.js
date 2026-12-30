@@ -295,7 +295,7 @@ function renderListe() {
                     h('td', null, h('div', { class: 'tags eng' }, dingTags(d.key).map(x => schild(x.tag)))),
                     h('td', { class: 'muted' }, folgeText(d)),
                     h('td', { class: 'zahl' }, `${d.x} / ${d.y} / ${d.z}`),
-                    h('td', { class: 'nowrap' }, s.status === 'neu' ? h('span', { class: 'badge green' }, tr('neu')) : s.status === 'weg' || s.fehlt ? h('span', { class: 'badge' }, tr('verschwunden')) : null));
+                    h('td', { class: 'nowrap' }, s.status === 'neu' ? h('span', { class: 'badge green' }, tr('neu')) : d.k === 'loot' && s.fehlt ? h('span', { class: 'badge' }, tr('wird aufgestellt')) : s.status === 'weg' || s.fehlt ? h('span', { class: 'badge' }, tr('verschwunden')) : null));
             }))),
         l.length > zeigen.length ? h('button', { class: 'btn btn-small', style: 'margin:10px', onclick: () => { mapUI.listeBis = (mapUI.listeBis || 200) + 500; renderListe(); } }, tr`${nf(l.length - zeigen.length)} weitere zeigen`) : null,
         !l.length ? h('div', { class: 'empty-note', style: 'padding:14px' }, tr('Nichts passt zu Filter und Ebenen.')) : null);

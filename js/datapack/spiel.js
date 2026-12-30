@@ -46,7 +46,7 @@ function newSpiel() {
         kills: { an: false, heilen: true, items: [], effekte: [], kopfgeld: false, kopfgeldAb: 3, kopfgeldLeuchten: true, kopfgeldItems: [] },
         ortung: { art: '', ab: 10, alle: 60, dauer: 5 },
         verboten: { items: [] },
-        lobby: { an: false, punkt: null, min: 2, countdown: 10, kitFenster: true },
+        lobby: { an: false, punkt: null, min: 2, countdown: 10, kitFenster: true, kitItem: true },
         // Startpaket: plattformen = ID eines Bausteins „Startplattformen“ (die Plattformen stehen schon in der Welt)
         start: { an: false, plattformen: '', countdown: 10, festhalten: true, abenteuer: true, gleiter: true, fallschirm: true,
             landeschutz: 5, kitNachLandung: true, pvpNach: 30, warten: 90 }
@@ -214,6 +214,8 @@ const lobbyKits = () => (state.spiel.lobby?.an ? state.spiel.kits.map((k, i) => 
 const kitFensterAn = () => !!state.spiel.lobby?.kitFenster && vAtLeast('1.21.6') && lobbyKits().length > 0;
 const kitName = (k, n) => pick(k.titel) || L(`Kit ${n}`, `Kit ${n}`);
 // Bedingung „hat dieses Kit gewählt“ vor einem Befehl (leer, wenn das Kit nicht wählbar ist)
+// Item in der Schnellleiste, das die Kitwahl öffnet (Rechtsklick)
+const kitItemAn = () => !!state.spiel.lobby?.kitItem && lobbyKits().length > 0;
 const kitWahlIf = (k, n) => (k.waehlbar && state.spiel.lobby?.an ? `if score @s ${dpObj('kit')} matches ${n} ` : '');
 
 const SPIEL_WRITERS = {
@@ -754,7 +756,10 @@ const SPIEL_WRITERS = {
      * Offen, solange keine Runde läuft (nach dem Laden und nach dem endgültigen Rundenende, nicht zwischen Runden einer
      * Serie). Spieler kommen an den Lobby-Punkt (Abenteuermodus, kein Schaden, kein Hunger), wählen per Klick im Chat
      * (/trigger) ein Kit und melden sich bereit. Sind alle bereit und mindestens „min“ da, läuft ein Countdown; wer
-     * dann „nicht bereit“ wählt oder geht, bricht ihn ab. Beim Rundenstart (auch per Knopf) schließt die Lobby. */
+     * dann „nicht bereit“ wählt oder geht, bricht ihn ab. Beim Rundenstart (auch per Knopf) schließt die Lobby.
+     * Der eigene Spawnpunkt jedes Spielers ist hier der Lobby-Punkt: Am Weltspawn streut Minecraft um „respawn_radius“
+     * Blöcke, neben einer schwebenden Lobby landet man dann unten auf dem Boden. Betten zählen dadurch auch nicht.
+     * Kit-Item: Wirrpilzrute, weil Minecraft ihre Benutzung überall zählt (auch in die Luft) und sie sonst nichts tut. */
     lobby(rt, lb) {
         const ns = dpNamespace();
         const add = (path, what, lines) => rt.add(fnPath(`lobby/${path}`), fnHeader(tr`Lobby: ${what}`) + fnBody(lines));
@@ -766,24 +771,50 @@ const SPIEL_WRITERS = {
         const min = Math.max(1, Math.round(num(lb.min, 2)));
         const cd = Math.max(1, Math.round(num(lb.countdown, 10)));
         const cdTakte = Math.round(cd * 20 / TAKT);
+        const ort = `${Math.floor(num(p.x, 0))} ${Math.round(num(p.y, 64))} ${Math.floor(num(p.z, 0))}`;
+        const dim = p.dim || 'minecraft:overworld';
+        const NR = dpObj('lobby_nr'), KI = dpObj('kititem'), kitItem = kitItemAn();
+        const marke = `[minecraft:custom_data~{${JSON.stringify(ns)}:{kitwahl:1b}}]`;
         const click = (label, color, cmd, hover) => `{text:${JSON.stringify(label)},color:${JSON.stringify(color)},bold:true,click_event:{action:"run_command",command:${JSON.stringify(cmd)}},hover_event:{action:"show_text",value:${textComp(hover, 'gray')}}}`;
         rt.hook.objectives.push(`scoreboard objectives add ${BE} trigger`, `scoreboard objectives add ${KW} trigger`, `scoreboard objectives add ${KIT} dummy`,
-            `scoreboard players set ${sc('zwei')} 2`);
+            `scoreboard players set ${sc('zwei')} 2`, `scoreboard objectives add ${NR} dummy`,
+            ...(kitItem ? [`scoreboard objectives add ${KI} minecraft.used:minecraft.warped_fungus_on_a_stick`] : []));
         add('oeffnen', tr('Lobby öffnen'), [
             `scoreboard players set ${sc('lobby')} 1`,
             `scoreboard players set ${sc('lobby_cd')} -1`,
+            `scoreboard players add ${sc('lobby_nr')} 1`,
             `tag @a remove ${IN}`, `tag @a remove ${OK}`,
-            `schedule function ${fnId('lobby/takt')} ${TAKT}t replace`
+            `schedule function ${fnId('lobby/takt')} ${TAKT}t replace`,
+            kitItem ? `schedule function ${fnId('lobby/kititem')} 2t replace` : null
         ]);
         add('betreten', tr('Ein Spieler kommt in die Lobby'), [
             `tag @s add ${IN}`, `tag @s remove ${OK}`,
-            `execute in ${p.dim || 'minecraft:overworld'} run tp @s ${Math.floor(num(p.x, 0)) + 0.5} ${Math.round(num(p.y, 64))} ${Math.floor(num(p.z, 0)) + 0.5}`,
+            `scoreboard players operation @s ${NR} = ${sc('lobby_nr')}`,
+            `execute in ${dim} run tp @s ${Math.floor(num(p.x, 0)) + 0.5} ${Math.round(num(p.y, 64))} ${Math.floor(num(p.z, 0)) + 0.5}`,
             'gamemode adventure @s',
             'effect give @s minecraft:resistance infinite 4 true',
             'effect give @s minecraft:saturation infinite 0 true',
             call('menue'),
             kitFensterAn() ? call('kitfenster') : null
         ]);
+        if (kitItem) {
+            const nameItem = textComp(L('Kit wählen (Rechtsklick)', 'Choose a kit (right-click)'), 'aqua', ',italic:false');
+            const komp = [`minecraft:custom_data={${JSON.stringify(ns)}:{kitwahl:1b}}`,
+                `minecraft:custom_name=${vAtLeast('1.21.5') ? nameItem : `'${JSON.stringify({ text: L('Kit wählen (Rechtsklick)', 'Choose a kit (right-click)'), color: 'aqua', italic: false })}'`}`,
+                vAtLeast('1.21.2') ? 'minecraft:item_model="minecraft:chest"' : null].filter(Boolean).join(',');
+            const item = `minecraft:warped_fungus_on_a_stick[${komp}]`;
+            add('kititem_geben', tr('Item für die Kitwahl geben (@s)'), [
+                `execute unless items entity @s hotbar.4 * run return run item replace entity @s hotbar.4 with ${item}`,
+                `give @s ${item}`
+            ]);
+            // Rechtsklick schnell beantworten (alle 2 Ticks), nicht erst im Takt der Lobby
+            add('kititem', tr('Wer das Item für die Kitwahl benutzt, bekommt die Auswahl'), [
+                `execute unless score ${sc('lobby')} matches 1 run return 0`,
+                `execute as @a[tag=${IN},scores={${KI}=1..}] if items entity @s weapon.* *${marke} run ${call(kitFensterAn() ? 'kitfenster' : 'menue')}`,
+                `scoreboard players reset @a[scores={${KI}=1..}] ${KI}`,
+                `schedule function ${fnId('lobby/kititem')} 2t replace`
+            ]);
+        }
         add('menue', tr('Auswahl im Chat zeigen'), [
             `tellraw @s [${chatPrefix()},${textComp(L('Willkommen in der Lobby! ', 'Welcome to the lobby! '), 'yellow')},${click(L('[Bereit]', '[Ready]'), 'green', `/trigger ${BE}`, L('Klicken: bereit / nicht mehr bereit', 'Click: ready / not ready'))}]`,
             kitFensterAn() ? `tellraw @s [${click(L('[Kit wählen]', '[Choose a kit]'), 'aqua', `/trigger ${KW} set ${FENSTER}`, L('Öffnet das Auswahlfenster', 'Opens the selection window'))}]`
@@ -820,7 +851,12 @@ const SPIEL_WRITERS = {
         add('takt', tr('Prüfschleife der Lobby'), [
             `execute unless score ${sc('lobby')} matches 1 run return 0`,
             `execute if score ${sc('laeuft')} matches 1.. run return 0`,
+            // wer beim letzten Mal in der Lobby war und zwischendurch weg war, trägt noch das alte Etikett
+            `execute as @a[tag=${IN}] unless score @s ${NR} = ${sc('lobby_nr')} run tag @s remove ${IN}`,
             `execute as @a[tag=!${IN}] run ${call('betreten')}`,
+            `execute in ${dim} run spawnpoint @a[tag=${IN}] ${ort}`,
+            kitItem ? [`execute as @e[type=minecraft:item] if items entity @s contents *${marke} run kill @s`,
+                `execute as @e[type=minecraft:player,tag=${IN}] unless items entity @s container.* *${marke} unless items entity @s weapon.offhand *${marke} unless items entity @s player.cursor *${marke} run ${call('kititem_geben')}`] : null,
             `scoreboard players enable @a[tag=${IN}] ${BE}`,
             kits.length ? `scoreboard players enable @a[tag=${IN}] ${KW}` : null,
             `execute as @a[tag=${IN},scores={${BE}=1..}] run ${call('bereit')}`,
@@ -851,6 +887,8 @@ const SPIEL_WRITERS = {
             `gamemode survival @a[tag=${IN}]`,
             `effect clear @a[tag=${IN}] minecraft:resistance`,
             `effect clear @a[tag=${IN}] minecraft:saturation`,
+            kitItem ? [`schedule clear ${fnId('lobby/kititem')}`, `clear @a *${marke}`,
+                `execute as @e[type=minecraft:item] if items entity @s contents *${marke} run kill @s`, `scoreboard players reset @a ${KI}`] : null,
             `tag @a remove ${IN}`, `tag @a remove ${OK}`,
             `scoreboard players reset @a ${BE}`, `scoreboard players reset @a ${KW}`,
             // wer kein (gültiges) Kit gewählt hat, bekommt das erste wählbare

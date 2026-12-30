@@ -35,6 +35,23 @@ test('Kitwahl: Fenster ab 1.21.6, davor nur der Chat', () => {
     assert.equal(projekt('1.21.5').fn('lobby/kitfenster'), undefined);
 });
 
+test('Kitwahl per Item: nur in der Lobby, beim Start wieder weg, abschaltbar', () => {
+    const { fn } = projekt();
+    assert.match(fn('lobby/kititem_geben'), /hotbar\.4 with minecraft:warped_fungus_on_a_stick\[/);
+    assert.match(fn('lobby/kititem'), /run function testpack:lobby\/kitfenster/);
+    assert.match(fn('lobby/schliessen'), /schedule clear testpack:lobby\/kititem\nclear @a \*\[minecraft:custom_data~/);
+    assert.match(projekt('1.21.5').fn('lobby/kititem'), /run function testpack:lobby\/menue/);
+    const ohne = projekt('26.1.2', `state.spiel.lobby.kitItem = false`);
+    assert.equal(ohne.fn('lobby/kititem'), undefined);
+    assert.doesNotMatch(ohne.fn('lobby/takt') + ohne.fn('lobby/schliessen'), /kitwahl:1b/);
+});
+
+test('Lobby: eigener Spawnpunkt statt Weltspawn, alte Etiketten zählen nicht', () => {
+    const { fn } = projekt();
+    assert.match(fn('lobby/takt'), /run spawnpoint @a\[tag=testpack_lobby\] 0 100 0/);
+    assert.match(fn('lobby/takt'), /unless score @s testpack\.lobby_nr = #lobby_nr testpack run tag @s remove testpack_lobby/);
+});
+
 test('Tageszeit nur beim Start: Uhr stellen, Tag läuft weiter', () => {
     const text = [...projekt('26.1.2', `state.spiel.regeln.tageszeit = 'start'; state.spiel.regeln.zeit = 1000`).files.values()].join('\n');
     assert.match(text, /time set 1000/);

@@ -120,7 +120,7 @@ Du musst sie nicht kennen, das Modell wählt selbst. Die Liste zeigt, was mögli
 | `verbindung` | Stand und Code zeigen, zwischen Live und Datei wechseln, bei mehreren offenen Generatoren den Tab wählen |
 | `projekt_oeffnen` | Projektdatei öffnen oder leeres Projekt anfangen (dann im Modus Datei) |
 | `projekt_speichern` | Projekt samt Welt als Datei speichern, auch das aus dem Browser |
-| `welt_laden` | Welt-Export des Panels (`welt_….zip`) laden: Gelände, Loot-Stellen, Mobs, Biome. Tags bleiben erhalten |
+| `welt_laden` | Welt-Export des Panels (`welt_….zip`) laden: Gelände, Loot-Stellen, Mobs, Biome. Tags bleiben erhalten. Fehlen Rahmen, Rüstungsständer oder Fahrzeuge, meldet es sie als `fehlende_dinge`: Das Sprachmodell fragt dich, ob das gewollt ist |
 | `datapack_exportieren` | fertiges Datapack als ZIP schreiben. Geht nur ohne Fehler |
 
 ### Ansehen

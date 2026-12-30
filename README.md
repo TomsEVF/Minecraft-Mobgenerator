@@ -120,6 +120,9 @@ Projekten werden beim Laden zu Tags.
   Biom brauchen diese Daten ebenfalls
 - **Filter** für Karte und Liste: Art, Mob-Art, Tag, Ort, Höhe, leer oder belegt beim Scan, neu oder verschwunden,
   Kartenausschnitt, Text. Mit Trefferzahlen je Merkmal; Treffer auswählen, taggen, ausblenden; Filter speichern
+- **Fehlende Loot-Dinge**: Fehlen in einem neuen Welt-Export Rahmen, Rüstungsständer, Loren oder Boote, fragt der Generator,
+  ob das gewollt ist. Gewollt: Die Loot-Stelle kommt aus dem Projekt. Nicht beabsichtigt: Das Datapack stellt das Ding beim
+  Rundenstart mit derselben UUID wieder auf, falls es fehlt
 
 ## Mob-Spawning an Orten und in Biomen
 
@@ -512,7 +515,7 @@ js/
                            hoehen.js (Etagen mit Räumen, Gängen und Höhlen, Farbe nach Höhe),
                            mobs.js (Mob-Scan, Gruppen, Mob-Plan: Entscheidungen, Wunsch-Mobs, SNBT-Kopie),
                            pruefung.js (Prüfungen mit Ort), schnitt.js (senkrechter Schnitt)
-  zusammenbau/             zusammenbau.js (Export-Fenster, Prüfung), spiel.js (Kästen der Runde), loot.js (CSV-Import), regeln.js (Regel-Liste und -Editor)
+  zusammenbau/             zusammenbau.js (Export-Fenster, Prüfung), spiel.js (Kästen der Runde), loot.js (CSV-Import), fehlend.js (Rückfrage zu fehlenden Loot-Dingen), regeln.js (Regel-Liste und -Editor)
   datapack/                datapack.js (Laufzeit-Kern start/takt/stop, Versionsunterschiede, panel.json),
                            loot.js, gebiete.js, spawns.js (Mob-Spawning), raeume.js, regeln.js, mobplan.js, bausteine.js, spiel.js,
                            tode.js (Tode, Kills, benutzte Items), boss.js (Lebensleiste, Teams für Mobs), ortsname.js, befehle.js (Prüfung aller Befehle), test.js (Test-Hilfen) – Datenmodell und Funktionen je Teil

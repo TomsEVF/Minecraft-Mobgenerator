@@ -229,6 +229,8 @@ Bei „Inventar leeren“ wird vorher geleert. Der Respawn gehört zur Siegbedin
 
 Fenster gibt es ab Minecraft 1.21.6. In älteren Versionen bleibt es bei der Auswahl im Chat.`,
 
+    kitItem: tr`In der Lobby liegt in der Mitte der Schnellleiste eine Truhe **„Kit wählen“**. Ein Rechtsklick damit öffnet die Kitwahl, so oft man möchte. Wer sie wegwirft, bekommt sie wieder; beim Rundenstart verschwindet sie.`,
+
     spielerTod: tr`Der Generator unterscheidet, **woran** jemand stirbt:
 
 • **durch einen Spieler**: kostet ein Leben oder heißt „sofort raus“, auch wenn noch Leben übrig sind.
@@ -295,7 +297,12 @@ Die Spalte **gruppe** sagt, wie eine Stelle befüllt wird (behaelter, regal, bue
 
 Die Spalte **facing** sagt, in welche Richtung ein Block oder Rüstungsständer schaut – die Karte zeigt sie als kleinen Pfeil, Lesepulte brauchen sie zum Befüllen. Ältere Dateien ohne diese Spalte gehen weiter.
 
-Importierst du nach Umbauten erneut, gleicht der Generator über die Koordinaten ab: Bekannte Stellen behalten ihre Tags, neue werden als „neu“ und fehlende als „verschwunden“ markiert.`,
+Importierst du nach Umbauten erneut, gleicht der Generator über die Koordinaten ab: Bekannte Stellen behalten ihre Tags, neue werden als „neu“ und fehlende als „verschwunden“ markiert.
+
+**Rahmen, Rüstungsständer, Loren und Boote** gehen leicht kaputt. Fehlen welche in der neuen Datei, fragt der Generator nach:
+• **Gewollt**: Die Loot-Stelle wird aus dem Projekt entfernt.
+• **Nicht beabsichtigt**: Sie bleibt, und das Datapack stellt das Ding beim Rundenstart am alten Platz wieder auf, falls es fehlt.
+Eine weggerollte Lore oder ein neuer Ständer am selben Platz gilt nicht als fehlend. Später ändern: Karte → Welt.`,
 
     befuellung: tr`• **Wie Vanilla**: Die Truhe bekommt die Loot-Table und würfelt ihre Beute beim ersten Öffnen – zufällig über alle Plätze verteilt, wie bei Dungeon-Truhen.
 • **Sofort befüllen**: Die Beute liegt sofort in der Truhe, lückenlos ab dem ersten Platz. So kannst du den Inhalt direkt prüfen.

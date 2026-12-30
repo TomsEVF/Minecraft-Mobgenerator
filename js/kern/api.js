@@ -36,7 +36,7 @@ const Api = (() => {
         baustein: { was: 'Baustein für Zeitpunkte; Feld typ: ' + BLOCK_TYPES.map(b => b.typ).join(', '), name: 'name', liste: () => state.bausteine, standard: t => newBlock(BLOCK_BY_TYP.has(t) ? t : 'nachricht') },
         filter: { was: 'gespeicherter Filter der Karte', name: 'name', liste: () => state.welt.filter, standard: () => ({ id: '', name: '', f: newFilter() }) },
         neuer_mob: { was: 'einzelner neuer Mob an einer Stelle der Karte (wann: runde | einmal)', name: 'name', liste: () => mobplan().wunsch, standard: () => newWunschMob() },
-        loot_stelle: { was: 'Truhe, Fass, Rahmen … (Schlüssel wie in dinge_suchen, ohne „l~“). Neu nur mit x, y, z und gruppe; aus der Welt gelesene lassen sich nur benennen, ausblenden und taggen', name: 'name', liste: () => state.welt.lootStellen, standard: () => ({ x: '', y: '', z: '', gruppe: 'behaelter', name: '', dimension: OVERWORLD, block: '', facing: '', tags: [], ohneTags: [], ausgeblendet: false }) },
+        loot_stelle: { was: 'Truhe, Fass, Rahmen … (Schlüssel wie in dinge_suchen, ohne „l~“). Neu nur mit x, y, z und gruppe; aus der Welt gelesene lassen sich nur benennen, ausblenden und taggen. Fehlt ein Rahmen, Rüstungsständer oder Fahrzeug seit dem letzten Welt-Export: loeschen, wenn das gewollt ist, sonst aufstellen: true, dann stellt das Datapack es beim Rundenstart wieder auf', name: 'name', liste: () => state.welt.lootStellen, standard: () => ({ x: '', y: '', z: '', gruppe: 'behaelter', name: '', dimension: OVERWORLD, block: '', facing: '', tags: [], ohneTags: [], ausgeblendet: false }) },
         mob_in_welt: { was: 'Mob, der schon in der Welt steht (UUID): daten { art: "" | bleibt | neu | ersetzen | entfernen, mob/vanilla/variante, zurueck, team (nur bei bleibt und neu) }', name: 'name', liste: () => mobEintraege(), standard: () => ({ art: '', mob: '', vanilla: '', variante: '', zurueck: false }) },
         spiel: { was: 'Einstellungen der Runde: Teams, Kits, Spielregeln, Sieg, Schutzzeit, Zeitlimit, Lobby, Startpaket …', einzeln: true, objekt: () => state.spiel, standard: () => newSpiel() },
         datapack: { was: 'Name, Namespace, Beschreibung, Sprache der Ansagen', einzeln: true, objekt: () => state.datapack, standard: () => newDatapackSettings() },
@@ -291,6 +291,14 @@ const Api = (() => {
             return { art, id: o.uuid, name: o.name || mobTypName(o.typ), neu: false };
         }
         if (art === 'loot_stelle' && o && !o.manuell) {
+            // Fehlt ein Rahmen, Rüstungsständer oder Fahrzeug in der Welt: wieder aufstellen oder nicht (zusammenbau/fehlend.js)
+            if ('aufstellen' in daten) {
+                if (typeof daten.aufstellen !== 'boolean') fehler('aufstellen ist true oder false.');
+                if (!istFehlend(o)) fehler('aufstellen geht nur bei einem Rahmen, Rüstungsständer oder Fahrzeug, das in der Welt fehlt.');
+                if (daten.aufstellen && !aufstellbar(o)) fehler('Von diesem Rahmen ist die Richtung unbekannt, das Datapack kann ihn nicht aufstellen.');
+                aufstellenSetzen(o, daten.aufstellen);
+                delete daten.aufstellen;
+            }
             const darf = ['name', 'ausgeblendet', 'tags', 'ohneTags'], nicht = Object.keys(daten).filter(k => !darf.includes(k));
             if (nicht.length) fehler(`Diese Loot-Stelle steht so in der Welt; ändern lassen sich nur ${darf.join(', ')} (nicht ${nicht.join(', ')}).`);
         }
@@ -389,10 +397,10 @@ const Api = (() => {
             case 'filter': w.filter = ohne(w.filter); break;
             case 'neuer_mob': mobplan().wunsch = ohne(mobplan().wunsch); break;
             case 'mob_in_welt': setMobEntscheid(o, ''); break;
-            case 'loot_stelle': if (o.manuell) w.lootStellen = ohne(w.lootStellen); else setSpotHidden(o, true); break;
+            case 'loot_stelle': if (o.manuell || istFehlend(o)) w.lootStellen = ohne(w.lootStellen); else setSpotHidden(o, true); break;
         }
         tagsNeu();
-        return { art, id, name, ...(art === 'loot_stelle' && !o.manuell ? { hinweis: 'stammt aus der Welt und wurde deshalb nur ausgeblendet' } : {}) };
+        return { art, id, name, ...(art === 'loot_stelle' && !o.manuell && !istFehlend(o) ? { hinweis: 'stammt aus der Welt und wurde deshalb nur ausgeblendet' } : {}) };
     }
 
     /* ---------- Suchen ---------- */
@@ -648,7 +656,10 @@ const Api = (() => {
             tagsNeu(); mapUI.spotIdx = null; verlaufPunkt(); saveState();
             Api.nachher?.(null, true);
             const m = state.welt.modell;
-            return { welt: m.welt, x: [m.x1, m.x2], z: [m.z1, m.z2], mobs: weltEntities.length, ...(loot ? { loot_stellen: { bekannt: loot.bekannt, neu: loot.neu, verschwunden: loot.weg } } : {}), biome: !!weltModell.biome };
+            const offen = loot ? fehlendeOffen() : [];
+            return { ...(offen.length ? { fehlende_dinge: { anzahl: offen.length,
+                frage: 'Diese Rahmen, Rüstungsständer oder Fahrzeuge waren in der alten Welt und fehlen in der neuen. Frag den Menschen, ob das gewollt ist. Gewollt: loeschen { objekte: [{ art: "loot_stelle", id }] }. Nicht beabsichtigt: schreiben { aenderungen: [{ art: "loot_stelle", id, daten: { aufstellen: true } }] }, dann stellt das Datapack sie beim Rundenstart wieder auf.',
+                liste: offen.slice(0, 100).map(s => ({ id: Csv.key(s), name: s.name || itemName(spotItem(s)), ort: spotOrt(s), x: s.x, y: s.y, z: s.z })) } } : {}), welt: m.welt, x: [m.x1, m.x2], z: [m.z1, m.z2], mobs: weltEntities.length, ...(loot ? { loot_stellen: { bekannt: loot.bekannt, neu: loot.neu, verschwunden: loot.weg } } : {}), biome: !!weltModell.biome };
         }
     };
     const Api = {

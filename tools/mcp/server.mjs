@@ -335,7 +335,7 @@ const EIGENE = {
         schreiben(p, Buffer.from(r.zip, 'base64'), ueberschreiben);
         return { geschrieben: p, dateien: r.dateien, warnungen: r.warnungen };
     } },
-    welt_laden: { b: 'Einen Welt-Export des Panels (welt_….zip) ins Projekt laden: Gelände, Loot-Stellen, Mobs und Biome. Vorhandene Loot-Stellen werden abgeglichen, Tags bleiben.', a: true, e: S({ datei: { type: 'string', description: 'ganzer Pfad zur ZIP' } }, ['datei']), fn: async ({ datei: d }) => {
+    welt_laden: { b: 'Einen Welt-Export des Panels (welt_….zip) ins Projekt laden: Gelände, Loot-Stellen, Mobs und Biome. Vorhandene Loot-Stellen werden abgeglichen, Tags bleiben. Kommt fehlende_dinge zurück, erst den Menschen fragen, ob das Fehlen gewollt ist.', a: true, e: S({ datei: { type: 'string', description: 'ganzer Pfad zur ZIP' } }, ['datei']), fn: async ({ datei: d }) => {
         const p = pfadVon(d, '.zip');
         const r = await rufen('_welt', { name: path.basename(p), zip: fs.readFileSync(p).toString('base64') });
         if (modus === 'datei') geaendert = true;

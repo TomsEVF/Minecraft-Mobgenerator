@@ -181,6 +181,7 @@ function spielKaesten(keys) {
                         field(tr('Countdown'), h('div', { class: 'range-input' }, numInput(sp.lobby, 'countdown', { min: 1, step: 1, width: 70, ch }), h('span', null, tr('Sekunden'))))),
                     sp.kits.some(k => k.waehlbar) ? h('div', { class: 'field' }, checkInput(sp.lobby, 'kitFenster', tr('Kitwahl als Fenster mit Bildern und Beschreibung'), { ch, after: redraw, help: HELP_DP.kitFenster }),
                         sp.lobby.kitFenster && !vAtLeast('1.21.6') ? h('div', { class: 'hint' }, tr`Fenster gibt es ab Minecraft 1.21.6 – in ${versionLabel()} steht die Auswahl im Chat.`) : null) : null,
+                    sp.kits.some(k => k.waehlbar) ? h('div', { class: 'field' }, checkInput(sp.lobby, 'kitItem', tr('Item in der Schnellleiste, das die Kitwahl öffnet'), { ch, help: HELP_DP.kitItem })) : null,
                     h('div', { class: 'hint' }, sp.kits.some(k => k.waehlbar)
                         ? tr`Im Chat klicken die Spieler auf „Bereit“ und wählen ein Kit (${sp.kits.filter(k => k.waehlbar).length} wählbar).`
                         : tr('Im Chat klicken die Spieler auf „Bereit“. Kits zum Auswählen markierst du oben unter „Startausrüstung“.'))

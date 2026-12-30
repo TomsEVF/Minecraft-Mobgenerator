@@ -276,7 +276,7 @@ const dingIcon = d => (d.k === 'mob' ? mobBild(d.obj.typ) : spotItem(d.obj));
 
 /* ---------- Filter ---------- */
 // Merkmale eines Dings, die ein Filter abfragt: innerhalb eines Merkmals „oder“, zwischen Merkmalen „und“
-const FILTER_STATUS = [['name', tr('mit eigenem Namen')], ['hand', tr('von Hand gesetzt')], ['neu', tr('neu seit dem letzten Import')], ['weg', tr('beim letzten Import verschwunden')], ['aus', tr('ausgeblendet')]];
+const FILTER_STATUS = [['name', tr('mit eigenem Namen')], ['hand', tr('von Hand gesetzt')], ['neu', tr('neu seit dem letzten Import')], ['weg', tr('beim letzten Import verschwunden')], ['auf', tr('wird wieder aufgestellt')], ['aus', tr('ausgeblendet')]];
 function dingStatus(d) {
     const s = d.obj, out = [];
     if (s.name) out.push('name');
@@ -284,6 +284,7 @@ function dingStatus(d) {
         if (s.manuell) out.push('hand');
         if (s.status === 'neu') out.push('neu');
         if (s.status === 'weg') out.push('weg');
+        if (s.fehlt) out.push('auf');
         if (s.ausgeblendet === true) out.push('aus');
     } else {
         if (s.fehlt) out.push('weg');

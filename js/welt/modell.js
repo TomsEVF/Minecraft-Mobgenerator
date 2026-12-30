@@ -318,6 +318,7 @@ const WeltStore = (() => {
 /* ---------- Übernehmen ---------- */
 // Gelesene ZIP ins Projekt übernehmen: Modell, Entities und – abgeglichen – die Loot-Stellen
 function wmUebernehmen(bytes, gelesen, datei = '') {
+    const vorher = weltEntities;
     weltModell = gelesen.modell;
     weltModellBytes = bytes;
     weltEntities = gelesen.entities;
@@ -326,8 +327,11 @@ function wmUebernehmen(bytes, gelesen, datei = '') {
     let loot = null;
     if (gelesen.lootCsv) {
         const { stellen } = Csv.lootStellen(gelesen.lootCsv);
-        loot = Csv.merge(w.lootStellen, stellen, s => (w.gruppenVorgabe || {})[spotArt(s)] || '');
+        // Der Export enthält nur die Oberwelt in seinem Bereich: Was außerhalb steht, fehlt nicht
+        const m = gelesen.modell, drin = s => s.dimension === 'minecraft:overworld' && !!m.saeule(s.x, s.z);
+        loot = Csv.merge(w.lootStellen, stellen, s => (w.gruppenVorgabe || {})[spotArt(s)] || '', drin);
         w.lootStellen = loot.stellen;
+        lageMerken(vorher);
     }
     return loot;
 }
@@ -361,6 +365,7 @@ async function importWeltExport(file) {
     const m = state.welt.modell;
     toast(tr`Welt geladen: X ${m.x1} … ${m.x2}, Z ${m.z1} … ${m.z2}, ${m.chunks} Chunks, ${weltEntities.length} Entities`
         + (loot ? ' · ' + tr`Loot-Stellen: ${loot.bekannt} bekannt, ${loot.neu} neu, ${loot.weg} verschwunden` : ''));
+    if (loot) fehlendeNachImport(loot);
 }
 
 // Welt aus dem Projekt entfernen

@@ -426,3 +426,17 @@ body.ohne-ausgabe .layout > .output { display: none; }
 .gesch-gewicht input[type=number] { width: 62px; padding: 3px 6px; }
 .vors-lore { color: var(--text-3); font-size: 12px; font-style: italic; display: flex; align-items: center; }
 .vors-lore .x-knopf { width: 20px; height: 20px; font-size: 13px; }
+
+/* Rückfrage: Loot-Dinge fehlen in der neuen Welt (zusammenbau/fehlend.js) */
+.fehlend p { margin: 0 0 8px; }
+.fehlend ul { margin: 0 0 14px; padding-left: 18px; }
+.fehlend-alle { padding: 10px 0; border-top: 1px solid var(--line); }
+.fehlend details { border-top: 1px solid var(--line); }
+.fehlend summary { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 0; cursor: pointer; }
+.fehlend summary::before { content: "▸"; color: var(--text-3); }
+.fehlend details[open] > summary::before { content: "▾"; }
+.fehlend summary::-webkit-details-marker { display: none; }
+.fehlend-zeile { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 7px 0 7px 18px; }
+.fehlend-zeile + .fehlend-zeile { border-top: 1px solid color-mix(in srgb, var(--line) 50%, transparent); }
+.fehlend-name { flex: 1 1 180px; min-width: 0; }
+.fehlend .seg button:disabled { opacity: .4; cursor: not-allowed; }

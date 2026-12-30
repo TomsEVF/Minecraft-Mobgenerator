@@ -2578,5 +2578,7 @@ Object.assign(window.I18N_EN, {
  "Fehlende Rahmen, Rüstungsständer und Fahrzeuge wieder aufstellen": "Put missing item frames, armor stands and vehicles back",
  "Fehlende Loot-Dinge: {0}": "Missing loot things: {0}",
  "Entscheiden …": "Decide …",
- "Ändern …": "Change …"
+ "Ändern …": "Change …",
+ "Loot-Dinge jede Runde wieder aufstellen": "Put loot things back every round",
+ "Rahmen, Rüstungsständer, Loren und Boote gehen leicht kaputt. Mit diesem Haken prüft das Datapack bei **jedem Rundenstart**, ob alle da sind, die Loot bekommen:\n\n• **Fehlt eins**, stellt es das Datapack am alten Platz wieder auf und befüllt es.\n• **Steht dort schon ein neues**, kommt kein zweites dazu.\n• **Weggerollte Loren und Boote** kommen an ihren Platz zurück.\n\nDer Platz ist der aus dem letzten Welt-Export. Was du nach dem Import als „Gewollt“ entfernt hast, bleibt weg. Ohne den Haken stellt das Datapack nur auf, was beim Import gefehlt hat und „Nicht beabsichtigt“ war.": "Item frames, armor stands, minecarts and boats break easily. With this ticked, the datapack checks at **every round start** whether all of them that get loot are there:\n\n• **If one is missing**, the datapack puts it back at its old place and fills it.\n• **If there is already a new one**, no second one is added.\n• **Minecarts and boats that rolled away** return to their place.\n\nThe place is the one from the last world export. Whatever you removed as “Intended” after the import stays gone. Without this, the datapack only puts back what was missing during the import and “Not intended”."
 });

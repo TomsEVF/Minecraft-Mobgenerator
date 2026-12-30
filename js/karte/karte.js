@@ -365,7 +365,7 @@ function weltBox() {
                 + (m.fehlend ? ' · ' + tr`${m.fehlend} Chunks fehlen` : ''),
                 geladen ? null : [h('br'), h('b', null, tr('Wird geladen …'))]]
             : tr('Lade den Welt-Export des Panels (Export → Welt für den Datapack-Generator). Er enthält die Welt blockgenau, alle Loot-Stellen und alle Mobs – und kommt mit in die Projektdatei.')),
-        abgleichZeilen());
+        abgleichZeilen(), aufstellenImmerZeile());
 }
 
 // Mitte: Werkzeuge, Optionen, Karte

@@ -122,7 +122,8 @@ Projekten werden beim Laden zu Tags.
   Kartenausschnitt, Text. Mit Trefferzahlen je Merkmal; Treffer auswählen, taggen, ausblenden; Filter speichern
 - **Fehlende Loot-Dinge**: Fehlen in einem neuen Welt-Export Rahmen, Rüstungsständer, Loren oder Boote, fragt der Generator,
   ob das gewollt ist. Gewollt: Die Loot-Stelle kommt aus dem Projekt. Nicht beabsichtigt: Das Datapack stellt das Ding beim
-  Rundenstart mit derselben UUID wieder auf, falls es fehlt
+  Rundenstart mit derselben UUID wieder auf, falls es fehlt. Mit dem Haken „Loot-Dinge jede Runde wieder aufstellen“
+  (Karte → Welt) gilt das für alle mit Loot-Tag, auch wenn sie erst nach dem Import kaputtgehen
 
 ## Mob-Spawning an Orten und in Biomen
 

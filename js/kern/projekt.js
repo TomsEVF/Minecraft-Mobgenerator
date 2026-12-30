@@ -31,7 +31,7 @@ function newDatapackSettings() {
 }
 
 function newWelt() {
-    return { modell: null, lootStellen: [], kategorien: [], gruppenVorgabe: {}, ausblenden: { arten: [], leer: [] }, gebiete: [], raeume: [], biome: [], tags: [], mobTags: {}, filter: [], raumAnzeige: false, ortsname: newOrtsname(), planung: [], maxMobs: 60, mobplan: null };
+    return { modell: null, lootStellen: [], kategorien: [], gruppenVorgabe: {}, ausblenden: { arten: [], leer: [] }, gebiete: [], raeume: [], biome: [], tags: [], mobTags: {}, filter: [], raumAnzeige: false, ortsname: newOrtsname(), planung: [], maxMobs: 60, mobplan: null, aufstellenImmer: false };
 }
 
 function newGeschichte() {
@@ -106,6 +106,7 @@ function hydrateProject(target, src = {}) {
         target.welt.raeume = raeume;
     }
     target.welt.raumAnzeige = !!target.welt.raumAnzeige;
+    target.welt.aufstellenImmer = !!target.welt.aufstellenImmer;
     // Biome als Orte (welt/biome.js)
     if (typeof hydrateBiome === 'function') target.welt.biome = hydrateBiome(target.welt.biome);
     // Mob-Plan (welt/mobs.js): was mit den gescannten Entities passiert, und neue Mobs von der Karte

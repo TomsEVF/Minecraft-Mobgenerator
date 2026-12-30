@@ -13,6 +13,9 @@
  * fehlt true = seit dem letzten Import nicht in der Welt · lage { x, y, z, yaw, pitch, snbt } = wie es in der alten Welt
  * stand (aus entities.json). Abgleich: kern/csv.js.
  *
+ * Mit dem Haken „jede Runde wieder aufstellen“ (state.welt.aufstellenImmer, Karte → Welt) gilt das auch für alles, was beim
+ * Import noch da war und danach kaputtgeht – solange es Loot bekommt. Weggerollte Fahrzeuge kommen dann an ihren Platz zurück.
+ *
  * Datapack: aufstellen (Chunks laden), aufstellen/jetzt (zu Rundenbeginn, vor dem Befüllen). Die Dinge behalten ihre UUID,
  * bekommen keinen Event-Tag und bleiben deshalb nach der Runde stehen; der nächste Welt-Export kennt sie wieder.
  * ===================================================================== */
@@ -117,13 +120,40 @@ function fehlendeFragen(liste) {
     zeichnen();
 }
 
+// Karte → Welt: Haken „jede Runde wieder aufstellen“
+function aufstellenImmerZeile() {
+    if (!state.welt.lootStellen.some(istLootEntity)) return null;
+    return h('div', { style: 'margin-top:8px' }, checkInput(state.welt, 'aufstellenImmer', tr('Loot-Dinge jede Runde wieder aufstellen'), { ch: () => saveState(), help: HELP_DP.aufstellenImmer }));
+}
+
 /* ---------- Datapack ---------- */
 const uuidZahlen = u => u.replace(/-/g, '').match(/.{8}/g).map(x => parseInt(x, 16) | 0).join(',');
+// Was das Datapack aufstellt, jede UUID einmal, mit der Lage aus dem aktuellen Scan (fehlt es dort: wie es früher stand)
+function aufstellListe() {
+    const w = state.welt, scan = new Map(weltEntities.filter(e => e?.uuid).map(e => [e.uuid, e])), out = new Map();
+    for (const s of w.lootStellen) {
+        if (!istLootEntity(s) || s.status === 'weg' || out.has(s.uuid)) continue;
+        const immer = !!w.aufstellenImmer && !!s.kategorie && !spotHidden(s);
+        if (!(s.aufstellen || immer) || planEntfernt(s)) continue;
+        const e = s.fehlt ? null : scan.get(s.uuid);
+        const lage = e && [e.x, e.y, e.z].every(isNum) ? { x: e.x, y: e.y, z: e.z, yaw: e.yaw || 0, pitch: e.pitch || 0, snbt: e.snbt || '' } : s.lage;
+        out.set(s.uuid, { ...s, lage, zurueckholen: immer && spotArt(s) === 'fahrzeug' });
+    }
+    return [...out.values()];
+}
+// Steht am Platz schon das gleiche Ding (von Hand ersetzt), kommt kein zweites dazu. Standen dort von Anfang an mehrere, zählt nur die UUID.
+function platzFrei(s, typ, p) {
+    const r = spotArt(s) === 'rahmen' ? 0.4 : 0.7, typen = spotArt(s) === 'rahmen' ? ['minecraft:item_frame', 'minecraft:glow_item_frame'] : [typ];
+    if (weltEntities.some(e => e?.uuid !== s.uuid && typen.includes(nsId(e?.typ || '')) && Math.hypot(e.x - p.x, e.y - p.y, e.z - p.z) < r)) return '';
+    return typen.map(t => `unless entity @e[type=${t},distance=..${r}] `).join('');
+}
+const INHALT = ['Item', 'Items', 'LootTable', 'LootTableSeed', 'equipment', 'ArmorItems', 'HandItems'];
 function aufstellenBefehl(s) {
     const art = spotArt(s), typ = nsId(s.block), l = s.lage;
     const lore = /minecart$/.test(typ) ? 0.0625 : 0;
     const p = l || { x: N(s.x) + 0.5, y: N(s.y) + (art === 'rahmen' ? 0.5 : lore), z: N(s.z) + 0.5, yaw: FACING_YAW[s.facing] ?? 0, pitch: 0 };
-    const ohne = new Set(['UUID', 'Pos', 'Motion', 'Rotation', 'FallDistance', 'fall_distance', 'OnGround', 'PortalCooldown', 'Fire', 'Passengers', 'id']);
+    const ohne = new Set(['UUID', 'Pos', 'Motion', 'Rotation', 'FallDistance', 'fall_distance', 'OnGround', 'PortalCooldown', 'Fire', 'Passengers', 'id',
+        ...(s.kategorie ? INHALT : [])]);     // den Inhalt bringt der Loot-Tag
     const alt = l?.snbt ? (snbtTeile(l.snbt) || []).filter(([k]) => !ohne.has(k)) : [];
     const teile = [['UUID', `[I;${uuidZahlen(s.uuid)}]`], ...(art === 'rahmen' ? [] : [['Rotation', `[${mpPos(p.yaw || 0)}f,${mpPos(p.pitch || 0)}f]`]]), ...alt];
     if (art === 'rahmen') {
@@ -132,18 +162,21 @@ function aufstellenBefehl(s) {
         if (!alt.some(([k]) => k === 'block_pos')) teile.push(['block_pos', `[I;${s.x},${s.y},${s.z}]`]);
         if (!alt.some(([k]) => k === 'Facing')) teile.push(['Facing', `${FACING_NR[s.facing] ?? 1}b`]);
     }
-    return `execute in ${s.dimension || OVERWORLD} unless entity ${s.uuid} run summon ${typ} ${mpPos(p.x)} ${mpPos(p.y)} ${mpPos(p.z)} ${snbtBauen(teile)}`;
+    const xyz = [p.x, p.y, p.z].map(v => mpPos(v)).join(' '), am = `execute in ${s.dimension || OVERWORLD} positioned ${[p.x, p.y, p.z].map(v => { const t = String(mpPos(v)); return t.includes('.') ? t : t + '.0'; }).join(' ')} `;
+    const weggerollt = `${am}as ${s.uuid} unless entity @s[distance=..1.5] run `;
+    return [`${am}${platzFrei(s, typ, p)}unless entity ${s.uuid} run summon ${typ} ${xyz} ${snbtBauen(teile)}`,
+        ...(s.zurueckholen ? [`${weggerollt}data merge entity @s {Motion:[0.0d,0.0d,0.0d]}`, `${weggerollt}tp @s ${xyz} ${mpPos(p.yaw || 0)} ${mpPos(p.pitch || 0)}`] : [])];
 }
 
 DATAPACK_PARTS.push(rt => {
     if (!datapackSupported()) return;
-    const alle = state.welt.lootStellen.filter(s => s.aufstellen && istLootEntity(s) && !planEntfernt(s)), l = alle.filter(aufstellbar);
+    const alle = aufstellListe(), l = alle.filter(aufstellbar);
     if (alle.length > l.length) rt.problems.push(['warn', tr`${alle.length - l.length} fehlende Rahmen lassen sich nicht aufstellen: Ihre Richtung ist unbekannt.`]);
     if (!l.length) return;
     const c = chunkCmds(l.map(s => ({ dimension: s.dimension || OVERWORLD, x: Math.floor(num(s.lage?.x, s.x)), z: Math.floor(num(s.lage?.z, s.z)) })), 'auf');
     if (c.n > 300) rt.problems.push(['warn', tr`Wieder aufstellen: Die Stellen liegen in ${c.n} Chunks. Das Laden kann den Server kurz bremsen.`]);
     rt.add(fnPath('aufstellen'), fnHeader(tr('Fehlende Rahmen, Rüstungsständer und Fahrzeuge: Chunks laden (aufgestellt wird zu Rundenbeginn)')) + fnBody(c.add));
-    rt.add(fnPath('aufstellen/jetzt'), fnHeader(tr('Fehlende Rahmen, Rüstungsständer und Fahrzeuge wieder aufstellen')) + fnBody([l.map(aufstellenBefehl), c.remove]));
+    rt.add(fnPath('aufstellen/jetzt'), fnHeader(tr('Fehlende Rahmen, Rüstungsständer und Fahrzeuge wieder aufstellen')) + fnBody([l.flatMap(aufstellenBefehl), c.remove]));
     rt.hook.vorbereiten.push(`function ${fnId('aufstellen')}`);
     rt.hook.los.push(`function ${fnId('aufstellen/jetzt')}`);
     // Stopp vor Rundenbeginn: die Chunks trotzdem freigeben

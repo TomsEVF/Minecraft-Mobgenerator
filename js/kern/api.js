@@ -41,7 +41,7 @@ const Api = (() => {
         spiel: { was: 'Einstellungen der Runde: Teams, Kits, Spielregeln, Sieg, Schutzzeit, Zeitlimit, Lobby, Startpaket …', einzeln: true, objekt: () => state.spiel, standard: () => newSpiel() },
         datapack: { was: 'Name, Namespace, Beschreibung, Sprache der Ansagen', einzeln: true, objekt: () => state.datapack, standard: () => newDatapackSettings() },
         geschichte: { was: 'Hintergrundgeschichte (text): das Konzept, zu dem Namen, Mobs, Loot und Ereignisse passen sollen. Steht nicht im Datapack. ideen: Vorschläge auf der Seite „Geschichte“ [{ art: ort | mob | loot | ereignis, name, text, ort: Schlüssel oder "" }]', einzeln: true, objekt: () => state.geschichte, standard: () => newGeschichte() },
-        karte: { was: 'maxMobs (Höchstzahl der Mobs einer Runde), raumAnzeige und ortsname { an, form: stufe | schaedel | farbe } (Name und Gefahr beim Betreten; gefahr 1–5 und ohneName stehen am Ort selbst)', einzeln: true, objekt: () => ({ maxMobs: state.welt.maxMobs, raumAnzeige: state.welt.raumAnzeige, ortsname: state.welt.ortsname }), standard: () => ({ maxMobs: 60, raumAnzeige: false, ortsname: newOrtsname() }) }
+        karte: { was: 'maxMobs (Höchstzahl der Mobs einer Runde), raumAnzeige und ortsname { an, form: stufe | schaedel | farbe } (Name und Gefahr beim Betreten; gefahr 1–5 und ohneName stehen am Ort selbst), aufstellenImmer (Rahmen, Rüstungsständer und Fahrzeuge mit Loot-Tag bei jedem Rundenstart wieder aufstellen, falls sie fehlen)', einzeln: true, objekt: () => ({ maxMobs: state.welt.maxMobs, raumAnzeige: state.welt.raumAnzeige, ortsname: state.welt.ortsname, aufstellenImmer: state.welt.aufstellenImmer }), standard: () => ({ maxMobs: 60, raumAnzeige: false, ortsname: newOrtsname(), aufstellenImmer: false }) }
     };
     const GEZEICHNET = ['bereich', 'notiz', 'weg'];
     const zonen = typ => state.welt.planung.filter(n => n.typ === typ);
@@ -345,7 +345,7 @@ const Api = (() => {
         auffuellen(art, o);
         if (art === 'loot_table') wertePruefen(art, o);
         if (umbenannt) tagUmbenennen(o, umbenannt);
-        if (a.einzeln) { if (art === 'karte') Object.assign(state.welt, { maxMobs: o.maxMobs, raumAnzeige: !!o.raumAnzeige, ortsname: o.ortsname }); if (art === 'datapack' && !NS_RE.test(o.namespace)) fehler('namespace: nur a–z, 0–9, _ . -'); return { art }; }
+        if (a.einzeln) { if (art === 'karte') Object.assign(state.welt, { maxMobs: o.maxMobs, raumAnzeige: !!o.raumAnzeige, ortsname: o.ortsname, aufstellenImmer: !!o.aufstellenImmer }); if (art === 'datapack' && !NS_RE.test(o.namespace)) fehler('namespace: nur a–z, 0–9, _ . -'); return { art }; }
         const lage = (...k) => neu || k.some(x => JSON.stringify(vorher[x]) !== JSON.stringify(o[x]));
         if (art === 'bereich') {
             if (!zoneBox(o)) fehler(o.form === 'kreis' ? 'Ein Kreis braucht x, z und r.' : 'Ein Rechteck braucht x1, z1, x2 und z2.');

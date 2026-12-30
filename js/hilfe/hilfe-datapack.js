@@ -229,6 +229,14 @@ Bei „Inventar leeren“ wird vorher geleert. Der Respawn gehört zur Siegbedin
 
 Fenster gibt es ab Minecraft 1.21.6. In älteren Versionen bleibt es bei der Auswahl im Chat.`,
 
+    aufstellenImmer: tr`Rahmen, Rüstungsständer, Loren und Boote gehen leicht kaputt. Mit diesem Haken prüft das Datapack bei **jedem Rundenstart**, ob alle da sind, die Loot bekommen:
+
+• **Fehlt eins**, stellt es das Datapack am alten Platz wieder auf und befüllt es.
+• **Steht dort schon ein neues**, kommt kein zweites dazu.
+• **Weggerollte Loren und Boote** kommen an ihren Platz zurück.
+
+Der Platz ist der aus dem letzten Welt-Export. Was du nach dem Import als „Gewollt“ entfernt hast, bleibt weg. Ohne den Haken stellt das Datapack nur auf, was beim Import gefehlt hat und „Nicht beabsichtigt“ war.`,
+
     kitItem: tr`In der Lobby liegt in der Mitte der Schnellleiste eine Truhe **„Kit wählen“**. Ein Rechtsklick damit öffnet die Kitwahl, so oft man möchte. Wer sie wegwirft, bekommt sie wieder; beim Rundenstart verschwindet sie.`,
 
     spielerTod: tr`Der Generator unterscheidet, **woran** jemand stirbt:

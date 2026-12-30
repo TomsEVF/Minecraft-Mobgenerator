@@ -61,7 +61,7 @@ test('gewollt: Stelle weg · nicht beabsichtigt: beim Rundenstart mit derselben 
     assert.match(f, /unless entity 00000001-0000-0002-8000-000300000001 run summon minecraft:armor_stand 5\.5 64 5\.25 \{UUID:\[I;1,2,-2147483645,1\],Rotation:\[45f,0f\],ShowArms:1b,Tags:\["held"\]\}/);
     assert.match(f, /summon minecraft:armor_stand 7\.5 64 5\.5 \{UUID:\[I;2,2,-2147483645,2\],Rotation:\[90f,0f\]\}/, 'ohne alten Scan: Richtung aus der CSV');
     assert.doesNotMatch(f, /chest_minecart/);
-    assert.match(p.app.run(`aufstellenBefehl({ ...state.welt.lootStellen.find(s => s.aufstellen), gruppe: 'rahmen', block: 'minecraft:item_frame', facing: 'north', x: 5, y: 64, z: 5, lage: undefined })`),
+    assert.match(p.app.run(`aufstellenBefehl({ ...state.welt.lootStellen.find(s => s.aufstellen), gruppe: 'rahmen', block: 'minecraft:item_frame', facing: 'north', x: 5, y: 64, z: 5, lage: undefined })[0]`),
         /summon minecraft:item_frame 5\.5 64\.5 5\.5 \{UUID:\[I;[-\d,]+\],Pos:\[5\.5d,64\.5d,5\.5d\],block_pos:\[I;5,64,5\],Facing:2b\}/, 'Rahmen: Block und Position stehen in den Daten');
     const start = datei(p, 'start'), los = datei(p, 'intern/los');
     assert.match(start, /function testpack:aufstellen\n/);
@@ -74,4 +74,32 @@ test('gewollt: Stelle weg · nicht beabsichtigt: beim Rundenstart mit derselben 
 test('Mob-Plan entfernt die Entity ohnehin: keine Rückfrage', async () => {
     const { p } = await fehlt();
     assert.deepEqual(p.app.run(`setMobEntscheid({ uuid: ${JSON.stringify(U(1))}, typ: 'minecraft:armor_stand', x: 5, y: 64, z: 5 }, 'entfernen'); tagsNeu(); fehlendeOffen().map(s => s.x)`), [7, 9]);
+});
+
+test('Jede Runde wieder aufstellen: alles mit Loot-Tag, auch wenn es beim Import da war', () => {
+    const a = ladeApp();
+    const bau = an => a.call((l, e, an) => {
+        state.welt.lootStellen = l; weltEntities = e; state.datapack.namespace = 'testpack'; state.welt.aufstellenImmer = an; tagsNeu();
+        return { liste: aufstellListe().map(s => s.x), befehle: aufstellListe().flatMap(aufstellenBefehl) };
+    }, [STAND(5, 1, { kategorie: 'x' }), STAND(7, 2), s(3, 'chest_minecart', 'fahrzeug', 9, { kategorie: 'x' }), s(3, 'chest_minecart', 'fahrzeug', 12, { kategorie: 'x' }),
+        STAND(20, 4, { kategorie: 'x', status: 'weg' }), STAND(22, 5, { kategorie: 'x', ausgeblendet: true }), STAND(30, 6, { aufstellen: true, fehlt: true })],
+    [{ uuid: U(1), typ: 'minecraft:armor_stand', x: 5.5, y: 64, z: 5.5, yaw: 90, pitch: 0, tags: [], snbt: '{ShowArms:1b,equipment:{head:{id:"minecraft:iron_helmet",count:1}}}' },
+        { uuid: U(3), typ: 'minecraft:chest_minecart', x: 9.5, y: 64.0625, z: 5.5, yaw: 0, pitch: 0, tags: [], snbt: '{Items:[]}' }], an);
+    assert.deepEqual(bau(false).liste, [30], 'ohne Haken nur, was nicht beabsichtigt fehlt');
+    const { liste, befehle } = bau(true);
+    assert.deepEqual(liste, [5, 9, 30], 'ohne Tag, ausgeblendet, unentschieden und doppelt: nicht');
+    assert.match(befehle[0], /positioned 5\.5 64\.0 5\.5 unless entity @e\[type=minecraft:armor_stand,distance=\.\.0\.7\] unless entity 00000001-\S+ run summon minecraft:armor_stand 5\.5 64 5\.5 \{[^{]*ShowArms:1b\}$/, 'ohne Inhalt, den bringt der Tag');
+    assert.match(befehle.join('\n'), /as 00000003-\S+ unless entity @s\[distance=\.\.1\.5\] run tp @s 9\.5 64\.06 5\.5 0 0/, 'weggerollte Lore zurück');
+    assert.equal(befehle.filter(b => / run tp /.test(b)).length, 1, 'Ständer werden nicht verschoben');
+});
+
+test('Jede Runde wieder aufstellen: Standen dort schon mehrere, zählt nur die UUID; der Haken bleibt gespeichert', async () => {
+    const p = kopflos();
+    p.neu();
+    const b = p.app.call((l, e) => { state.welt.lootStellen = l; weltEntities = e; state.welt.aufstellenImmer = true; tagsNeu(); return aufstellListe().flatMap(aufstellenBefehl); },
+        [STAND(5, 1, { kategorie: 'x' })], [1, 2].map(n => ({ uuid: U(n), typ: 'minecraft:armor_stand', x: 5.5, y: 64 + n / 10, z: 5.5, yaw: 0, pitch: 0, tags: [], snbt: '{}' })));
+    assert.doesNotMatch(b[0], /@e\[/);
+    assert.equal(p.app.run('JSON.parse(JSON.stringify(projectJson())).welt.aufstellenImmer'), true);
+    await p.rufen('schreiben', { aenderungen: [{ art: 'karte', daten: { aufstellenImmer: false } }] });
+    assert.equal(p.app.run('state.welt.aufstellenImmer'), false);
 });

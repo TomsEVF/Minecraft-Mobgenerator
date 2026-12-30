@@ -265,6 +265,7 @@ function newMobState(id = 'zombie') {
 }
 
 let mob = newMobState();
+let mobGeladen = false; // bis zum ersten setMobFromEntry() ist `mob` nur ein leerer Platzhalter
 let mobCat = 'all';
 let mobSearch = '';
 const openMobSections = new Set(['look', 'spec']);
@@ -292,9 +293,11 @@ function setMobFromEntry() {
     if (!e) return;
     state.currentMob = e.id;
     mob = e.mob;
+    mobGeladen = true;
 }
 // `mob` wurde evtl. neu zugewiesen (anderer Mob-Typ, zurückgesetzt …) → in die Vorlage zurückschreiben
 function syncMobEntry() {
+    if (!mobGeladen) return; // beim Start zeichnet schon die Loot-Liste – sonst überschriebe der Platzhalter die Vorlage
     const e = currentMobEntry();
     if (e && e.mob !== mob) e.mob = mob;
 }

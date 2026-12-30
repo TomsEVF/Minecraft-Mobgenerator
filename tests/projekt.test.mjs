@@ -90,3 +90,11 @@ test('alte Spiel-Bausteine werden zu Spiel-Einstellungen', () => {
     assert.equal(b.run('state.regeln[0].wenn.art'), 'start');
     assert.equal(b.run('state.ablauf'), undefined);
 });
+
+test('Neu laden: Loot-Liste zeichnen, bevor der Mob-Bereich startet, leert die offene Mob-Vorlage nicht', () => {
+    const a = ladeApp();
+    a.run(`state.mobs = []; addMobEntry({ ...newMobState('piglin_brute'), health: 160 }, true, 'Boss'); linkedMobLabel(state.tables[0])`);
+    assert.deepEqual(a.run('[state.mobs[0].mob.id, state.mobs[0].mob.health]'), ['piglin_brute', 160]);
+    a.run(`loadMobState(); mob = newMobState('husk'); syncMobEntry()`);
+    assert.equal(a.run('state.mobs[0].mob.id'), 'husk', 'danach wird wieder zurückgeschrieben');
+});
